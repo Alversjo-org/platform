@@ -5,7 +5,7 @@ let currentDb: Db;
 vi.mock('@/db', async (orig) => ({ ...(await orig<typeof import('@/db')>()), getDb: async () => currentDb }));
 
 import {
-  ADMIN_ROLES, canEditWiki, canSeeEvents, hasAnyRole, isMemberAdmin, isTreasurer, MAPPER_ROLES, MEMBER_ADMIN_ROLES, ROLE_ADMIN_ROLES, rolesFor, TREASURER_ROLES,
+  ADMIN_ROLES, canEditWiki, canSeeEvents, isPaidMember, hasAnyRole, isMemberAdmin, isTreasurer, MAPPER_ROLES, MEMBER_ADMIN_ROLES, ROLE_ADMIN_ROLES, rolesFor, TREASURER_ROLES,
 } from './session';
 
 describe('hasAnyRole', () => {
@@ -110,5 +110,25 @@ describe('canEditWiki', () => {
     expect(await canEditWiki({ id: 'pub', email: 'pub@example.org', roles: [] })).toBe(false);
     expect(await canEditWiki({ id: 'pub', email: 'pub@example.org', roles: ['wiki-editor'] })).toBe(true);
     expect(await canEditWiki({ id: 'pub', email: 'pub@example.org', roles: ['admin'] })).toBe(true);
+  });
+});
+
+describe('isPaidMember (the first threshold)', () => {
+  it('is true for an active paid member and for an admin, false for unpaid or lapsed members; canSeeEvents is the same rule', async () => {
+    currentDb = await createDb('pglite://memory');
+    const day = 86_400_000;
+    await currentDb.insert(schema.user).values([
+      { id: 'paid', email: 'paid@example.org', isActiveMember: true, membershipExpiresAt: new Date(Date.now() + day) },
+      { id: 'lapsed', email: 'lapsed@example.org', isActiveMember: true, membershipExpiresAt: new Date(Date.now() - day) },
+      { id: 'never', email: 'never@example.org' },
+      { id: 'boss', email: 'boss@example.org' },
+    ]);
+    const u = (id: string, roles: Parameters<typeof hasAnyRole>[0]['roles'] = []) => ({ id, email: `${id}@example.org`, roles });
+    expect(await isPaidMember(u('paid'))).toBe(true);
+    expect(await isPaidMember(u('lapsed'))).toBe(false);
+    expect(await isPaidMember(u('never'))).toBe(false);
+    expect(await isPaidMember(u('never', ['treasurer', 'wiki-editor']))).toBe(false);
+    expect(await isPaidMember(u('boss', ['admin']))).toBe(true);
+    expect(await canSeeEvents(u('never'))).toBe(false);
   });
 });

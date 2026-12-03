@@ -3,12 +3,12 @@ import { notFound } from 'next/navigation';
 import { AppShell } from '@/components/app-shell';
 import { getDb } from '@/db';
 import { getProjectBySlug } from '@/lib/projects/service';
-import { requireUser } from '@/lib/session';
+import { requirePaidMember } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
 export default async function WishlistItemPage({ params }: { params: Promise<{ slug: string }> }) {
-  const user = await requireUser();
+  const user = await requirePaidMember();
   const { slug } = await params;
   const project = await getProjectBySlug(await getDb(), slug);
   if (!project || project.kind !== 'purchase') notFound();

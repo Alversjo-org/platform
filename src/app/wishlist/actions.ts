@@ -5,10 +5,10 @@ import { redirect } from 'next/navigation';
 import { getDb } from '@/db';
 import { createPurchaseProject } from '@/lib/projects/purchase-service';
 import { transitionStatus } from '@/lib/projects/service';
-import { requireUser } from '@/lib/session';
+import { requirePaidMember } from '@/lib/session';
 
 export async function createPurchaseProjectAction(formData: FormData) {
-  const actor = await requireUser();
+  const actor = await requirePaidMember();
   const title = String(formData.get('title') ?? '').trim();
   if (!title) redirect('/wishlist/new');
   await createPurchaseProject(await getDb(), {
@@ -21,7 +21,7 @@ export async function createPurchaseProjectAction(formData: FormData) {
 }
 
 export async function markFulfilledAction(formData: FormData) {
-  const actor = await requireUser();
+  const actor = await requirePaidMember();
   await transitionStatus(await getDb(), { projectId: String(formData.get('projectId')), to: 'closed', actorUserId: actor.id });
   revalidatePath('/wishlist');
 }

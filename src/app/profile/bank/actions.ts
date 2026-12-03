@@ -6,12 +6,12 @@ import { sendNoticeEmail } from '@/lib/email';
 import { deleteBankAccount, setBankAccount } from '@/lib/expenses/bank-account-service';
 import { BankDataKeyMissingError } from '@/lib/expenses/bank-crypto';
 import { InvalidBankDetailsError, parseBankDetails } from '@/lib/expenses/bank-details';
-import { requireUser } from '@/lib/session';
+import { requirePaidMember } from '@/lib/session';
 
 const notify = (to: string, subject: string, text: string) => sendNoticeEmail({ to, subject, text });
 
 export async function saveBankAccountAction(formData: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requirePaidMember();
   const field = (k: string) => String(formData.get(k) ?? '');
   let details;
   try {
@@ -33,7 +33,7 @@ export async function saveBankAccountAction(formData: FormData): Promise<void> {
 }
 
 export async function deleteBankAccountAction(): Promise<void> {
-  const user = await requireUser();
+  const user = await requirePaidMember();
   await deleteBankAccount(await getDb(), { userId: user.id, actorUserId: user.id }, notify);
   redirect('/profile/bank');
 }

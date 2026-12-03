@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from 'cn';
 import { ROLE_LABELS } from '@/lib/roles/labels';
-import { PLATFORM_CONTRIBUTOR_ROLES, hasAnyRole, isMemberAdmin, isTreasurer, type SessionUser } from '@/lib/session';
+import { PLATFORM_CONTRIBUTOR_ROLES, hasAnyRole, isMemberAdmin, isPaidMember, isTreasurer, type SessionUser } from '@/lib/session';
 
 export async function loadProfile(userId: string) {
   const db = await getDb();
@@ -22,16 +22,17 @@ export async function loadProfile(userId: string) {
   return { name: profile?.name ?? '', nickname: profile?.nickname ?? null, image: profile?.image ?? null };
 }
 
-/** Desktop nav links, gated by role as before. Budget stands for all three finance pages. */
-export function desktopNavItems(user: SessionUser): NavItem[] {
+/**
+ * Desktop nav links. Unpaid members only get the wiki (the first threshold is a paid membership);
+ * staff links are gated by role as before. Budget stands for all three finance pages.
+ */
+export function desktopNavItems(user: SessionUser, paid: boolean): NavItem[] {
   return [
-    { href: '/events', label: 'Events' },
-    { href: '/map', label: 'Map' },
-    ...(hasAnyRole(user, PLATFORM_CONTRIBUTOR_ROLES) ? [{ href: '/boxes', label: 'Boxes' }] : []),
-    { href: '/expenses', label: 'Outlays' },
+    ...(paid ? [{ href: '/events', label: 'Events' }, { href: '/map', label: 'Map' }] : []),
+    ...(paid && hasAnyRole(user, PLATFORM_CONTRIBUTOR_ROLES) ? [{ href: '/boxes', label: 'Boxes' }] : []),
+    ...(paid ? [{ href: '/expenses', label: 'Outlays' }] : []),
     { href: '/wiki', label: 'Wiki' },
-    { href: '/tasks', label: 'Tasks' },
-    { href: '/wishlist', label: 'Wishlist' },
+    ...(paid ? [{ href: '/tasks', label: 'Tasks' }, { href: '/wishlist', label: 'Wishlist' }] : []),
     ...(isMemberAdmin(user) ? [{ href: '/members', label: 'Members' }] : []),
     ...(hasAnyRole(user, ['admin', 'mapper']) ? [{ href: '/areas', label: 'Areas' }] : []),
     ...(hasAnyRole(user, ['admin', 'role-admin']) ? [{ href: '/roles', label: 'Roles' }] : []),
@@ -39,10 +40,16 @@ export function desktopNavItems(user: SessionUser): NavItem[] {
   ];
 }
 
-const TABS: NavItem[] = [
+const PAID_TABS: NavItem[] = [
   { href: '/', label: 'Home' },
   { href: '/events', label: 'Events' },
   { href: '/map', label: 'Map' },
+  { href: '/more', label: 'More' },
+];
+
+const UNPAID_TABS: NavItem[] = [
+  { href: '/', label: 'Home' },
+  { href: '/wiki', label: 'Wiki' },
   { href: '/more', label: 'More' },
 ];
 
@@ -61,6 +68,7 @@ export async function AppShell({ user, children, theme = 'light', backdrop, clas
   tabBar?: boolean;
 }) {
   const { name, nickname, image } = await loadProfile(user.id);
+  const paid = await isPaidMember(user);
   const displayName = nickname || name || user.email;
 
   return (
@@ -75,7 +83,7 @@ export async function AppShell({ user, children, theme = 'light', backdrop, clas
             <Image src="/alversjo-logo.png" alt="" width={44} height={44} className="size-11" />
             <span className="font-serif text-[22px] font-bold">Alversjö</span>
           </Link>
-          <DesktopNavLinks items={desktopNavItems(user)} />
+          <DesktopNavLinks items={desktopNavItems(user, paid)} />
           <div className="flex-1" />
           <DropdownMenu>
             <DropdownMenuTrigger aria-label="Account menu" className="shrink-0 rounded-full">
@@ -106,7 +114,7 @@ export async function AppShell({ user, children, theme = 'light', backdrop, clas
       <main className={cn('mx-auto w-full max-w-[1440px] flex-1 px-4 pt-14 pb-28 md:px-10 md:pt-11 md:pb-16', className)}>
         {children}
       </main>
-      {tabBar && <TabBar items={TABS} />}
+      {tabBar && <TabBar items={paid ? PAID_TABS : UNPAID_TABS} />}
     </div>
   );
 }

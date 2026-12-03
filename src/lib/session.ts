@@ -94,13 +94,16 @@ export function canUseOutlays(user: { roles: Role[] }): boolean {
 
 /** For the outlay pages and actions a plain member uses; sends everyone else to the work-in-progress notice. */
 export async function requireOutlaysAccess(): Promise<SessionUser> {
-  const u = await requireUser();
+  const u = await requirePaidMember();
   if (!canUseOutlays(u)) redirect('/expenses');
   return u;
 }
 
-/** Events are for paying members. Admins see them too, whatever their own membership says. */
-export async function canSeeEvents(user: SessionUser): Promise<boolean> {
+/**
+ * The first threshold: everything on the platform except the wiki, the profile and the home
+ * page is for paying members. Admins pass whatever their own membership says.
+ */
+export async function isPaidMember(user: SessionUser): Promise<boolean> {
   if (hasAnyRole(user, ADMIN_ROLES)) return true;
   const db = await getDb();
   const [member] = await db
@@ -108,6 +111,22 @@ export async function canSeeEvents(user: SessionUser): Promise<boolean> {
     .from(schema.user)
     .where(eq(schema.user.id, user.id));
   return member !== undefined && isActiveNow(member);
+}
+
+/** Events share the paid-member rule. */
+export const canSeeEvents = isPaidMember;
+
+const NOT_PAID = 'That part of Alversjö is for paying members. Pay your membership below to open it up.';
+
+/** For pages and actions that need a paid membership: everyone else goes home, where they can pay. */
+export async function assertPaidMember(user: SessionUser): Promise<void> {
+  if (!(await isPaidMember(user))) redirect(`/?error=${encodeURIComponent(NOT_PAID)}`);
+}
+
+export async function requirePaidMember(): Promise<SessionUser> {
+  const u = await requireUser();
+  await assertPaidMember(u);
+  return u;
 }
 
 /** For every events page and action except the list, which explains the rule to non-members. */

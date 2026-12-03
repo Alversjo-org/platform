@@ -3,13 +3,13 @@ import { AppShell } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
 import { getDb } from '@/db';
 import { listPurchaseProjects } from '@/lib/projects/purchase-service';
-import { requireUser } from '@/lib/session';
+import { requirePaidMember } from '@/lib/session';
 import { markFulfilledAction } from './actions';
 
 export const dynamic = 'force-dynamic';
 
 export default async function WishlistPage() {
-  const user = await requireUser();
+  const user = await requirePaidMember();
   const items = await listPurchaseProjects(await getDb());
   return (
     <AppShell user={user}>
