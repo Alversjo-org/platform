@@ -10,7 +10,7 @@ describe('ROLE_LABELS', () => {
       mapper: 'Mapper',
       treasurer: 'Treasurer',
       'wiki-editor': 'Wiki editor',
-      contributor: 'Contributor',
+      'platform-contributor': 'Platform development contributor',
     });
     const labels = Object.values(ROLE_LABELS);
     expect(new Set(labels).size).toBe(labels.length);

@@ -23,7 +23,7 @@ export const MEMBER_ADMIN_ROLES: Role[] = ['admin', 'member-admin'];
 export const MAPPER_ROLES: Role[] = ['admin', 'mapper'];
 export const ROLE_ADMIN_ROLES: Role[] = ['admin', 'role-admin'];
 export const TREASURER_ROLES: Role[] = ['admin', 'treasurer'];
-export const CONTRIBUTOR_ROLES: Role[] = ['admin', 'contributor'];
+export const PLATFORM_CONTRIBUTOR_ROLES: Role[] = ['admin', 'platform-contributor'];
 
 export function isMemberAdmin(user: { roles: Role[] }): boolean {
   return hasAnyRole(user, MEMBER_ADMIN_ROLES);
@@ -59,7 +59,7 @@ export const requireAdmin = () => requireAnyRole(ADMIN_ROLES);
 export const requireMemberAdmin = () => requireAnyRole(MEMBER_ADMIN_ROLES);
 export const requireMapper = () => requireAnyRole(MAPPER_ROLES);
 export const requireRoleAdmin = () => requireAnyRole(ROLE_ADMIN_ROLES);
-export const requireContributor = () => requireAnyRole(CONTRIBUTOR_ROLES);
+export const requirePlatformContributor = () => requireAnyRole(PLATFORM_CONTRIBUTOR_ROLES);
 export const requireTreasurer = () => requireAnyRole(TREASURER_ROLES);
 
 /** Outlays are behind a flag while they are built: admins and treasurers always, everyone else once it is on. */

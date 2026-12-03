@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from 'cn';
 import { ROLE_LABELS } from '@/lib/roles/labels';
-import { CONTRIBUTOR_ROLES, hasAnyRole, isMemberAdmin, isTreasurer, type SessionUser } from '@/lib/session';
+import { PLATFORM_CONTRIBUTOR_ROLES, hasAnyRole, isMemberAdmin, isTreasurer, type SessionUser } from '@/lib/session';
 
 export async function loadProfile(userId: string) {
   const db = await getDb();
@@ -27,7 +27,7 @@ export function desktopNavItems(user: SessionUser): NavItem[] {
   return [
     { href: '/events', label: 'Events' },
     { href: '/map', label: 'Map' },
-    ...(hasAnyRole(user, CONTRIBUTOR_ROLES) ? [{ href: '/boxes', label: 'Boxes' }] : []),
+    ...(hasAnyRole(user, PLATFORM_CONTRIBUTOR_ROLES) ? [{ href: '/boxes', label: 'Boxes' }] : []),
     { href: '/expenses', label: 'Outlays' },
     { href: '/wiki', label: 'Wiki' },
     { href: '/tasks', label: 'Tasks' },
