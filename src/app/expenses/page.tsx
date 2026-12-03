@@ -9,12 +9,20 @@ import { getBankAccountSummary } from '@/lib/expenses/bank-account-service';
 import { maskedLabel } from '@/lib/expenses/bank-details';
 import { formatSek } from '@/lib/expenses/format';
 import { listExpensesForUser } from '@/lib/expenses/service';
-import { isTreasurer, requireUser } from '@/lib/session';
+import { canUseOutlays, isTreasurer, requireUser } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ExpensesPage() {
   const user = await requireUser();
+  if (!canUseOutlays(user)) {
+    return (
+      <AppShell user={user} className="md:px-20">
+        <h1 className="mb-4 font-serif text-[36px] leading-tight font-bold md:text-[52px]">Outlays</h1>
+        <p className="text-muted-foreground">This functionality is work in progress.</p>
+      </AppShell>
+    );
+  }
   const db = await getDb();
   const [expenses, account] = await Promise.all([listExpensesForUser(db, user.id), getBankAccountSummary(db, user.id)]);
 

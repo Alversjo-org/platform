@@ -53,10 +53,13 @@ describe('box service', () => {
   it('share and revoke control member access; unknown email throws', async () => {
     const box = await createBox(deps, { name: 'T', profile: 'contributor', ownerUserId: 'admin' });
     await shareBox(deps, { boxId: box.id, email: 'Viktor@Example.org', grantedByUserId: 'admin' });
-    expect(await canAccessBox(db, { id: 'viktor', roles: [] }, box.id)).toBe(true);
-    expect((await listBoxesFor(db, { id: 'viktor', roles: [] })).map((b) => b.id)).toEqual([box.id]);
-    await revokeBox(deps, { boxId: box.id, userId: 'viktor' });
+    expect(await canAccessBox(db, { id: 'viktor', roles: ['platform-contributor'] }, box.id)).toBe(true);
+    expect((await listBoxesFor(db, { id: 'viktor', roles: ['platform-contributor'] })).map((b) => b.id)).toEqual([box.id]);
+    // Being shared a box is not enough: the platform-contributor role is needed too.
     expect(await canAccessBox(db, { id: 'viktor', roles: [] }, box.id)).toBe(false);
+    expect(await listBoxesFor(db, { id: 'viktor', roles: [] })).toEqual([]);
+    await revokeBox(deps, { boxId: box.id, userId: 'viktor' });
+    expect(await canAccessBox(db, { id: 'viktor', roles: ['platform-contributor'] }, box.id)).toBe(false);
     await expect(shareBox(deps, { boxId: box.id, email: 'nobody@example.org', grantedByUserId: 'admin' })).rejects.toBeInstanceOf(UserNotFoundError);
   });
 

@@ -12,7 +12,7 @@ import { canAccessBox, listShareCandidates } from '@/lib/boxes/access';
 import { boxDeps } from '@/lib/boxes/deps';
 import { liveState, stateBadgeVariant } from '@/lib/boxes/live';
 import { boxOpenUrl } from '@/lib/boxes/urls';
-import { hasAnyRole, requireUser } from '@/lib/session';
+import { hasAnyRole, requirePlatformContributor } from '@/lib/session';
 import type { Box } from '@/db/schema';
 import type { FlyMachineState } from '@/lib/fly';
 import { destroyBoxAction, revokeBoxAction, shareBoxAction, startBoxAction, stopBoxAction } from '../actions';
@@ -39,7 +39,7 @@ export default async function BoxPage({
 }) {
   const { id } = await params;
   const { error } = await searchParams;
-  const user = await requireUser();
+  const user = await requirePlatformContributor();
   const db = await getDb();
   if (!(await canAccessBox(db, user, id))) notFound();
   const [box] = await db.select().from(schema.boxes).where(eq(schema.boxes.id, id));

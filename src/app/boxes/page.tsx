@@ -8,7 +8,7 @@ import { listBoxesFor } from '@/lib/boxes/access';
 import { boxDeps } from '@/lib/boxes/deps';
 import { liveStates, stateBadgeVariant } from '@/lib/boxes/live';
 import { boxOpenUrl } from '@/lib/boxes/urls';
-import { hasAnyRole, requireUser } from '@/lib/session';
+import { hasAnyRole, requirePlatformContributor } from '@/lib/session';
 import type { Box } from '@/db/schema';
 import type { FlyMachineState } from '@/lib/fly';
 
@@ -25,7 +25,7 @@ async function getLiveStates(boxes: Box[]): Promise<Map<string, FlyMachineState 
 }
 
 export default async function BoxesPage() {
-  const user = await requireUser();
+  const user = await requirePlatformContributor();
   const boxes = await listBoxesFor(await getDb(), user);
   const states = await getLiveStates(boxes);
   return (

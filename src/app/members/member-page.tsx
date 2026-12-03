@@ -20,6 +20,7 @@ const ROLE_HINTS: Record<Role, string> = {
   mapper: 'Draws and edits areas on the map.',
   treasurer: 'Keeps the budget, project groups and Fortnox link.',
   'wiki-editor': 'Edits the Land Manual.',
+  'platform-contributor': 'Works on the platform; uses the cloud dev boxes shared with them.',
 };
 
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '');

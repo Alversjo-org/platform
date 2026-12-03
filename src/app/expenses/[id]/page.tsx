@@ -15,7 +15,7 @@ import { maskedLabel } from '@/lib/expenses/bank-details';
 import { formatSek } from '@/lib/expenses/format';
 import { defaultCostCentre, getExpense } from '@/lib/expenses/service';
 import { getExpenseSettings } from '@/lib/expenses/settings';
-import { isTreasurer, requireUser } from '@/lib/session';
+import { isTreasurer, requireOutlaysAccess } from '@/lib/session';
 import { approveExpenseAction, bookExpenseAction, rejectExpenseAction, withdrawExpenseAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +30,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 export default async function ExpensePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; submitted?: string }> }) {
-  const user = await requireUser();
+  const user = await requireOutlaysAccess();
   const { id } = await params;
   const { error, submitted } = await searchParams;
   const db = await getDb();
