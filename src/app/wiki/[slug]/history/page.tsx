@@ -4,6 +4,7 @@ import { inArray } from 'drizzle-orm';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { getDb, schema } from '@/db';
+import { visibleName } from '@/lib/members/privacy';
 import { hasAnyRole, requireUser } from '@/lib/session';
 import { getPageBySlug } from '@/lib/wiki/page-service';
 import { listRevisions } from '@/lib/wiki/revision-service';
@@ -20,8 +21,8 @@ export default async function WikiHistoryPage({ params, searchParams }: { params
   const canRestore = hasAnyRole(user, ['admin', 'wiki-editor']);
   const revisions = await listRevisions(db, page.id);
   const editorIds = [...new Set(revisions.map((r) => r.editedByUserId))];
-  const editors = editorIds.length ? await db.select({ id: schema.user.id, name: schema.user.name, email: schema.user.email }).from(schema.user).where(inArray(schema.user.id, editorIds)) : [];
-  const who = (id: string) => { const u = editors.find((e) => e.id === id); return u ? u.name || u.email : 'Unknown'; };
+  const editors = editorIds.length ? await db.select({ id: schema.user.id, name: schema.user.name, nickname: schema.user.nickname, email: schema.user.email, isPublicMember: schema.user.isPublicMember }).from(schema.user).where(inArray(schema.user.id, editorIds)) : [];
+  const who = (id: string) => visibleName(user, editors.find((e) => e.id === id));
 
   return (
     <div>

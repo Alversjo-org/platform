@@ -1,0 +1,1 @@
+ALTER TABLE "user" ADD COLUMN "is_public_member" boolean DEFAULT false NOT NULL;

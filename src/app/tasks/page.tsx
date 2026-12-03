@@ -2,10 +2,12 @@ import { AppShell } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
 import { getDb } from '@/db';
 import type { Task, TaskStatus } from '@/db/schema';
-import { listMembers } from '@/lib/members/service';
+import { inArray } from 'drizzle-orm';
+import { schema } from '@/db';
+import { visibleName } from '@/lib/members/privacy';
 import { requireUser } from '@/lib/session';
 import { listTasks } from '@/lib/tasks/service';
-import { assignTaskAction, createTaskAction, deleteTaskAction, updateTaskStatusAction } from './actions';
+import { claimTaskAction, createTaskAction, deleteTaskAction, releaseTaskAction, updateTaskStatusAction } from './actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,13 +22,15 @@ const selectClass = 'h-8 rounded-md border bg-background px-2 text-sm';
 export default async function TasksPage() {
   const user = await requireUser();
   const db = await getDb();
-  const [tasks, members] = await Promise.all([listTasks(db, { projectId: null }), listMembers(db)]);
-  const nameOf = (id: string | null) => {
-    if (!id) return null;
-    const m = members.find((x) => x.id === id);
-    return m ? m.name || m.email : 'Unknown member';
-  };
-  const memberOptions = members.map((m) => <option key={m.id} value={m.id}>{m.name || m.email}</option>);
+  const tasks = await listTasks(db, { projectId: null });
+  // Only the people the tasks mention are loaded, and their names are shown only if they are
+  // public members (or you are them, or you manage members). Everyone else is "A member".
+  const ids = [...new Set(tasks.flatMap((t) => [t.assigneeUserId, t.createdByUserId]).filter((id): id is string => !!id))];
+  const people = ids.length
+    ? await db.select({ id: schema.user.id, name: schema.user.name, nickname: schema.user.nickname, email: schema.user.email, isPublicMember: schema.user.isPublicMember })
+      .from(schema.user).where(inArray(schema.user.id, ids))
+    : [];
+  const nameOf = (id: string | null) => (id ? visibleName(user, people.find((x) => x.id === id)) : null);
 
   return (
     <AppShell user={user}>
@@ -36,12 +40,8 @@ export default async function TasksPage() {
           New task
           <input name="description" required placeholder="What needs doing?" className="h-8 rounded-md border bg-background px-2" />
         </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Assignee
-          <select name="assigneeUserId" defaultValue="" className={selectClass}>
-            <option value="">Unassigned</option>
-            {memberOptions}
-          </select>
+        <label className="flex items-center gap-2 pb-1 text-sm">
+          <input type="checkbox" name="assignToMe" /> Assign to me
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Image
@@ -55,7 +55,7 @@ export default async function TasksPage() {
             <h2 className="mb-2 font-medium">{col.label}</h2>
             <div className="flex flex-col gap-2">
               {tasks.filter((t) => t.status === col.status).map((t) => (
-                <TaskCard key={t.id} task={t} assignee={nameOf(t.assigneeUserId)} creator={nameOf(t.createdByUserId)} memberOptions={memberOptions} />
+                <TaskCard key={t.id} task={t} me={user.id} assignee={nameOf(t.assigneeUserId)} creator={nameOf(t.createdByUserId)} />
               ))}
             </div>
           </section>
@@ -65,7 +65,7 @@ export default async function TasksPage() {
   );
 }
 
-function TaskCard({ task, assignee, creator, memberOptions }: { task: Task; assignee: string | null; creator: string | null; memberOptions: React.ReactNode }) {
+function TaskCard({ task, me, assignee, creator }: { task: Task; me: string; assignee: string | null; creator: string | null }) {
   return (
     <div className="rounded-lg border p-3 text-sm">
       <p className="mb-1 whitespace-pre-wrap">{task.description}</p>
@@ -82,14 +82,17 @@ function TaskCard({ task, assignee, creator, memberOptions }: { task: Task; assi
           </select>
           <Button type="submit" size="sm" variant="outline">Move</Button>
         </form>
-        <form action={assignTaskAction} className="flex gap-1">
-          <input type="hidden" name="taskId" value={task.id} />
-          <select name="assigneeUserId" defaultValue={task.assigneeUserId ?? ''} className={selectClass} aria-label="Assignee">
-            <option value="">Unassigned</option>
-            {memberOptions}
-          </select>
-          <Button type="submit" size="sm" variant="outline">Assign</Button>
-        </form>
+        {task.assigneeUserId === me ? (
+          <form action={releaseTaskAction}>
+            <input type="hidden" name="taskId" value={task.id} />
+            <Button type="submit" size="sm" variant="outline">Unassign me</Button>
+          </form>
+        ) : !task.assigneeUserId && (
+          <form action={claimTaskAction}>
+            <input type="hidden" name="taskId" value={task.id} />
+            <Button type="submit" size="sm" variant="outline">Assign to me</Button>
+          </form>
+        )}
         <form action={deleteTaskAction}>
           <input type="hidden" name="taskId" value={task.id} />
           <Button type="submit" size="sm" variant="destructive">Delete</Button>

@@ -16,6 +16,7 @@ import { listSignups } from '@/lib/events/signup-service';
 import { oreToSek } from '@/lib/money';
 import { ALLOWED_TRANSITIONS, getProjectBySlug } from '@/lib/projects/service';
 import { canViewEvent, getEventRole } from '@/lib/projects/authorization';
+import { canSeeMember, HIDDEN_MEMBER_NAME } from '@/lib/members/privacy';
 import { requireEventAccess } from '@/lib/session';
 import { cn } from 'cn';
 import {
@@ -65,20 +66,24 @@ export default async function EventDetailPage({
   const goingSeats = going.reduce((n, s) => n + s.seats, 0);
   const waitlistSeats = waitlisted.reduce((n, s) => n + s.seats, 0);
   const signupUsers = allSignups.length > 0
-    ? await db.select({ id: schema.user.id, name: schema.user.name, nickname: schema.user.nickname, email: schema.user.email, image: schema.user.image })
+    ? await db.select({ id: schema.user.id, name: schema.user.name, nickname: schema.user.nickname, email: schema.user.email, image: schema.user.image, isPublicMember: schema.user.isPublicMember })
       .from(schema.user).where(inArray(schema.user.id, allSignups.map((s) => s.userId)))
     : [];
   const people = new Map(signupUsers.map((u) => [u.id, u]));
   const showAttendeeList = isOrganiser || details?.showSignupsToParticipants;
   const allowedNext = ALLOWED_TRANSITIONS[project.status];
   const areaNames = [...new Set(bookings.map((b) => areas.find((a) => a.id === b.areaId)?.name ?? b.areaId))];
-  const stack = going.slice(0, 4).map((s) => people.get(s.userId)).filter((u) => u !== undefined);
+  // Private members show as "A member" with no photo, except to organisers, member-admins and themselves.
+  const seeAll = isOrganiser; // member-admins count as organisers here
+  const shown = (u: { id: string; name: string; nickname: string | null; email: string; image: string | null; isPublicMember: boolean } | undefined) =>
+    u && (seeAll || canSeeMember(user, u)) ? u : undefined;
+  const stack = going.slice(0, 4).map((s) => people.get(s.userId));
   const counts = [`${goingSeats} going`, waitlistSeats > 0 ? `${waitlistSeats} on the waitlist` : null].filter(Boolean).join(' · ');
 
   const avatars = (
     <div className="flex -space-x-2">
       {stack.map((u, i) => (
-        <Avatar key={u.id} image={u.image} name={u.name} email={u.email} className={cn('size-10 text-sm text-ink ring-2 ring-night', STACK[i])} />
+        <Avatar key={u?.id ?? `private-${i}`} image={shown(u)?.image ?? null} name={shown(u)?.name ?? '?'} email={shown(u)?.email ?? ''} className={cn('size-10 text-sm text-ink ring-2 ring-night', STACK[i])} />
       ))}
       {going.length > stack.length && (
         <span className="flex size-10 items-center justify-center rounded-full bg-white text-sm font-semibold text-ink ring-2 ring-night">+{going.length - stack.length}</span>
@@ -171,7 +176,7 @@ export default async function EventDetailPage({
                   const u = people.get(s.userId);
                   return (
                     <TableRow key={s.userId}>
-                      <TableCell>{u ? u.nickname || u.name || u.email : s.userId}</TableCell>
+                      <TableCell>{shown(u) ? shown(u)!.nickname || shown(u)!.name || shown(u)!.email : HIDDEN_MEMBER_NAME}</TableCell>
                       <TableCell>{s.status}</TableCell>
                       <TableCell className="tabular">{s.seats}</TableCell>
                       {isOrganiser && <TableCell>{s.note ?? '—'}</TableCell>}

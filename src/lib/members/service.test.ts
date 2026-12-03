@@ -101,6 +101,17 @@ describe('member service', () => {
     expect(updated).toMatchObject({ name: 'Vik', nickname: 'V', phoneNumber: '+46701234567', discordHandle: 'vik#1' });
   });
 
+  it('members are private by default; updateOwnProfile opts in and out, and an admin edit leaves it alone', async () => {
+    const base = { id: 'viktor', name: 'Viktor', nickname: null, phoneNumber: null, discordHandle: null };
+    expect((await updateOwnProfile(db, base)).isPublicMember).toBe(false);
+    expect((await updateOwnProfile(db, { ...base, isPublicMember: true })).isPublicMember).toBe(true);
+    // omitting the field keeps the current choice
+    expect((await updateOwnProfile(db, base)).isPublicMember).toBe(true);
+    const edited = await updateMember(db, { ...base, isActiveMember: true, membershipExpiresAt: null, contactNotes: null, canCreateEvents: true, lastContactedAt: null });
+    expect(edited.isPublicMember).toBe(true);
+    expect((await updateOwnProfile(db, { ...base, isPublicMember: false })).isPublicMember).toBe(false);
+  });
+
   it('updateOwnProfile succeeds even for a member who is not currently active', async () => {
     // viktor is never made active in this test: isActiveMember defaults to false.
     const updated = await updateOwnProfile(db, { id: 'viktor', name: 'Vik', nickname: null, phoneNumber: null, discordHandle: null });

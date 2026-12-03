@@ -35,6 +35,8 @@ export const user = pgTable('user', {
   lastContactedAt: timestamp('last_contacted_at'),
   contactNotes: text('contact_notes'),
   canCreateEvents: boolean('can_create_events').notNull().default(true),
+  // Opt-in: other members can see this person's name and photo. Private by default.
+  isPublicMember: boolean('is_public_member').notNull().default(false),
   icalToken: text('ical_token').unique(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { getDb } from '@/db';
+import { visibleName } from '@/lib/members/privacy';
 import { hasAnyRole, type SessionUser } from '@/lib/session';
 import { listComments } from '@/lib/wiki/comment-service';
 import { addCommentAction, deleteCommentAction } from '@/app/wiki/actions';
@@ -16,7 +17,7 @@ export async function CommentThread({ pageId, slug, user }: { pageId: string; sl
       {comments.map((c) => (
         <div key={c.id} className="rounded-md border p-3 text-sm">
           <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
-            <span>{c.authorName || c.authorEmail} · {c.createdAt.toLocaleString()}</span>
+            <span>{visibleName(user, { id: c.authorUserId, name: c.authorName ?? '', nickname: c.authorNickname, email: c.authorEmail, isPublicMember: c.authorIsPublic })} · {c.createdAt.toLocaleString()}</span>
             {user && (user.id === c.authorUserId || moderator) && (
               <form action={deleteCommentAction}>
                 <input type="hidden" name="commentId" value={c.id} />
