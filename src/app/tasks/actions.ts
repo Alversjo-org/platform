@@ -7,7 +7,7 @@ import type { TaskStatus } from '@/db/schema';
 import { getImageStorage } from '@/lib/images/storage';
 import { prepareImageUpload } from '@/lib/images/resize';
 import { requireUser } from '@/lib/session';
-import { claimTask, createTask, deleteTask, releaseTask, updateTaskStatus } from '@/lib/tasks/service';
+import { claimTask, createTask, deleteTask, releaseTask, restoreTask, updateTaskStatus } from '@/lib/tasks/service';
 
 const STATUSES: TaskStatus[] = ['backlog', 'doing', 'done'];
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -56,7 +56,13 @@ export async function releaseTaskAction(formData: FormData) {
 }
 
 export async function deleteTaskAction(formData: FormData) {
+  const user = await requireUser();
+  await deleteTask(await getDb(), { taskId: String(formData.get('taskId')), userId: user.id });
+  revalidatePath('/tasks');
+}
+
+export async function restoreTaskAction(formData: FormData) {
   await requireUser();
-  await deleteTask(await getDb(), String(formData.get('taskId')));
+  await restoreTask(await getDb(), String(formData.get('taskId')));
   revalidatePath('/tasks');
 }

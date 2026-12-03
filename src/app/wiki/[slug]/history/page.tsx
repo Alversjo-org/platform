@@ -5,7 +5,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { getDb, schema } from '@/db';
 import { visibleName } from '@/lib/members/privacy';
-import { hasAnyRole, requireUser } from '@/lib/session';
+import { canEditWiki, requireUser } from '@/lib/session';
 import { getPageBySlug } from '@/lib/wiki/page-service';
 import { listRevisions } from '@/lib/wiki/revision-service';
 import { restoreRevisionAction } from '../../actions';
@@ -18,7 +18,7 @@ export default async function WikiHistoryPage({ params, searchParams }: { params
   const page = await getPageBySlug(db, slug);
   if (!page) notFound();
   const user = await requireUser();
-  const canRestore = hasAnyRole(user, ['admin', 'wiki-editor']);
+  const canRestore = await canEditWiki(user);
   const revisions = await listRevisions(db, page.id);
   const editorIds = [...new Set(revisions.map((r) => r.editedByUserId))];
   const editors = editorIds.length ? await db.select({ id: schema.user.id, name: schema.user.name, nickname: schema.user.nickname, email: schema.user.email, isPublicMember: schema.user.isPublicMember }).from(schema.user).where(inArray(schema.user.id, editorIds)) : [];

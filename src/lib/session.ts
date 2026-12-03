@@ -62,6 +62,31 @@ export const requireRoleAdmin = () => requireAnyRole(ROLE_ADMIN_ROLES);
 export const requirePlatformContributor = () => requireAnyRole(PLATFORM_CONTRIBUTOR_ROLES);
 export const requireTreasurer = () => requireAnyRole(TREASURER_ROLES);
 
+export const WIKI_EDITOR_ROLES: Role[] = ['admin', 'wiki-editor'];
+
+export async function isPublicMember(userId: string): Promise<boolean> {
+  const db = await getDb();
+  const [row] = await db.select({ p: schema.user.isPublicMember }).from(schema.user).where(eq(schema.user.id, userId));
+  return row?.p === true;
+}
+
+/**
+ * Editing the wiki puts your name on the page history, so it needs the wiki-editor (or admin)
+ * role AND being a public member. A private member can't edit, whatever their role.
+ */
+export async function canEditWiki(user: SessionUser): Promise<boolean> {
+  return hasAnyRole(user, WIKI_EDITOR_ROLES) && (await isPublicMember(user.id));
+}
+
+/** For wiki edit pages and actions: no role goes home, a private editor is sent to the profile to opt in. */
+export async function requireWikiEditor(): Promise<SessionUser> {
+  const u = await requireAnyRole(WIKI_EDITOR_ROLES);
+  if (!(await isPublicMember(u.id))) {
+    redirect(`/profile?error=${encodeURIComponent('Editing the wiki puts your name on the page. To edit, tick “I am a public member of the community” and save.')}`);
+  }
+  return u;
+}
+
 /** Outlays are behind a flag while they are built: admins and treasurers always, everyone else once it is on. */
 export function canUseOutlays(user: { roles: Role[] }): boolean {
   return outlaysOpenToAll() || hasAnyRole(user, TREASURER_ROLES);

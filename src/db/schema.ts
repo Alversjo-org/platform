@@ -359,6 +359,9 @@ export const task = pgTable('task', {
   createdByUserId: text('created_by_user_id').notNull().references(() => user.id),
   projectId: text('project_id').references(() => project.id, { onDelete: 'cascade' }),
   imageUrl: text('image_url'),
+  // Soft delete: a deleted task leaves the board but can be restored from the deleted list.
+  deletedAt: timestamp('deleted_at'),
+  deletedByUserId: text('deleted_by_user_id').references(() => user.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });

@@ -6,14 +6,14 @@ import { Label } from '@/components/ui/label';
 import { BlockNoteEditor } from '@/components/wiki/block-note-editor';
 import { ParentSelect } from '@/components/wiki/parent-select';
 import { getDb } from '@/db';
-import { requireAnyRole } from '@/lib/session';
+import { requireWikiEditor } from '@/lib/session';
 import { getPageBySlug, getPageTree } from '@/lib/wiki/page-service';
 import { deletePageAction, savePageAction } from '../../actions';
 
 export const dynamic = 'force-dynamic';
 
 export default async function EditWikiPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string }> }) {
-  await requireAnyRole(['admin', 'wiki-editor']);
+  await requireWikiEditor();
   const [{ slug }, { error }] = await Promise.all([params, searchParams]);
   const db = await getDb();
   const page = await getPageBySlug(db, slug);
