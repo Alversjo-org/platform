@@ -3,7 +3,7 @@ import { signOutAction } from '@/app/actions';
 import { AppShell, loadProfile } from '@/components/app-shell';
 import { Avatar } from '@/components/ui/avatar';
 import { ROLE_LABELS } from '@/lib/roles/labels';
-import { hasAnyRole, isMemberAdmin, isTreasurer, requireUser } from '@/lib/session';
+import { CONTRIBUTOR_ROLES, hasAnyRole, isMemberAdmin, isTreasurer, requireUser } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,7 +46,7 @@ export default async function MorePage() {
         <Group title="You" rows={[
           { href: '/profile', label: 'Edit profile', hint: 'Name, photo, phone' },
           { href: '/expenses', label: 'Outlays', hint: 'Get paid back' },
-          { href: '/boxes', label: 'Boxes', hint: 'Your cloud dev boxes' },
+          ...(hasAnyRole(user, CONTRIBUTOR_ROLES) ? [{ href: '/boxes', label: 'Boxes', hint: 'Your cloud dev boxes' }] : []),
         ]} />
         <Group title="Together" rows={[
           { href: '/wiki', label: 'Wiki', hint: 'The land manual' },

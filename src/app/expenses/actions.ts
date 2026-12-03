@@ -17,7 +17,7 @@ import { createFortnoxClient, type FortnoxClient } from '@/lib/fortnox/client';
 import { getValidAccessToken, NeedsReauthError } from '@/lib/fortnox/connection-service';
 import { BankDataKeyMissingError } from '@/lib/expenses/bank-crypto';
 import { InvalidPaymentFileError } from '@/lib/expenses/pain001';
-import { requireTreasurer, requireUser } from '@/lib/session';
+import { requireOutlaysAccess, requireTreasurer } from '@/lib/session';
 
 const notify = (to: string, subject: string, text: string) => sendNoticeEmail({ to, subject, text });
 
@@ -52,7 +52,7 @@ function files(formData: FormData, name: string): File[] {
 
 /** Reads the first receipt and suggests the form fields. Null when the reader is off or unsure. */
 export async function readReceiptAction(formData: FormData): Promise<ReceiptSuggestion | null> {
-  await requireUser();
+  await requireOutlaysAccess();
   const [file] = files(formData, 'receipt');
   if (!file) return null;
   try {
@@ -64,7 +64,7 @@ export async function readReceiptAction(formData: FormData): Promise<ReceiptSugg
 }
 
 export async function createExpenseAction(formData: FormData): Promise<{ error: string }> {
-  const user = await requireUser();
+  const user = await requireOutlaysAccess();
   const f = (k: string) => String(formData.get(k) ?? '').trim();
   const uploads = files(formData, 'receipts');
   let id: string;
@@ -101,7 +101,7 @@ export async function createExpenseAction(formData: FormData): Promise<{ error: 
 }
 
 export async function withdrawExpenseAction(formData: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireOutlaysAccess();
   const id = String(formData.get('id'));
   try {
     await withdrawExpense(await getDb(), { id, userId: user.id });

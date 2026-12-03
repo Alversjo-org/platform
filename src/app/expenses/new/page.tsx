@@ -5,12 +5,12 @@ import { ExpenseForm } from '@/components/expenses/expense-form';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { getDb, schema } from '@/db';
 import { isReceiptReaderEnabled } from '@/lib/expenses/ocr';
-import { requireUser } from '@/lib/session';
+import { requireOutlaysAccess } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
 export default async function NewExpensePage() {
-  const user = await requireUser();
+  const user = await requireOutlaysAccess();
   const db = await getDb();
   const projects = await db.select({ id: schema.project.id, title: schema.project.title }).from(schema.project)
     .where(and(inArray(schema.project.status, ['draft', 'published'])))

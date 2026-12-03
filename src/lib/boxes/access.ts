@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, notInArray } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import type { Box, Role } from '@/db/schema';
-import { hasAnyRole } from '@/lib/session';
+import { CONTRIBUTOR_ROLES, hasAnyRole } from '@/lib/session';
 
 export type AccessUser = { id: string; roles: Role[] };
 
@@ -10,6 +10,7 @@ export async function canAccessBox(db: Db, user: AccessUser, boxId: string): Pro
     const rows = await db.select({ id: schema.boxes.id }).from(schema.boxes).where(eq(schema.boxes.id, boxId));
     return rows.length > 0;
   }
+  if (!hasAnyRole(user, CONTRIBUTOR_ROLES)) return false;
   const rows = await db
     .select({ boxId: schema.boxAccess.boxId })
     .from(schema.boxAccess)
@@ -19,6 +20,7 @@ export async function canAccessBox(db: Db, user: AccessUser, boxId: string): Pro
 
 export async function listBoxesFor(db: Db, user: AccessUser): Promise<Box[]> {
   if (hasAnyRole(user, ['admin'])) return db.select().from(schema.boxes).orderBy(schema.boxes.createdAt);
+  if (!hasAnyRole(user, CONTRIBUTOR_ROLES)) return [];
   const ids = (await db.select({ boxId: schema.boxAccess.boxId }).from(schema.boxAccess).where(eq(schema.boxAccess.userId, user.id))).map((r) => r.boxId);
   if (ids.length === 0) return [];
   return db.select().from(schema.boxes).where(inArray(schema.boxes.id, ids)).orderBy(schema.boxes.createdAt);
