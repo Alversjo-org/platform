@@ -32,6 +32,7 @@ export async function updateProfileAction(formData: FormData) {
       nickname: String(formData.get('nickname') ?? '').trim() || null,
       phoneNumber: phoneRaw === '' ? null : phoneRaw,
       discordHandle: String(formData.get('discordHandle') ?? '').trim() || null,
+      isPublicMember: formData.get('isPublicMember') === 'on',
       ...(image !== undefined ? { image } : {}),
     });
   } catch (e) {

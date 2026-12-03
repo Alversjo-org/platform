@@ -48,8 +48,28 @@ export function updateTaskStatus(db: Db, input: { taskId: string; status: TaskSt
   return updateTask(db, input.taskId, { status: input.status });
 }
 
-export function assignTask(db: Db, input: { taskId: string; assigneeUserId: string | null }): Promise<Task> {
-  return updateTask(db, input.taskId, { assigneeUserId: input.assigneeUserId });
+/** Tasks are self-service: you can take an unassigned one for yourself, never put one on someone else or take theirs. */
+export async function claimTask(db: Db, input: { taskId: string; userId: string }): Promise<Task> {
+  const [row] = await db.update(schema.task)
+    .set({ assigneeUserId: input.userId, updatedAt: new Date() })
+    .where(and(eq(schema.task.id, input.taskId), isNull(schema.task.assigneeUserId)))
+    .returning();
+  if (row) return row;
+  const [existing] = await db.select().from(schema.task).where(eq(schema.task.id, input.taskId));
+  if (!existing) throw new TaskNotFoundError();
+  return existing;
+}
+
+/** Lets go of a task, but only if it is yours; someone else's assignment is left alone. */
+export async function releaseTask(db: Db, input: { taskId: string; userId: string }): Promise<Task> {
+  const [row] = await db.update(schema.task)
+    .set({ assigneeUserId: null, updatedAt: new Date() })
+    .where(and(eq(schema.task.id, input.taskId), eq(schema.task.assigneeUserId, input.userId)))
+    .returning();
+  if (row) return row;
+  const [existing] = await db.select().from(schema.task).where(eq(schema.task.id, input.taskId));
+  if (!existing) throw new TaskNotFoundError();
+  return existing;
 }
 
 export async function deleteTask(db: Db, taskId: string): Promise<void> {

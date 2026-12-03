@@ -22,14 +22,14 @@ export async function addComment(db: Db, input: { pageId: string; authorUserId: 
 export async function listComments(
   db: Db,
   pageId: string,
-): Promise<Array<WikiPageComment & { authorName: string | null; authorEmail: string }>> {
+): Promise<Array<WikiPageComment & { authorName: string | null; authorNickname: string | null; authorEmail: string; authorIsPublic: boolean }>> {
   const rows = await db
-    .select({ comment: schema.wikiPageComment, authorName: schema.user.name, authorEmail: schema.user.email })
+    .select({ comment: schema.wikiPageComment, authorName: schema.user.name, authorNickname: schema.user.nickname, authorEmail: schema.user.email, authorIsPublic: schema.user.isPublicMember })
     .from(schema.wikiPageComment)
     .innerJoin(schema.user, eq(schema.user.id, schema.wikiPageComment.authorUserId))
     .where(eq(schema.wikiPageComment.pageId, pageId))
     .orderBy(asc(schema.wikiPageComment.createdAt));
-  return rows.map((r) => ({ ...r.comment, authorName: r.authorName, authorEmail: r.authorEmail }));
+  return rows.map((r) => ({ ...r.comment, authorName: r.authorName, authorNickname: r.authorNickname, authorEmail: r.authorEmail, authorIsPublic: r.authorIsPublic }));
 }
 
 export async function deleteComment(db: Db, input: { commentId: string; actor: { id: string; roles: Role[] } }): Promise<void> {

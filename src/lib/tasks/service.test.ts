@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createDb, schema } from '@/db';
-import { assignTask, createTask, deleteTask, listTasks, TaskNotFoundError, updateTaskStatus } from './service';
+import { claimTask, createTask, deleteTask, listTasks, releaseTask, TaskNotFoundError, updateTaskStatus } from './service';
 
 const project = (id: string) => ({ id, slug: id, title: id.toUpperCase(), kind: 'build' as const, status: 'draft' as const, ownerUserId: 'u1' });
 
@@ -36,15 +36,17 @@ describe('tasks/service', () => {
     await expect(updateTaskStatus(db, { taskId: 'missing', status: 'done' })).rejects.toThrow(TaskNotFoundError);
   });
 
-  it('assignTask sets and then clears the assignee, and throws for an unknown id', async () => {
+  it('claimTask assigns to the caller; releaseTask only lets go of your own task', async () => {
     const db = await createDb('pglite://memory');
     await db.insert(schema.user).values([{ id: 'u1', email: 'u1@example.org' }, { id: 'u2', email: 'u2@example.org' }]);
     const t = await createTask(db, { description: 'x', createdByUserId: 'u1' });
-    const assigned = await assignTask(db, { taskId: t.id, assigneeUserId: 'u2' });
-    expect(assigned.assigneeUserId).toBe('u2');
-    const unassigned = await assignTask(db, { taskId: t.id, assigneeUserId: null });
-    expect(unassigned.assigneeUserId).toBeNull();
-    await expect(assignTask(db, { taskId: 'missing', assigneeUserId: null })).rejects.toThrow(TaskNotFoundError);
+    expect((await claimTask(db, { taskId: t.id, userId: 'u2' })).assigneeUserId).toBe('u2');
+    // u1 can neither take over nor clear u2's assignment
+    expect((await claimTask(db, { taskId: t.id, userId: 'u1' })).assigneeUserId).toBe('u2');
+    expect((await releaseTask(db, { taskId: t.id, userId: 'u1' })).assigneeUserId).toBe('u2');
+    expect((await releaseTask(db, { taskId: t.id, userId: 'u2' })).assigneeUserId).toBeNull();
+    await expect(claimTask(db, { taskId: 'missing', userId: 'u1' })).rejects.toThrow(TaskNotFoundError);
+    await expect(releaseTask(db, { taskId: 'missing', userId: 'u1' })).rejects.toThrow(TaskNotFoundError);
   });
 
   it('deleteTask removes the row; deleting a project cascades to its tasks', async () => {

@@ -40,16 +40,17 @@ export async function updateMember(
   return row;
 }
 
-/** Self-service edit: any logged-in user can set their own name/nickname/phone/Discord/avatar, nothing membership-related. */
+/** Self-service edit: any logged-in user can set their own name/nickname/phone/Discord/avatar and whether they are a public member, nothing membership-related. Only the member themselves can change that visibility. */
 export async function updateOwnProfile(
   db: Db,
-  input: { id: string; name: string; nickname: string | null; phoneNumber: string | null; discordHandle: string | null; image?: string },
+  input: { id: string; name: string; nickname: string | null; phoneNumber: string | null; discordHandle: string | null; isPublicMember?: boolean; image?: string },
 ): Promise<User> {
   checkPhone(input.phoneNumber);
   const [row] = await db
     .update(schema.user)
     .set({
       name: input.name, nickname: input.nickname, phoneNumber: input.phoneNumber, discordHandle: input.discordHandle,
+      ...(input.isPublicMember !== undefined ? { isPublicMember: input.isPublicMember } : {}),
       ...(input.image !== undefined ? { image: input.image } : {}),
     })
     .where(eq(schema.user.id, input.id))

@@ -134,6 +134,13 @@
       "when": 1793866472054,
       "tag": "0018_dear_ender_wiggin",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796303686461,
+      "tag": "0019_public_member",
+      "breakpoints": true
     }
   ]
 }

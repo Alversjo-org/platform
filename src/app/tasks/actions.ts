@@ -7,7 +7,7 @@ import type { TaskStatus } from '@/db/schema';
 import { getImageStorage } from '@/lib/images/storage';
 import { prepareImageUpload } from '@/lib/images/resize';
 import { requireUser } from '@/lib/session';
-import { assignTask, createTask, deleteTask, updateTaskStatus } from '@/lib/tasks/service';
+import { claimTask, createTask, deleteTask, releaseTask, updateTaskStatus } from '@/lib/tasks/service';
 
 const STATUSES: TaskStatus[] = ['backlog', 'doing', 'done'];
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -16,7 +16,8 @@ export async function createTaskAction(formData: FormData) {
   const user = await requireUser();
   const description = String(formData.get('description') ?? '').trim();
   if (!description) return;
-  const assignee = String(formData.get('assigneeUserId') ?? '');
+  // Self-service only: a task is either mine or unassigned, whatever else the form says.
+  const assignToMe = formData.get('assignToMe') === 'on';
 
   let imageUrl: string | null = null;
   const file = formData.get('image');
@@ -28,7 +29,7 @@ export async function createTaskAction(formData: FormData) {
   await createTask(await getDb(), {
     description,
     createdByUserId: user.id,
-    assigneeUserId: assignee || null,
+    assigneeUserId: assignToMe ? user.id : null,
     imageUrl,
   });
   revalidatePath('/tasks');
@@ -42,10 +43,15 @@ export async function updateTaskStatusAction(formData: FormData) {
   revalidatePath('/tasks');
 }
 
-export async function assignTaskAction(formData: FormData) {
-  await requireUser();
-  const assignee = String(formData.get('assigneeUserId') ?? '');
-  await assignTask(await getDb(), { taskId: String(formData.get('taskId')), assigneeUserId: assignee || null });
+export async function claimTaskAction(formData: FormData) {
+  const user = await requireUser();
+  await claimTask(await getDb(), { taskId: String(formData.get('taskId')), userId: user.id });
+  revalidatePath('/tasks');
+}
+
+export async function releaseTaskAction(formData: FormData) {
+  const user = await requireUser();
+  await releaseTask(await getDb(), { taskId: String(formData.get('taskId')), userId: user.id });
   revalidatePath('/tasks');
 }
 
