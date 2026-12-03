@@ -5,7 +5,7 @@ let currentDb: Db;
 vi.mock('@/db', async (orig) => ({ ...(await orig<typeof import('@/db')>()), getDb: async () => currentDb }));
 
 import {
-  ADMIN_ROLES, canSeeEvents, hasAnyRole, isMemberAdmin, isTreasurer, MAPPER_ROLES, MEMBER_ADMIN_ROLES, ROLE_ADMIN_ROLES, rolesFor, TREASURER_ROLES,
+  ADMIN_ROLES, canEditWiki, canSeeEvents, hasAnyRole, isMemberAdmin, isTreasurer, MAPPER_ROLES, MEMBER_ADMIN_ROLES, ROLE_ADMIN_ROLES, rolesFor, TREASURER_ROLES,
 } from './session';
 
 describe('hasAnyRole', () => {
@@ -95,5 +95,20 @@ describe('canSeeEvents', () => {
     expect(await canSeeEvents({ id: 'lapsed', email: 'lapsed@example.org', roles: [] })).toBe(false);
     expect(await canSeeEvents({ id: 'never', email: 'never@example.org', roles: ['mapper'] })).toBe(false);
     expect(await canSeeEvents({ id: 'admin', email: 'admin@example.org', roles: ['admin'] })).toBe(true);
+  });
+});
+
+describe('canEditWiki', () => {
+  it('needs the wiki-editor or admin role AND being a public member', async () => {
+    currentDb = await createDb('pglite://memory');
+    await currentDb.insert(schema.user).values([
+      { id: 'priv', email: 'priv@example.org', isPublicMember: false },
+      { id: 'pub', email: 'pub@example.org', isPublicMember: true },
+    ]);
+    expect(await canEditWiki({ id: 'priv', email: 'priv@example.org', roles: ['wiki-editor'] })).toBe(false);
+    expect(await canEditWiki({ id: 'priv', email: 'priv@example.org', roles: ['admin'] })).toBe(false);
+    expect(await canEditWiki({ id: 'pub', email: 'pub@example.org', roles: [] })).toBe(false);
+    expect(await canEditWiki({ id: 'pub', email: 'pub@example.org', roles: ['wiki-editor'] })).toBe(true);
+    expect(await canEditWiki({ id: 'pub', email: 'pub@example.org', roles: ['admin'] })).toBe(true);
   });
 });

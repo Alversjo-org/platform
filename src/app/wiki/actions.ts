@@ -4,8 +4,7 @@ import { eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getDb, schema } from '@/db';
-import type { Role } from '@/db/schema';
-import { requireAnyRole, requireUser } from '@/lib/session';
+import { requireUser, requireWikiEditor } from '@/lib/session';
 import { addComment, CommentForbiddenError, CommentNotFoundError, deleteComment } from '@/lib/wiki/comment-service';
 import {
   createPage, deletePage, InvalidMoveError, movePage, PageConflictError, PageHasChildrenError, PageNotFoundError, restorePage, updatePage,
@@ -31,9 +30,8 @@ export async function deleteCommentAction(formData: FormData) {
   revalidatePath(`/wiki/${safeSlug(formData.get('slug'))}`);
 }
 
-// ---- Page writes (admin / wiki-editor) ----
+// ---- Page writes (admin / wiki-editor, and a public member) ----
 
-const EDITORS: Role[] = ['admin', 'wiki-editor'];
 const EMPTY_DOC = [{ type: 'paragraph', content: [] }];
 
 function parseContent(raw: FormDataEntryValue | null): unknown[] | null {
@@ -53,7 +51,7 @@ async function slugOf(pageId: string): Promise<string | null> {
 const withError = (path: string, error: string) => `${path}?error=${encodeURIComponent(error)}`;
 
 export async function createPageAction(formData: FormData) {
-  const actor = await requireAnyRole(EDITORS);
+  const actor = await requireWikiEditor();
   const title = String(formData.get('title') ?? '').trim();
   if (!title) redirect(withError('/wiki/new', 'Give the page a title'));
   const parentId = String(formData.get('parentId') ?? '') || null;
@@ -63,7 +61,7 @@ export async function createPageAction(formData: FormData) {
 }
 
 export async function savePageAction(formData: FormData) {
-  const actor = await requireAnyRole(EDITORS);
+  const actor = await requireWikiEditor();
   const db = await getDb();
   const pageId = String(formData.get('pageId'));
   const slug = await slugOf(pageId);
@@ -88,7 +86,7 @@ export async function savePageAction(formData: FormData) {
 }
 
 export async function deletePageAction(formData: FormData) {
-  await requireAnyRole(EDITORS);
+  await requireWikiEditor();
   const pageId = String(formData.get('pageId'));
   const slug = await slugOf(pageId);
   try {
@@ -102,14 +100,14 @@ export async function deletePageAction(formData: FormData) {
 }
 
 export async function restorePageAction(formData: FormData) {
-  await requireAnyRole(EDITORS);
+  await requireWikiEditor();
   const page = await restorePage(await getDb(), String(formData.get('pageId')));
   revalidatePath('/wiki', 'layout');
   redirect(`/wiki/${page.slug}`);
 }
 
 export async function restoreRevisionAction(formData: FormData) {
-  const actor = await requireAnyRole(EDITORS);
+  const actor = await requireWikiEditor();
   const pageId = String(formData.get('pageId'));
   const slug = await slugOf(pageId);
   if (!slug) redirect('/wiki');

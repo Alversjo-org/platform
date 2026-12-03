@@ -1,13 +1,13 @@
 import { Button } from '@/components/ui/button';
 import { getDb } from '@/db';
-import { requireAnyRole } from '@/lib/session';
+import { requireWikiEditor } from '@/lib/session';
 import { listDeletedPages } from '@/lib/wiki/page-service';
 import { restorePageAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
 export default async function WikiTrashPage() {
-  await requireAnyRole(['admin', 'wiki-editor']);
+  await requireWikiEditor();
   const pages = await listDeletedPages(await getDb());
   return (
     <div>

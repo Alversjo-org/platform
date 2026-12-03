@@ -6,8 +6,9 @@ import { inArray } from 'drizzle-orm';
 import { schema } from '@/db';
 import { visibleName } from '@/lib/members/privacy';
 import { requireUser } from '@/lib/session';
-import { listTasks } from '@/lib/tasks/service';
-import { claimTaskAction, createTaskAction, deleteTaskAction, releaseTaskAction, updateTaskStatusAction } from './actions';
+import Link from 'next/link';
+import { listDeletedTasks, listTasks } from '@/lib/tasks/service';
+import { claimTaskAction, createTaskAction, deleteTaskAction, releaseTaskAction, restoreTaskAction, updateTaskStatusAction } from './actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,13 +20,21 @@ const COLUMNS: { status: TaskStatus; label: string }[] = [
 
 const selectClass = 'h-8 rounded-md border bg-background px-2 text-sm';
 
-export default async function TasksPage() {
+const DELETED_PAGE = 10;
+
+export default async function TasksPage({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
   const user = await requireUser();
+  const { deleted } = await searchParams;
+  // `?deleted=10` opens the deleted list with that many rows; "Show more" raises it by 10.
+  const deletedCount = deleted === undefined ? 0 : Math.min(Math.max(Math.floor(Number(deleted)) || DELETED_PAGE, DELETED_PAGE), 500);
   const db = await getDb();
   const tasks = await listTasks(db, { projectId: null });
+  const deletedRows = deletedCount > 0 ? await listDeletedTasks(db, { limit: deletedCount + 1 }) : [];
+  const hasMoreDeleted = deletedRows.length > deletedCount;
+  const deletedTasks = deletedRows.slice(0, deletedCount);
   // Only the people the tasks mention are loaded, and their names are shown only if they are
   // public members (or you are them, or you manage members). Everyone else is "A member".
-  const ids = [...new Set(tasks.flatMap((t) => [t.assigneeUserId, t.createdByUserId]).filter((id): id is string => !!id))];
+  const ids = [...new Set([...tasks, ...deletedTasks].flatMap((t) => [t.assigneeUserId, t.createdByUserId, t.deletedByUserId]).filter((id): id is string => !!id))];
   const people = ids.length
     ? await db.select({ id: schema.user.id, name: schema.user.name, nickname: schema.user.nickname, email: schema.user.email, isPublicMember: schema.user.isPublicMember })
       .from(schema.user).where(inArray(schema.user.id, ids))
@@ -34,7 +43,12 @@ export default async function TasksPage() {
 
   return (
     <AppShell user={user}>
-      <h1 className="mb-4 text-xl font-semibold">Tasks</h1>
+      <div className="mb-4 flex items-center justify-between">
+        <h1 className="text-xl font-semibold">Tasks</h1>
+        {deletedCount === 0 && (
+          <Button nativeButton={false} size="sm" variant="outline" render={<Link href={`/tasks?deleted=${DELETED_PAGE}`} />}>Deleted tasks</Button>
+        )}
+      </div>
       <form action={createTaskAction} className="mb-6 flex flex-wrap items-end gap-2">
         <label className="flex min-w-60 flex-1 flex-col gap-1 text-sm">
           New task
@@ -61,6 +75,36 @@ export default async function TasksPage() {
           </section>
         ))}
       </div>
+      {deletedCount > 0 && (
+        <section className="mt-8" aria-label="Deleted tasks">
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="font-medium">Deleted tasks</h2>
+            <Button nativeButton={false} size="sm" variant="ghost" render={<Link href="/tasks" />}>Hide</Button>
+          </div>
+          {deletedTasks.length === 0 && <p className="text-sm text-muted-foreground">Nothing has been deleted.</p>}
+          <ul className="flex flex-col gap-2">
+            {deletedTasks.map((t) => (
+              <li key={t.id} className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+                <div className="min-w-0">
+                  <p className="whitespace-pre-wrap">{t.description}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Deleted {t.deletedAt?.toLocaleString('en-GB', { timeZone: 'Europe/Stockholm' })} by {nameOf(t.deletedByUserId) ?? 'a member'}
+                  </p>
+                </div>
+                <form action={restoreTaskAction}>
+                  <input type="hidden" name="taskId" value={t.id} />
+                  <Button type="submit" size="sm" variant="outline">Restore</Button>
+                </form>
+              </li>
+            ))}
+          </ul>
+          {hasMoreDeleted && (
+            <Button nativeButton={false} size="sm" variant="outline" className="mt-3" render={<Link href={`/tasks?deleted=${deletedCount + DELETED_PAGE}`} />}>
+              Show 10 more
+            </Button>
+          )}
+        </section>
+      )}
     </AppShell>
   );
 }

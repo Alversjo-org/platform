@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createDb, schema } from '@/db';
-import { claimTask, createTask, deleteTask, listTasks, releaseTask, TaskNotFoundError, updateTaskStatus } from './service';
+import { claimTask, createTask, deleteTask, listDeletedTasks, listTasks, releaseTask, restoreTask, TaskNotFoundError, updateTaskStatus } from './service';
 
 const project = (id: string) => ({ id, slug: id, title: id.toUpperCase(), kind: 'build' as const, status: 'draft' as const, ownerUserId: 'u1' });
 
@@ -49,14 +49,39 @@ describe('tasks/service', () => {
     await expect(releaseTask(db, { taskId: 'missing', userId: 'u1' })).rejects.toThrow(TaskNotFoundError);
   });
 
-  it('deleteTask removes the row; deleting a project cascades to its tasks', async () => {
+  it('deleteTask hides the task, lists it newest-deleted-first with a limit, and restoreTask brings it back', async () => {
+    const db = await createDb('pglite://memory');
+    await db.insert(schema.user).values({ id: 'u1', email: 'u1@example.org' });
+    const ids: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const t = await createTask(db, { description: `t${i}`, createdByUserId: 'u1' });
+      ids.push(t.id);
+    }
+    // delete in order, so t11 is the most recent deletion
+    for (const id of ids) {
+      await deleteTask(db, { taskId: id, userId: 'u1' });
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    expect(await listTasks(db, { projectId: null })).toHaveLength(0);
+    const first10 = await listDeletedTasks(db, { limit: 10 });
+    expect(first10.map((t) => t.description)).toEqual(['t11', 't10', 't9', 't8', 't7', 't6', 't5', 't4', 't3', 't2']);
+    expect(first10[0].deletedByUserId).toBe('u1');
+    expect(await listDeletedTasks(db, { limit: 20 })).toHaveLength(12);
+
+    const restored = await restoreTask(db, ids[11]);
+    expect(restored.deletedAt).toBeNull();
+    expect(restored.deletedByUserId).toBeNull();
+    expect((await listTasks(db, { projectId: null })).map((t) => t.description)).toEqual(['t11']);
+    expect(await listDeletedTasks(db, { limit: 20 })).toHaveLength(11);
+    await expect(restoreTask(db, 'missing')).rejects.toThrow(TaskNotFoundError);
+  });
+
+  it('deleting a project cascades to its tasks', async () => {
     const db = await createDb('pglite://memory');
     await db.insert(schema.user).values({ id: 'u1', email: 'u1@example.org' });
     await db.insert(schema.project).values(project('p1'));
-    const standalone = await createTask(db, { description: 'x', createdByUserId: 'u1' });
     await createTask(db, { description: 'sub', createdByUserId: 'u1', projectId: 'p1' });
-    await deleteTask(db, standalone.id);
-    expect(await listTasks(db, { projectId: null })).toHaveLength(0);
+    expect(await listTasks(db, { projectId: 'p1' })).toHaveLength(1);
     await db.delete(schema.project).where(eq(schema.project.id, 'p1'));
     expect(await listTasks(db, { projectId: 'p1' })).toHaveLength(0);
   });

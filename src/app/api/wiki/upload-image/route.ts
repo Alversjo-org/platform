@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { getImageStorage } from '@/lib/images/storage';
 import { prepareImageUpload } from '@/lib/images/resize';
-import { getSessionUser, hasAnyRole } from '@/lib/session';
+import { canEditWiki, getSessionUser } from '@/lib/session';
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
@@ -9,7 +9,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
 export async function POST(request: Request): Promise<Response> {
   const user = await getSessionUser();
   if (!user) return Response.json({ error: 'Not signed in' }, { status: 401 });
-  if (!hasAnyRole(user, ['admin', 'wiki-editor'])) return Response.json({ error: 'Not allowed' }, { status: 403 });
+  if (!(await canEditWiki(user))) return Response.json({ error: 'Not allowed' }, { status: 403 });
 
   const file = (await request.formData()).get('file');
   if (!(file instanceof File) || file.size === 0) return Response.json({ error: 'No file' }, { status: 400 });

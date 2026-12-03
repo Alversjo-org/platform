@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, isNull, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, type SQL } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import type { Task, TaskStatus } from '@/db/schema';
 
@@ -27,12 +27,20 @@ export async function createTask(db: Db, input: CreateTaskInput): Promise<Task> 
   return row;
 }
 
-/** `filter` omitted/`projectId` undefined → all tasks; `projectId: null` → standalone only; a string → that project's. */
+/** `filter` omitted/`projectId` undefined → all tasks; `projectId: null` → standalone only; a string → that project's. Deleted tasks are left out. */
 export async function listTasks(db: Db, filter: { projectId?: string | null } = {}): Promise<Task[]> {
-  let where: SQL | undefined;
-  if (filter.projectId === null) where = isNull(schema.task.projectId);
-  else if (filter.projectId !== undefined) where = eq(schema.task.projectId, filter.projectId);
-  return db.select().from(schema.task).where(where && and(where)).orderBy(asc(schema.task.createdAt));
+  const conditions: SQL[] = [isNull(schema.task.deletedAt)];
+  if (filter.projectId === null) conditions.push(isNull(schema.task.projectId));
+  else if (filter.projectId !== undefined) conditions.push(eq(schema.task.projectId, filter.projectId));
+  return db.select().from(schema.task).where(and(...conditions)).orderBy(asc(schema.task.createdAt));
+}
+
+/** Deleted standalone tasks, most recently deleted first. Ask for `limit + 1` to know whether there are more. */
+export async function listDeletedTasks(db: Db, input: { limit: number }): Promise<Task[]> {
+  return db.select().from(schema.task)
+    .where(and(isNotNull(schema.task.deletedAt), isNull(schema.task.projectId)))
+    .orderBy(desc(schema.task.deletedAt), desc(schema.task.id))
+    .limit(input.limit);
 }
 
 async function updateTask(db: Db, taskId: string, set: Partial<Pick<Task, 'status' | 'assigneeUserId'>>): Promise<Task> {
@@ -72,6 +80,18 @@ export async function releaseTask(db: Db, input: { taskId: string; userId: strin
   return existing;
 }
 
-export async function deleteTask(db: Db, taskId: string): Promise<void> {
-  await db.delete(schema.task).where(eq(schema.task.id, taskId));
+/** Soft delete: the task disappears from the board but stays restorable. Deleting twice keeps the first deletion time. */
+export async function deleteTask(db: Db, input: { taskId: string; userId: string }): Promise<void> {
+  await db.update(schema.task)
+    .set({ deletedAt: new Date(), deletedByUserId: input.userId, updatedAt: new Date() })
+    .where(and(eq(schema.task.id, input.taskId), isNull(schema.task.deletedAt)));
+}
+
+export async function restoreTask(db: Db, taskId: string): Promise<Task> {
+  const [row] = await db.update(schema.task)
+    .set({ deletedAt: null, deletedByUserId: null, updatedAt: new Date() })
+    .where(eq(schema.task.id, taskId))
+    .returning();
+  if (!row) throw new TaskNotFoundError();
+  return row;
 }

@@ -1,7 +1,7 @@
 import { AppShell } from '@/components/app-shell';
 import { PageTreeNav } from '@/components/wiki/page-tree-nav';
 import { getDb } from '@/db';
-import { hasAnyRole, requireUser } from '@/lib/session';
+import { canEditWiki, requireUser } from '@/lib/session';
 import { getPageTree } from '@/lib/wiki/page-service';
 
 export const dynamic = 'force-dynamic';
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export default async function WikiLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const tree = await getPageTree(await getDb());
-  const canEdit = hasAnyRole(user, ['admin', 'wiki-editor']);
+  const canEdit = await canEditWiki(user);
   return (
     <AppShell user={user}>
       <div className="grid gap-6 md:grid-cols-[14rem_1fr]">
