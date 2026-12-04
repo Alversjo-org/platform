@@ -19,5 +19,6 @@ export function canSeeMember(viewer: { id: string; roles: Role[] } | null, subje
 /** The name to show for `subject`, or a neutral label when the viewer isn't allowed to know. */
 export function visibleName(viewer: { id: string; roles: Role[] } | null, subject: Identifiable | undefined): string {
   if (!subject || !canSeeMember(viewer, subject)) return HIDDEN_MEMBER_NAME;
-  return subject.nickname || subject.name || subject.email;
+  // Never the email: a public member who has not set a name is still just "A member".
+  return subject.nickname || subject.name || HIDDEN_MEMBER_NAME;
 }

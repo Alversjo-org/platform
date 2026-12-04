@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
 import {
-  clearAvatar, getOrCreateIcalToken, getUserByIcalToken, InvalidPhoneError, listMembers, setCanCreateEvents, touchLastContacted,
+  clearAvatar, getOrCreateIcalToken, getUserByIcalToken, InvalidPhoneError, listMembers, setCanCreateEvents, setPublicMember, touchLastContacted,
   updateMember, updateOwnProfile, UserNotFoundError,
 } from './service';
 
@@ -110,6 +110,12 @@ describe('member service', () => {
     const edited = await updateMember(db, { ...base, isActiveMember: true, membershipExpiresAt: null, contactNotes: null, canCreateEvents: true, lastContactedAt: null });
     expect(edited.isPublicMember).toBe(true);
     expect((await updateOwnProfile(db, { ...base, isPublicMember: false })).isPublicMember).toBe(false);
+  });
+
+  it('setPublicMember opts a member in and out', async () => {
+    expect((await setPublicMember(db, { id: 'viktor', isPublicMember: true })).isPublicMember).toBe(true);
+    expect((await setPublicMember(db, { id: 'viktor', isPublicMember: false })).isPublicMember).toBe(false);
+    await expect(setPublicMember(db, { id: 'nobody', isPublicMember: true })).rejects.toBeInstanceOf(UserNotFoundError);
   });
 
   it('updateOwnProfile succeeds even for a member who is not currently active', async () => {

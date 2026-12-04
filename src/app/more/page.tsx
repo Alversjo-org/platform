@@ -65,7 +65,7 @@ export default async function MorePage() {
           { href: '/budget', label: 'Budget', hint: 'The year’s plan' },
           { href: '/project-groups', label: 'Project groups', hint: 'Cost centres' },
           { href: '/fortnox', label: 'Fortnox', hint: 'Bookkeeping link' },
-        ] : []} />
+        ] : paid ? [{ href: '/budget', label: 'Budget', hint: 'Under construction' }] : []} />
         <form action={signOutAction}>
           <button type="submit" className="min-h-12 w-full rounded-full border border-ghost-border bg-ghost px-5 text-[15px] font-semibold text-ink">
             Sign out

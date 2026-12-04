@@ -16,7 +16,7 @@ import { listSignups } from '@/lib/events/signup-service';
 import { oreToSek } from '@/lib/money';
 import { ALLOWED_TRANSITIONS, getProjectBySlug } from '@/lib/projects/service';
 import { canViewEvent, getEventRole } from '@/lib/projects/authorization';
-import { canSeeMember, HIDDEN_MEMBER_NAME } from '@/lib/members/privacy';
+import { canSeeMember, visibleName } from '@/lib/members/privacy';
 import { requireEventAccess } from '@/lib/session';
 import { cn } from 'cn';
 import {
@@ -176,7 +176,7 @@ export default async function EventDetailPage({
                   const u = people.get(s.userId);
                   return (
                     <TableRow key={s.userId}>
-                      <TableCell>{shown(u) ? shown(u)!.nickname || shown(u)!.name || shown(u)!.email : HIDDEN_MEMBER_NAME}</TableCell>
+                      <TableCell>{seeAll && u ? u.nickname || u.name || u.email : visibleName(user, u)}</TableCell>
                       <TableCell>{s.status}</TableCell>
                       <TableCell className="tabular">{s.seats}</TableCell>
                       {isOrganiser && <TableCell>{s.note ?? '—'}</TableCell>}

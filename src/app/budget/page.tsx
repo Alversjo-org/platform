@@ -13,7 +13,8 @@ import type { AnnualBudget, BudgetAmount, BudgetLineKind, ProjectGroup } from '@
 import { computeBudgetTotals, listBudgetAmounts, listVersions, parseFiscalYear } from '@/lib/budgets/service';
 import { oreToSek } from '@/lib/money';
 import { listProjectGroups } from '@/lib/project-groups/service';
-import { requireTreasurer } from '@/lib/session';
+import { UnderConstruction } from '@/components/under-construction';
+import { requireFinanceViewer } from '@/lib/session';
 import { cn } from 'cn';
 import { addLineAction, approveAction, deleteLineAction, startDraftAction, updateLineAction } from './actions';
 
@@ -80,7 +81,8 @@ function LineForm({ line, kind, groups, annualBudgetId, fiscalYear, cancelHref }
 export default async function BudgetPage({ searchParams }: {
   searchParams: Promise<{ year?: string; error?: string; imported?: string; groupsCreated?: string; kind?: string; edit?: string; add?: string; version?: string }>;
 }) {
-  const treasurer = await requireTreasurer();
+  const { user: treasurer, ready } = await requireFinanceViewer();
+  if (!ready) return <UnderConstruction user={treasurer} title="Budget" />;
   const db = await getDb();
   const { year, error, imported, groupsCreated, kind: kindRaw, edit, add, version } = await searchParams;
   const fiscalYear = parseFiscalYear(year);

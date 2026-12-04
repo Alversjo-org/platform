@@ -11,7 +11,7 @@ import { createPageAction } from '../actions';
 export const dynamic = 'force-dynamic';
 
 export default async function NewWikiPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  await requireWikiEditor();
+  await requireWikiEditor('/wiki/new');
   const { error } = await searchParams;
   const tree = await getPageTree(await getDb());
   return (

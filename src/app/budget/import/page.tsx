@@ -4,13 +4,15 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { requireTreasurer } from '@/lib/session';
+import { UnderConstruction } from '@/components/under-construction';
+import { requireFinanceViewer } from '@/lib/session';
 import { importBudgetCsvAction } from './actions';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ImportBudgetPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const treasurer = await requireTreasurer();
+  const { user: treasurer, ready } = await requireFinanceViewer();
+  if (!ready) return <UnderConstruction user={treasurer} title="Budget import" />;
   const { error } = await searchParams;
 
   return (
