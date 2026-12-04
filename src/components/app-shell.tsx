@@ -36,7 +36,8 @@ export function desktopNavItems(user: SessionUser, paid: boolean): NavItem[] {
     ...(isMemberAdmin(user) ? [{ href: '/members', label: 'Members' }] : []),
     ...(hasAnyRole(user, ['admin', 'mapper']) ? [{ href: '/areas', label: 'Areas' }] : []),
     ...(hasAnyRole(user, ['admin', 'role-admin']) ? [{ href: '/roles', label: 'Roles' }] : []),
-    ...(isTreasurer(user) ? [{ href: '/budget', label: 'Budget', also: ['/project-groups', '/fortnox'] }] : []),
+    // Everyone paying sees Budget; non-treasurers get an under-construction page there.
+    ...(paid || isTreasurer(user) ? [{ href: '/budget', label: 'Budget', also: ['/project-groups', '/fortnox'] }] : []),
   ];
 }
 

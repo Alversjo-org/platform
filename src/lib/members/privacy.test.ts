@@ -20,6 +20,10 @@ describe('canSeeMember / visibleName', () => {
     expect(visibleName({ id: 'x', roles: [] }, pub)).toBe('Q');
     expect(visibleName(null, pub)).toBe('Q');
   });
+  it('never falls back to the email, even for a public member without a name', () => {
+    const noName = { id: 'n', name: '', nickname: null, email: 'n@example.org', isPublicMember: true };
+    expect(visibleName({ id: 'x', roles: [] }, noName)).toBe(HIDDEN_MEMBER_NAME);
+  });
   it('treats an unknown subject as hidden', () => {
     expect(visibleName({ id: 'x', roles: ['admin'] }, undefined)).toBe(HIDDEN_MEMBER_NAME);
   });

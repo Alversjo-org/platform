@@ -13,7 +13,8 @@ import type { ProjectGroup } from '@/db/schema';
 import { listBudgetAmounts, listVersions } from '@/lib/budgets/service';
 import { oreToSek } from '@/lib/money';
 import { listProjectGroups } from '@/lib/project-groups/service';
-import { requireTreasurer } from '@/lib/session';
+import { UnderConstruction } from '@/components/under-construction';
+import { requireFinanceViewer } from '@/lib/session';
 import { cn } from 'cn';
 import { createProjectGroupAction, updateProjectGroupAction } from './actions';
 
@@ -39,7 +40,8 @@ function tree(groups: ProjectGroup[]): { group: ProjectGroup; depth: number }[] 
 }
 
 export default async function ProjectGroupsPage({ searchParams }: { searchParams: Promise<{ error?: string; edit?: string }> }) {
-  const treasurer = await requireTreasurer();
+  const { user: treasurer, ready } = await requireFinanceViewer();
+  if (!ready) return <UnderConstruction user={treasurer} title="Project groups" />;
   const db = await getDb();
   const groups = await listProjectGroups(db);
   const { error, edit } = await searchParams;

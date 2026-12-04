@@ -59,6 +59,13 @@ export async function updateOwnProfile(
   return row;
 }
 
+/** Opting in as a public member (or back out). Only ever called for the member themselves. */
+export async function setPublicMember(db: Db, input: { id: string; isPublicMember: boolean }): Promise<User> {
+  const [row] = await db.update(schema.user).set({ isPublicMember: input.isPublicMember }).where(eq(schema.user.id, input.id)).returning();
+  if (!row) throw new UserNotFoundError(input.id);
+  return row;
+}
+
 export async function clearAvatar(db: Db, id: string): Promise<void> {
   await db.update(schema.user).set({ image: null }).where(eq(schema.user.id, id));
 }

@@ -13,8 +13,8 @@ import { deletePageAction, savePageAction } from '../../actions';
 export const dynamic = 'force-dynamic';
 
 export default async function EditWikiPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string }> }) {
-  await requireWikiEditor();
   const [{ slug }, { error }] = await Promise.all([params, searchParams]);
+  await requireWikiEditor(`/wiki/${slug}/edit`);
   const db = await getDb();
   const page = await getPageBySlug(db, slug);
   if (!page) notFound();

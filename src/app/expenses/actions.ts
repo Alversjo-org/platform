@@ -17,7 +17,7 @@ import { createFortnoxClient, type FortnoxClient } from '@/lib/fortnox/client';
 import { getValidAccessToken, NeedsReauthError } from '@/lib/fortnox/connection-service';
 import { BankDataKeyMissingError } from '@/lib/expenses/bank-crypto';
 import { InvalidPaymentFileError } from '@/lib/expenses/pain001';
-import { requireOutlaysAccess, requireTreasurer } from '@/lib/session';
+import { requireOutlaysAccess, requirePublicMember, requireTreasurer } from '@/lib/session';
 
 const notify = (to: string, subject: string, text: string) => sendNoticeEmail({ to, subject, text });
 
@@ -65,6 +65,7 @@ export async function readReceiptAction(formData: FormData): Promise<ReceiptSugg
 
 export async function createExpenseAction(formData: FormData): Promise<{ error: string }> {
   const user = await requireOutlaysAccess();
+  await requirePublicMember(user, 'outlays', '/expenses/new');
   const f = (k: string) => String(formData.get(k) ?? '').trim();
   const uploads = files(formData, 'receipts');
   let id: string;

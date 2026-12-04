@@ -7,7 +7,7 @@ import { restorePageAction } from '../actions';
 export const dynamic = 'force-dynamic';
 
 export default async function WikiTrashPage() {
-  await requireWikiEditor();
+  await requireWikiEditor('/wiki/trash');
   const pages = await listDeletedPages(await getDb());
   return (
     <div>

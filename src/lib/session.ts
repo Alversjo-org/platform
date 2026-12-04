@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { eq } from 'drizzle-orm';
 import { getDb, schema, type Db } from '@/db';
 import { outlaysOpenToAll } from '@/lib/features';
+import { consentUrl, type ConsentReason } from '@/lib/members/consent';
 import type { Role } from '@/db/schema';
 import { getAuth } from '@/lib/auth';
 import { isActiveNow } from '@/lib/members/status';
@@ -71,6 +72,16 @@ export async function isPublicMember(userId: string): Promise<boolean> {
 }
 
 /**
+ * Acting visibly (editing the wiki, taking a task, submitting an outlay, adding a wishlist item,
+ * publishing an event) puts your name on the result. Private members are asked first, on the
+ * consent page; once they say yes they are public members and carry on. `next` is where to
+ * go afterwards.
+ */
+export async function requirePublicMember(user: { id: string }, reason: ConsentReason, next: string): Promise<void> {
+  if (!(await isPublicMember(user.id))) redirect(consentUrl(reason, next));
+}
+
+/**
  * Editing the wiki puts your name on the page history, so it needs the wiki-editor (or admin)
  * role AND being a public member. A private member can't edit, whatever their role.
  */
@@ -78,13 +89,22 @@ export async function canEditWiki(user: SessionUser): Promise<boolean> {
   return hasAnyRole(user, WIKI_EDITOR_ROLES) && (await isPublicMember(user.id));
 }
 
-/** For wiki edit pages and actions: no role goes home, a private editor is sent to the profile to opt in. */
-export async function requireWikiEditor(): Promise<SessionUser> {
+/** For wiki edit pages and actions: no role goes home, a private editor is asked for consent first. */
+export async function requireWikiEditor(next = '/wiki'): Promise<SessionUser> {
   const u = await requireAnyRole(WIKI_EDITOR_ROLES);
-  if (!(await isPublicMember(u.id))) {
-    redirect(`/profile?error=${encodeURIComponent('Editing the wiki puts your name on the page. To edit, tick “I am a public member of the community” and save.')}`);
-  }
+  await requirePublicMember(u, 'wiki', next);
   return u;
+}
+
+/**
+ * The finance pages (budget, project groups, Fortnox) are still being built: treasurers and admins
+ * get the real page, other paying members an under-construction notice, unpaid members the pay prompt.
+ */
+export async function requireFinanceViewer(): Promise<{ user: SessionUser; ready: boolean }> {
+  const user = await requireUser();
+  const ready = hasAnyRole(user, TREASURER_ROLES);
+  if (!ready) await assertPaidMember(user);
+  return { user, ready };
 }
 
 /** Outlays are behind a flag while they are built: admins and treasurers always, everyone else once it is on. */

@@ -9,7 +9,8 @@ import { AutoRefresh } from '@/components/auto-refresh';
 import { ImportButton } from '@/components/fortnox/import-button';
 import { getConnection } from '@/lib/fortnox/connection-service';
 import { latestSyncRun } from '@/lib/fortnox/sync-service';
-import { requireTreasurer } from '@/lib/session';
+import { UnderConstruction } from '@/components/under-construction';
+import { requireFinanceViewer } from '@/lib/session';
 import { cn } from 'cn';
 import { connectAction, disconnectAction, runFirstImportAction } from './actions';
 
@@ -24,7 +25,8 @@ function Dot({ tone }: { tone: 'teal' | 'sun' | 'grey' }) {
 }
 
 export default async function FortnoxPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const treasurer = await requireTreasurer();
+  const { user: treasurer, ready } = await requireFinanceViewer();
+  if (!ready) return <UnderConstruction user={treasurer} title="Fortnox" />;
   const db = await getDb();
   const connection = await getConnection(db);
   const syncState = await db.select().from(schema.fxSyncState);

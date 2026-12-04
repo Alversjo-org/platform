@@ -1,7 +1,7 @@
 import { AppShell } from '@/components/app-shell';
 import { PageTreeNav } from '@/components/wiki/page-tree-nav';
 import { getDb } from '@/db';
-import { canEditWiki, requireUser } from '@/lib/session';
+import { hasAnyRole, requireUser, WIKI_EDITOR_ROLES } from '@/lib/session';
 import { getPageTree } from '@/lib/wiki/page-service';
 
 export const dynamic = 'force-dynamic';
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export default async function WikiLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const tree = await getPageTree(await getDb());
-  const canEdit = await canEditWiki(user);
+  const canEdit = hasAnyRole(user, WIKI_EDITOR_ROLES); // a private editor is asked for consent when they start
   return (
     <AppShell user={user}>
       <div className="grid gap-6 md:grid-cols-[14rem_1fr]">
