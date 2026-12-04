@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
 import type { FlyMachine } from '@/lib/fly';
@@ -33,7 +34,7 @@ describe('box service', () => {
     db = await createDb('pglite://memory');
     await db.insert(schema.user).values([
       { id: 'admin', email: 'admin@example.org' },
-      { id: 'viktor', email: 'viktor@example.org' },
+      { id: 'viktor', email: 'viktor@example.org', isActiveMember: true, membershipExpiresAt: new Date(Date.now() + 86_400_000) },
     ]);
     const f = fakeFly();
     calls = f.calls;
@@ -55,6 +56,11 @@ describe('box service', () => {
     await shareBox(deps, { boxId: box.id, email: 'Viktor@Example.org', grantedByUserId: 'admin' });
     expect(await canAccessBox(db, { id: 'viktor', roles: ['platform-contributor'] }, box.id)).toBe(true);
     expect((await listBoxesFor(db, { id: 'viktor', roles: ['platform-contributor'] })).map((b) => b.id)).toEqual([box.id]);
+    // The role and a paid membership are both needed: a lapsed member loses the box until they pay again.
+    await db.update(schema.user).set({ membershipExpiresAt: new Date(Date.now() - 1000) }).where(eq(schema.user.id, 'viktor'));
+    expect(await canAccessBox(db, { id: 'viktor', roles: ['platform-contributor'] }, box.id)).toBe(false);
+    expect(await listBoxesFor(db, { id: 'viktor', roles: ['platform-contributor'] })).toEqual([]);
+    await db.update(schema.user).set({ membershipExpiresAt: new Date(Date.now() + 86_400_000) }).where(eq(schema.user.id, 'viktor'));
     // Being shared a box is not enough: the platform-contributor role is needed too.
     expect(await canAccessBox(db, { id: 'viktor', roles: [] }, box.id)).toBe(false);
     expect(await listBoxesFor(db, { id: 'viktor', roles: [] })).toEqual([]);

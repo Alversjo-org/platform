@@ -8,14 +8,14 @@ import { Label } from '@/components/ui/label';
 import { getDb } from '@/db';
 import { getBankAccountSummary } from '@/lib/expenses/bank-account-service';
 import { maskedLabel } from '@/lib/expenses/bank-details';
-import { requireUser } from '@/lib/session';
+import { requirePaidMember } from '@/lib/session';
 import { utcToStockholmWallClock } from '@/lib/timezone';
 import { deleteBankAccountAction, saveBankAccountAction } from './actions';
 
 export const dynamic = 'force-dynamic';
 
 export default async function BankAccountPage({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string; kind?: string; edit?: string }> }) {
-  const user = await requireUser();
+  const user = await requirePaidMember();
   const { error, saved, kind: kindParam, edit } = await searchParams;
   const account = await getBankAccountSummary(await getDb(), user.id);
   const kind = kindParam === 'se' ? 'se' : 'iban';

@@ -5,12 +5,12 @@ import { listUpcomingAreaBookings } from '@/lib/areas/booking-service';
 import { listMappedAreas } from '@/lib/map/area-geometry';
 import { listMapFeatures, toMapFeatureData } from '@/lib/map/features';
 import { buildMapAreaData } from '@/lib/map/view-model';
-import { canSeeEvents, hasAnyRole, MAPPER_ROLES, requireUser } from '@/lib/session';
+import { canSeeEvents, hasAnyRole, MAPPER_ROLES, requirePaidMember } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
 export default async function MapPage({ searchParams }: { searchParams: Promise<{ area?: string }> }) {
-  const user = await requireUser();
+  const user = await requirePaidMember();
   const { area } = await searchParams;
   const db = await getDb();
   const [mapped, features, bookings] = await Promise.all([

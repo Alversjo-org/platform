@@ -3,7 +3,7 @@ import { signOutAction } from '@/app/actions';
 import { AppShell, loadProfile } from '@/components/app-shell';
 import { Avatar } from '@/components/ui/avatar';
 import { ROLE_LABELS } from '@/lib/roles/labels';
-import { PLATFORM_CONTRIBUTOR_ROLES, hasAnyRole, isMemberAdmin, isTreasurer, requireUser } from '@/lib/session';
+import { PLATFORM_CONTRIBUTOR_ROLES, hasAnyRole, isMemberAdmin, isPaidMember, isTreasurer, requireUser } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,6 +31,7 @@ function Group({ title, rows }: { title: string; rows: Row[] }) {
 export default async function MorePage() {
   const user = await requireUser();
   const { name, nickname, image } = await loadProfile(user.id);
+  const paid = await isPaidMember(user);
   const roles = user.roles.map((r) => ROLE_LABELS[r]).join(' · ');
 
   return (
@@ -45,13 +46,15 @@ export default async function MorePage() {
         </div>
         <Group title="You" rows={[
           { href: '/profile', label: 'Edit profile', hint: 'Name, photo, phone' },
-          { href: '/expenses', label: 'Outlays', hint: 'Get paid back' },
-          ...(hasAnyRole(user, PLATFORM_CONTRIBUTOR_ROLES) ? [{ href: '/boxes', label: 'Boxes', hint: 'Your cloud dev boxes' }] : []),
+          ...(paid ? [{ href: '/expenses', label: 'Outlays', hint: 'Get paid back' }] : []),
+          ...(paid && hasAnyRole(user, PLATFORM_CONTRIBUTOR_ROLES) ? [{ href: '/boxes', label: 'Boxes', hint: 'Your cloud dev boxes' }] : []),
         ]} />
         <Group title="Together" rows={[
           { href: '/wiki', label: 'Wiki', hint: 'The land manual' },
-          { href: '/tasks', label: 'Tasks', hint: 'What needs doing' },
-          { href: '/wishlist', label: 'Wishlist', hint: 'Stuff we want to buy' },
+          ...(paid ? [
+            { href: '/tasks', label: 'Tasks', hint: 'What needs doing' },
+            { href: '/wishlist', label: 'Wishlist', hint: 'Stuff we want to buy' },
+          ] : []),
         ]} />
         <Group title="Run the land" rows={[
           ...(isMemberAdmin(user) ? [{ href: '/members', label: 'Members', hint: 'Who is a member' }] : []),

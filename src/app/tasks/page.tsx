@@ -5,7 +5,7 @@ import type { Task, TaskStatus } from '@/db/schema';
 import { inArray } from 'drizzle-orm';
 import { schema } from '@/db';
 import { visibleName } from '@/lib/members/privacy';
-import { requireUser } from '@/lib/session';
+import { requirePaidMember } from '@/lib/session';
 import Link from 'next/link';
 import { listDeletedTasks, listTasks } from '@/lib/tasks/service';
 import { claimTaskAction, createTaskAction, deleteTaskAction, releaseTaskAction, restoreTaskAction, updateTaskStatusAction } from './actions';
@@ -23,7 +23,7 @@ const selectClass = 'h-8 rounded-md border bg-background px-2 text-sm';
 const DELETED_PAGE = 10;
 
 export default async function TasksPage({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
-  const user = await requireUser();
+  const user = await requirePaidMember();
   const { deleted } = await searchParams;
   // `?deleted=10` opens the deleted list with that many rows; "Show more" raises it by 10.
   const deletedCount = deleted === undefined ? 0 : Math.min(Math.max(Math.floor(Number(deleted)) || DELETED_PAGE, DELETED_PAGE), 500);
