@@ -161,4 +161,35 @@ describe('tasks/service', () => {
     const kinds = (await listActivity(db, ids[0])).map((a) => a.kind).reverse();
     expect(kinds).toEqual(['created', 'moved', 'assigned', 'unassigned', 'deleted', 'restored']);
   });
+
+  it('updateTaskStatus appends to the bottom with distinct ranks; unchanged status is a no-op', async () => {
+    const { db, ids } = await seed(3);
+    for (const id of ids) await updateTaskStatus(db, { taskId: id, status: 'doing', actorUserId: 'u1' });
+    const rows = (await listTasks(db)).filter((t) => t.status === 'doing');
+    expect(rows.map((t) => t.description)).toEqual(['t0', 't1', 't2']);
+    expect(new Set(rows.map((t) => t.rank)).size).toBe(3);
+    await updateTaskStatus(db, { taskId: ids[0], status: 'doing', actorUserId: 'u1' });
+    expect((await listActivity(db, ids[0])).filter((a) => a.kind === 'moved')).toHaveLength(1);
+    expect(await order(db, 'doing')).toEqual(['t0', 't1', 't2']);
+  });
+
+  it('createTask ranks are distinct and increasing', async () => {
+    const { db } = await seed(5);
+    const ranks = (await listTasks(db)).map((t) => t.rank);
+    expect(new Set(ranks).size).toBe(5);
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+  });
+
+  it('restoreTask of a live task records nothing; restoring a deleted one puts it last in its column', async () => {
+    const { db, ids } = await seed(3);
+    await restoreTask(db, ids[0], 'u1');
+    expect((await listActivity(db, ids[0])).map((a) => a.kind)).toEqual(['created']);
+    await deleteTask(db, { taskId: ids[0], userId: 'u1' });
+    const restored = await restoreTask(db, ids[0], 'u1');
+    expect(await order(db, 'backlog')).toEqual(['t1', 't2', 't0']);
+    expect(new Set((await listTasks(db)).map((t) => t.rank)).size).toBe(3);
+    expect(restored.deletedAt).toBeNull();
+    await restoreTask(db, ids[0], 'u1');
+    expect((await listActivity(db, ids[0])).filter((a) => a.kind === 'restored')).toHaveLength(1);
+  });
 });
