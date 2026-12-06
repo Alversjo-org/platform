@@ -1,3 +1,4 @@
+import { BackField } from '@/components/tasks/card/back-field';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { createLabelAction, deleteLabelAction, toggleLabelOnTaskAction, updateLabelAction } from '@/app/tasks/card-actions';
@@ -24,11 +25,12 @@ function Swatches({ name, current }: { name: string; current?: string }) {
   );
 }
 
-export function CardLabels({ taskId, labels, allLabels, viewer, confirmDeleteLabelHref, confirmingLabelId }: {
+export function CardLabels({ backHref, taskId, labels, allLabels, viewer, confirmDeleteLabelHref, confirmingLabelId }: {
   taskId: string;
   labels: TaskLabel[];
   allLabels: TaskLabel[];
   viewer: { id: string; roles: string[] };
+  backHref: string;
   /** Builds the link that asks for delete confirmation for a label. */
   confirmDeleteLabelHref: (labelId: string) => string;
   confirmingLabelId: string | null;
@@ -45,6 +47,7 @@ export function CardLabels({ taskId, labels, allLabels, viewer, confirmDeleteLab
           <li key={l.id} className="flex items-center gap-1">
             <LabelChip label={l} />
             <form action={toggleLabelOnTaskAction}>
+              <BackField href={backHref} />
               <input type="hidden" name="taskId" value={taskId} />
               <input type="hidden" name="labelId" value={l.id} />
               <input type="hidden" name="on" value="false" />
@@ -55,6 +58,7 @@ export function CardLabels({ taskId, labels, allLabels, viewer, confirmDeleteLab
       </ul>
       {addable.length > 0 && (
         <form action={toggleLabelOnTaskAction} className="flex items-center gap-2">
+          <BackField href={backHref} />
           <input type="hidden" name="taskId" value={taskId} />
           <input type="hidden" name="on" value="true" />
           <select name="labelId" aria-label="Add a label" className={input}>
@@ -67,6 +71,7 @@ export function CardLabels({ taskId, labels, allLabels, viewer, confirmDeleteLab
       <details className="rounded-md border p-2">
         <summary className="cursor-pointer">New label</summary>
         <form action={createLabelAction} className="mt-2 flex flex-col gap-2">
+          <BackField href={backHref} />
           <input type="hidden" name="taskId" value={taskId} />
           <input name="name" required maxLength={30} placeholder="Label name" aria-label="Label name" className={input} />
           <Swatches name="color" />
@@ -81,6 +86,7 @@ export function CardLabels({ taskId, labels, allLabels, viewer, confirmDeleteLab
             {allLabels.map((l) => (
               <li key={l.id} className="flex flex-col gap-2 border-b pb-3 last:border-b-0">
                 <form action={updateLabelAction} className="flex flex-col gap-2">
+                  <BackField href={backHref} />
                   <input type="hidden" name="taskId" value={taskId} />
                   <input type="hidden" name="labelId" value={l.id} />
                   <input name="name" required maxLength={30} defaultValue={l.name} aria-label={`Name of ${l.name}`} className={input} />
@@ -89,6 +95,7 @@ export function CardLabels({ taskId, labels, allLabels, viewer, confirmDeleteLab
                 </form>
                 {canDelete(l) && (confirmingLabelId === l.id ? (
                   <form action={deleteLabelAction} className="flex flex-wrap items-center gap-2">
+                    <BackField href={backHref} />
                     <input type="hidden" name="taskId" value={taskId} />
                     <input type="hidden" name="labelId" value={l.id} />
                     <span>Really delete label {l.name}? It is removed from every task.</span>

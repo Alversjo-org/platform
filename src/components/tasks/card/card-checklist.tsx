@@ -1,3 +1,4 @@
+import { BackField } from '@/components/tasks/card/back-field';
 import { Button } from '@/components/ui/button';
 import {
   addChecklistItemAction, deleteChecklistItemAction, moveChecklistItemAction, renameChecklistItemAction, toggleChecklistItemAction,
@@ -6,7 +7,7 @@ import type { TaskChecklistItem } from '@/db/schema';
 
 const input = 'h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm';
 
-export function CardChecklist({ taskId, items }: { taskId: string; items: TaskChecklistItem[] }) {
+export function CardChecklist({ taskId, items, backHref }: { taskId: string; items: TaskChecklistItem[]; backHref: string }) {
   const done = items.filter((i) => i.done).length;
   const pct = items.length ? Math.round((done / items.length) * 100) : 0;
   return (
@@ -24,6 +25,7 @@ export function CardChecklist({ taskId, items }: { taskId: string; items: TaskCh
         {items.map((item, idx) => (
           <li key={item.id} className="flex flex-wrap items-center gap-1">
             <form action={toggleChecklistItemAction}>
+              <BackField href={backHref} />
               <input type="hidden" name="taskId" value={taskId} />
               <input type="hidden" name="itemId" value={item.id} />
               <input type="hidden" name="done" value={item.done ? 'false' : 'true'} />
@@ -32,6 +34,7 @@ export function CardChecklist({ taskId, items }: { taskId: string; items: TaskCh
               </button>
             </form>
             <form action={renameChecklistItemAction} className="flex min-w-0 flex-1 items-center gap-1">
+              <BackField href={backHref} />
               <input type="hidden" name="taskId" value={taskId} />
               <input type="hidden" name="itemId" value={item.id} />
               <input name="text" required defaultValue={item.text} aria-label={`Text of ${item.text}`} className={`${input} ${item.done ? 'text-muted-foreground line-through' : ''}`} />
@@ -39,6 +42,7 @@ export function CardChecklist({ taskId, items }: { taskId: string; items: TaskCh
             </form>
             {([['Move up', idx - 1, idx > 0, '↑'], ['Move down', idx + 1, idx < items.length - 1, '↓']] as const).map(([label, to, enabled, glyph]) => (
               <form key={label} action={moveChecklistItemAction}>
+                <BackField href={backHref} />
                 <input type="hidden" name="taskId" value={taskId} />
                 <input type="hidden" name="itemId" value={item.id} />
                 <input type="hidden" name="toPosition" value={to} />
@@ -46,6 +50,7 @@ export function CardChecklist({ taskId, items }: { taskId: string; items: TaskCh
               </form>
             ))}
             <form action={deleteChecklistItemAction}>
+              <BackField href={backHref} />
               <input type="hidden" name="taskId" value={taskId} />
               <input type="hidden" name="itemId" value={item.id} />
               <button type="submit" aria-label={`Delete ${item.text}`} className="rounded px-1.5 text-muted-foreground hover:text-destructive">×</button>
@@ -54,6 +59,7 @@ export function CardChecklist({ taskId, items }: { taskId: string; items: TaskCh
         ))}
       </ul>
       <form action={addChecklistItemAction} className="flex items-center gap-2">
+        <BackField href={backHref} />
         <input type="hidden" name="taskId" value={taskId} />
         <input name="text" required placeholder="Add an item" aria-label="New checklist item" className={input} />
         <Button type="submit" size="sm" variant="outline">Add</Button>

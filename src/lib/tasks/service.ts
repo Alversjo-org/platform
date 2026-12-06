@@ -219,7 +219,7 @@ export async function updateTaskText(db: Db, i: { taskId: string; description: s
 /** Removes the legacy single `imageUrl`. Records `file_removed` ({ legacy: true }) only when there was one. */
 export async function clearTaskImage(db: Db, i: { taskId: string; actorUserId: string }): Promise<Task> {
   return db.transaction(async (tx) => {
-    const [cur] = await tx.select().from(schema.task).where(eq(schema.task.id, i.taskId));
+    const [cur] = await tx.select().from(schema.task).where(and(eq(schema.task.id, i.taskId), isNull(schema.task.deletedAt)));
     if (!cur) throw new TaskNotFoundError();
     if (cur.imageUrl === null) return cur;
     const [row] = await tx.update(schema.task).set({ imageUrl: null, updatedAt: new Date() }).where(eq(schema.task.id, i.taskId)).returning();

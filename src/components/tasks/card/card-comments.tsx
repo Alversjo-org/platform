@@ -1,3 +1,4 @@
+import { BackField } from '@/components/tasks/card/back-field';
 import { Button } from '@/components/ui/button';
 import { addCommentAction, deleteCommentAction } from '@/app/tasks/card-actions';
 import type { Role } from '@/db/schema';
@@ -6,7 +7,7 @@ import type { CardComment } from '@/lib/tasks/card';
 
 export const stockholmTime = (d: Date) => d.toLocaleString('en-GB', { timeZone: 'Europe/Stockholm', dateStyle: 'medium', timeStyle: 'short' });
 
-export function CardComments({ taskId, comments, viewer }: { taskId: string; comments: CardComment[]; viewer: { id: string; roles: Role[] } }) {
+export function CardComments({ taskId, comments, viewer, backHref }: { backHref: string; taskId: string; comments: CardComment[]; viewer: { id: string; roles: Role[] } }) {
   return (
     <section aria-label="Comments" className="flex flex-col gap-2 text-sm">
       <h3 className="font-medium">Comments</h3>
@@ -23,6 +24,7 @@ export function CardComments({ taskId, comments, viewer }: { taskId: string; com
                 <span><span className="font-medium text-foreground">{author}</span> · {stockholmTime(c.createdAt)}</span>
                 {canDelete && (
                   <form action={deleteCommentAction}>
+                    <BackField href={backHref} />
                     <input type="hidden" name="taskId" value={taskId} />
                     <input type="hidden" name="commentId" value={c.id} />
                     <button type="submit" aria-label="Delete comment" className="hover:text-destructive">Delete</button>
@@ -35,6 +37,7 @@ export function CardComments({ taskId, comments, viewer }: { taskId: string; com
         })}
       </ul>
       <form action={addCommentAction} className="flex flex-col gap-2">
+        <BackField href={backHref} />
         <input type="hidden" name="taskId" value={taskId} />
         <textarea name="body" required rows={3} aria-label="New comment" placeholder="Write a comment" className="rounded-md border bg-background px-2 py-1" />
         <div><Button type="submit" size="sm" variant="outline">Comment</Button></div>

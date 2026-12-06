@@ -135,7 +135,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           )}
         </section>
       )}
-      {cardId && <CardPanel detail={detail} filters={filters} viewer={user} nameOf={nameOf} error={error} confirmLabelId={confirmLabel} />}
+      {cardId && <CardPanel backHref={`${boardHref(filters, cardId)}${sort ? `&sort=${sort}` : ''}`} detail={detail} filters={filters} viewer={user} nameOf={nameOf} error={error} confirmLabelId={confirmLabel} />}
     </AppShell>
   );
 }

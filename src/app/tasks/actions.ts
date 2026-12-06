@@ -2,12 +2,19 @@
 
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { getDb } from '@/db';
 import type { TaskStatus } from '@/db/schema';
 import { getImageStorage } from '@/lib/images/storage';
 import { prepareImageUpload } from '@/lib/images/resize';
 import { requireBoardWriter } from '@/lib/session';
+import { safeBack } from '@/lib/tasks/card-nav';
 import { claimTask, createTask, deleteTask, releaseTask, restoreTask, updateTaskStatus } from '@/lib/tasks/service';
+
+/** Card-panel forms carry `back`; return there (clearing a stale `?error=`). Board-level callers send none and stay put. */
+function returnToCard(formData: FormData): void {
+  if (typeof formData.get('back') === 'string') redirect(safeBack(formData.get('back'), String(formData.get('taskId') ?? '')));
+}
 
 const STATUSES: TaskStatus[] = ['backlog', 'doing', 'done'];
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -41,18 +48,21 @@ export async function updateTaskStatusAction(formData: FormData) {
   if (!STATUSES.includes(status)) return;
   await updateTaskStatus(await getDb(), { taskId: String(formData.get('taskId')), status, actorUserId: user.id });
   revalidatePath('/tasks');
+  returnToCard(formData);
 }
 
 export async function claimTaskAction(formData: FormData) {
   const user = await requireBoardWriter('/tasks');
   await claimTask(await getDb(), { taskId: String(formData.get('taskId')), userId: user.id });
   revalidatePath('/tasks');
+  returnToCard(formData);
 }
 
 export async function releaseTaskAction(formData: FormData) {
   const user = await requireBoardWriter('/tasks');
   await releaseTask(await getDb(), { taskId: String(formData.get('taskId')), userId: user.id });
   revalidatePath('/tasks');
+  returnToCard(formData);
 }
 
 export async function deleteTaskAction(formData: FormData) {
@@ -65,4 +75,5 @@ export async function restoreTaskAction(formData: FormData) {
   const user = await requireBoardWriter('/tasks');
   await restoreTask(await getDb(), String(formData.get('taskId')), user.id);
   revalidatePath('/tasks');
+  returnToCard(formData);
 }

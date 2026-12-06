@@ -238,6 +238,17 @@ describe('tasks/service', () => {
       expect((await listActivity(db, t.id)).filter((a) => a.kind === 'file_removed')).toHaveLength(1);
     });
 
+    it('throws TaskNotFoundError for a deleted task and leaves its image', async () => {
+      const db = await createDb('pglite://memory');
+      await db.insert(schema.user).values({ id: 'u1', email: 'u1@example.org' });
+      const t = await createTask(db, { description: 'x', createdByUserId: 'u1', imageUrl: '/img/old.webp' });
+      await deleteTask(db, { taskId: t.id, userId: 'u1' });
+      await expect(clearTaskImage(db, { taskId: t.id, actorUserId: 'u1' })).rejects.toThrow(TaskNotFoundError);
+      expect((await listTasks(db)).length).toBe(0);
+      const [row] = await db.select().from(schema.task).where(eq(schema.task.id, t.id));
+      expect(row.imageUrl).toBe('/img/old.webp');
+    });
+
     it('throws TaskNotFoundError for an unknown task', async () => {
       const db = await createDb('pglite://memory');
       await expect(clearTaskImage(db, { taskId: 'missing', actorUserId: 'u1' })).rejects.toThrow(TaskNotFoundError);

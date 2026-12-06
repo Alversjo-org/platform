@@ -33,7 +33,9 @@ function Shell({ filters, label, children }: { filters: BoardFilters; label: str
   );
 }
 
-export function CardPanel({ detail, filters, viewer, nameOf, error, confirmLabelId = null, now = new Date() }: {
+export function CardPanel({ backHref, detail, filters, viewer, nameOf, error, confirmLabelId = null, now = new Date() }: {
+  /** The board URL with this card open and the current view/filters; carried by every form. */
+  backHref: string;
   detail: CardDetail | null;
   filters: BoardFilters;
   viewer: { id: string; roles: Role[] };
@@ -61,24 +63,25 @@ export function CardPanel({ detail, filters, viewer, nameOf, error, confirmLabel
     dueState: task.status === 'done' ? 'none' : dueState(task.dueDate, now),
     placeLabel: detail.placeLabel,
   };
-  const here = boardHref(filters, task.id);
+  const here = backHref;
   const confirmHref = (labelId: string) => `${here}&confirmLabel=${encodeURIComponent(labelId)}`;
 
   return (
     <Shell filters={filters} label={task.description}>
       {error && <p role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 p-2 text-sm text-destructive">{error}</p>}
       {deleted && task.deletedAt && (
-        <CardDeletedBanner taskId={task.id} deletedAt={task.deletedAt} deletedByName={nameOf(task.deletedByUserId)} />
+        <CardDeletedBanner backHref={backHref} taskId={task.id} deletedAt={task.deletedAt} deletedByName={nameOf(task.deletedByUserId)} />
       )}
       {deleted ? (
         <p className="whitespace-pre-wrap">{task.description}</p>
       ) : (
         <>
-          <CardHeader task={task} />
-          <CardStatus task={task} />
-          <CardAssignee task={task} me={viewer.id} assigneeName={nameOf(task.assigneeUserId)} />
-          <CardPlace taskId={task.id} placeLabel={detail.placeLabel} />
+          <CardHeader backHref={backHref} task={task} />
+          <CardStatus backHref={backHref} task={task} />
+          <CardAssignee backHref={backHref} task={task} me={viewer.id} assigneeName={nameOf(task.assigneeUserId)} />
+          <CardPlace backHref={backHref} taskId={task.id} placeLabel={detail.placeLabel} />
           <CardLabels
+            backHref={backHref}
             taskId={task.id}
             labels={detail.labels}
             allLabels={detail.allLabels}
@@ -86,10 +89,10 @@ export function CardPanel({ detail, filters, viewer, nameOf, error, confirmLabel
             confirmDeleteLabelHref={confirmHref}
             confirmingLabelId={confirmLabelId}
           />
-          <CardDue card={card} />
-          <CardChecklist taskId={task.id} items={detail.checklist} />
-          <CardAttachments taskId={task.id} attachments={detail.attachments} legacyImageUrl={task.imageUrl} nameOf={nameOf} />
-          <CardComments taskId={task.id} comments={detail.comments} viewer={viewer} />
+          <CardDue backHref={backHref} card={card} />
+          <CardChecklist backHref={backHref} taskId={task.id} items={detail.checklist} />
+          <CardAttachments backHref={backHref} taskId={task.id} attachments={detail.attachments} legacyImageUrl={task.imageUrl} nameOf={nameOf} />
+          <CardComments backHref={backHref} taskId={task.id} comments={detail.comments} viewer={viewer} />
           <CardActivity activity={detail.activity} nameOf={nameOf} />
         </>
       )}

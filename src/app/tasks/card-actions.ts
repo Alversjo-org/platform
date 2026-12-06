@@ -23,6 +23,7 @@ import {
   LabelNotFoundError, removeLabelFromTask, updateLabel,
 } from '@/lib/tasks/labels';
 import { clearPlace, InvalidPlaceError, setPlaceFeature, setPlacePoint } from '@/lib/tasks/place';
+import { safeBack, withError } from '@/lib/tasks/card-nav';
 import { clearTaskImage, moveTask, TaskNotFoundError, TaskTextError, updateTaskText } from '@/lib/tasks/service';
 
 const STATUSES: TaskStatus[] = ['backlog', 'doing', 'done'];
@@ -44,6 +45,7 @@ const str = (f: FormData, k: string) => String(f.get(k) ?? '');
 async function run(
   formData: FormData,
   work: (ctx: { user: Awaited<ReturnType<typeof requireBoardWriter>>; taskId: string }) => Promise<void>,
+  opts: { redirectOnSuccess?: boolean } = {},
 ): Promise<void> {
   const rawTaskId = formData.get('taskId');
   const taskId = typeof rawTaskId === 'string' ? rawTaskId : '';
@@ -56,13 +58,13 @@ async function run(
     if (e instanceof Error && TYPED_ERRORS.some((C) => e instanceof C)) failure = e.message;
     else throw e;
   }
-  if (failure !== null) {
-    const card = taskId ? `card=${encodeURIComponent(taskId)}&` : '';
-    redirect(`/tasks?${card}error=${encodeURIComponent(failure)}`);
-  }
+  // Panel forms carry `back` (the board URL with the card open and the current view/filters); it is validated.
+  const back = safeBack(formData.get('back'), taskId);
+  if (failure !== null) redirect(withError(back, failure));
   revalidatePath('/tasks');
-  // Back to the clean card URL, so a stale `?error=` from an earlier failed action disappears.
-  redirect(taskId ? `/tasks?card=${encodeURIComponent(taskId)}` : '/tasks');
+  // Back to the clean URL, so a stale `?error=` from an earlier failed action disappears.
+  // Board-level callers (kanban drag) opt out: they keep the board as it is.
+  if (opts.redirectOnSuccess !== false) redirect(back);
 }
 
 export async function addChecklistItemAction(formData: FormData) {
@@ -192,7 +194,7 @@ export async function moveTaskAction(formData: FormData) {
     if (!STATUSES.includes(status)) return;
     const after = str(formData, 'afterTaskId');
     await moveTask(await getDb(), { taskId, status, afterTaskId: after === '' ? null : after, actorUserId: user.id });
-  });
+  }, { redirectOnSuccess: false });
 }
 
 export async function updateTaskTextAction(formData: FormData) {

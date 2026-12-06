@@ -27,6 +27,7 @@ vi.mock('@/lib/tasks/place', async (o) => mockFns(await o<Record<string, unknown
 vi.mock('@/lib/tasks/files/attachments', async (o) => mockFns(await o<Record<string, unknown>>(), ['addAttachment', 'removeAttachment']));
 vi.mock('@/lib/tasks/service', async (o) => mockFns(await o<Record<string, unknown>>(), ['moveTask', 'updateTaskText', 'clearTaskImage']));
 
+import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { requireBoardWriter } from '@/lib/session';
 import * as checklist from '@/lib/tasks/checklist';
@@ -128,6 +129,31 @@ describe('public user', () => {
     expect(REDIRECT.message).toBe(`/tasks?card=${encodeURIComponent(data.taskId)}`);
     expect(REDIRECT.message).not.toContain('error');
     expect(revalidatePath).toHaveBeenCalledWith('/tasks');
+  });
+
+  it('success redirects to the validated back URL with its filters', async () => {
+    const back = '/tasks?view=list&place=barn&card=t1';
+    await expect(A.toggleChecklistItemAction(fd({ taskId: 't1', itemId: 'i1', done: 'true', back }))).rejects.toBe(REDIRECT);
+    expect(REDIRECT.message).toBe(back);
+  });
+
+  it.each(['https://evil.example/tasks', '//evil.example', '/tasks/files/x', '/tasksfoo', '/tasks?a=1\nb'])(
+    'a hostile back %j falls back to the card URL', async (back) => {
+      await expect(A.setDueDateAction(fd({ taskId: 't1', date: '2026-12-24', back }))).rejects.toBe(REDIRECT);
+      expect(REDIRECT.message).toBe('/tasks?card=t1');
+    });
+
+  it('a typed error redirects to back with error replacing any old one', async () => {
+    vi.mocked(comments.deleteTaskComment).mockRejectedValueOnce(new comments.TaskCommentForbiddenError());
+    await expect(A.deleteCommentAction(fd({ taskId: 't1', commentId: 'c1', back: '/tasks?view=list&card=t1&error=old' }))).rejects.toBe(REDIRECT);
+    expect(REDIRECT.message).toBe(`/tasks?view=list&card=t1&error=${encodeURIComponent(new comments.TaskCommentForbiddenError().message)}`);
+  });
+
+  it('moveTaskAction success revalidates but does not redirect', async () => {
+    await A.moveTaskAction(fd({ taskId: 't1', status: 'doing', afterTaskId: '' }));
+    expect(service.moveTask).toHaveBeenCalledTimes(1);
+    expect(revalidatePath).toHaveBeenCalledWith('/tasks');
+    expect(redirect).not.toHaveBeenCalled();
   });
 
   it('redirects to /tasks on success without a taskId', async () => {

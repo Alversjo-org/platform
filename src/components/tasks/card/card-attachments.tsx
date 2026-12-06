@@ -1,3 +1,4 @@
+import { BackField } from '@/components/tasks/card/back-field';
 /* eslint-disable @next/next/no-img-element -- thumbnails come from our own /tasks/files route (variant=display) */
 import { Button } from '@/components/ui/button';
 import { removeAttachmentAction, removeLegacyImageAction, uploadAttachmentAction } from '@/app/tasks/card-actions';
@@ -12,7 +13,8 @@ const isImage = (a: TaskAttachment) => a.contentType.startsWith('image/') && a.d
 const isPdf = (a: TaskAttachment) => a.contentType === 'application/pdf';
 const link = 'underline underline-offset-2';
 
-export function CardAttachments({ taskId, attachments, legacyImageUrl, nameOf }: {
+export function CardAttachments({ backHref, taskId, attachments, legacyImageUrl, nameOf }: {
+  backHref: string;
   taskId: string;
   attachments: TaskAttachment[];
   legacyImageUrl: string | null;
@@ -29,6 +31,7 @@ export function CardAttachments({ taskId, attachments, legacyImageUrl, nameOf }:
             <a href={legacyImageUrl} target="_blank" rel="noopener"><img src={legacyImageUrl} alt="Original task image" className="size-16 rounded object-cover" /></a>
             <div className="min-w-0 flex-1">Original image</div>
             <form action={removeLegacyImageAction}>
+              <BackField href={backHref} />
               <input type="hidden" name="taskId" value={taskId} />
               <Button type="submit" size="sm" variant="ghost">Remove</Button>
             </form>
@@ -59,6 +62,7 @@ export function CardAttachments({ taskId, attachments, legacyImageUrl, nameOf }:
                 )}
               </div>
               <form action={removeAttachmentAction}>
+                <BackField href={backHref} />
                 <input type="hidden" name="taskId" value={taskId} />
                 <input type="hidden" name="attachmentId" value={a.id} />
                 <Button type="submit" size="sm" variant="ghost" aria-label={`Remove ${a.originalName}`}>Remove</Button>
@@ -69,6 +73,7 @@ export function CardAttachments({ taskId, attachments, legacyImageUrl, nameOf }:
       </ul>
       <p className="text-xs text-muted-foreground">Files are shared as uploaded.</p>
       <form action={uploadAttachmentAction} encType="multipart/form-data" className="flex flex-col gap-2">
+        <BackField href={backHref} />
         <input type="hidden" name="taskId" value={taskId} />
         <input type="file" name="file" required aria-label="File to attach" className="text-sm" />
         <p className="text-xs text-muted-foreground">Up to 25 MB per file, 20 files.</p>
