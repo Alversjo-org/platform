@@ -20,13 +20,18 @@ function round(n: number): number {
   return Math.round(n * 1e7) / 1e7;
 }
 
+/** True when the point lies inside the Alversjö site box. */
+export function isInsideSite(lon: number, lat: number): boolean {
+  const [w, s, e, n] = SITE_BBOX;
+  return lon >= w && lon <= e && lat >= s && lat <= n;
+}
+
 function parsePosition(p: unknown, count: { n: number }): Position {
   if (!Array.isArray(p) || p.length < 2 || !p.every((v) => typeof v === 'number' && Number.isFinite(v))) {
     throw new InvalidGeometryError('A position must be [lon, lat] numbers.');
   }
   const [lon, lat] = p as number[];
-  const [w, s, e, n] = SITE_BBOX;
-  if (lon < w || lon > e || lat < s || lat > n) throw new InvalidGeometryError('The shape is outside the Alversjö area (check lon/lat order).');
+  if (!isInsideSite(lon, lat)) throw new InvalidGeometryError('The shape is outside the Alversjö area (check lon/lat order).');
   if (++count.n > MAX_POSITIONS) throw new InvalidGeometryError('The shape has too many points.');
   return [round(lon), round(lat)];
 }
