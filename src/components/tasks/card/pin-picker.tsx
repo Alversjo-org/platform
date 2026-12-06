@@ -58,14 +58,16 @@ export function PinPicker({ taskId, backHref, placeLabel, features }: {
       </div>
 
       {mode === 'feature' && (
-        <form action={setPlaceAction} className="flex flex-col gap-2">
-          <BackField href={backHref} />
-          <input type="hidden" name="taskId" value={taskId} />
-          <input type="hidden" name="mode" value="feature" />
+        <div className="flex flex-col gap-2">
+          {/* Outside the form: Enter here must not submit the first match. */}
           <label className="flex flex-col gap-1">
             Filter map points
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)} className={input} />
           </label>
+          <form action={setPlaceAction} className="flex flex-col gap-2">
+            <BackField href={backHref} />
+            <input type="hidden" name="taskId" value={taskId} />
+            <input type="hidden" name="mode" value="feature" />
           {features.length === 0 ? <p className="text-muted-foreground">There are no point features on the map yet.</p>
             : shown.length === 0 ? <p className="text-muted-foreground">No map point matches.</p>
             : (
@@ -77,7 +79,8 @@ export function PinPicker({ taskId, backHref, placeLabel, features }: {
                 ))}
               </ul>
             )}
-        </form>
+          </form>
+        </div>
       )}
 
       {mode === 'drop' && (
