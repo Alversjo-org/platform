@@ -1,5 +1,6 @@
 'use client';
 
+import { unstable_rethrow } from 'next/navigation';
 import { useOptimistic, useRef, useState, useTransition } from 'react';
 import {
   closestCorners, DndContext, KeyboardSensor, PointerSensor, TouchSensor, useDroppable, useSensor, useSensors,
@@ -34,22 +35,33 @@ function applyMove(cards: BoardCard[], m: Move): BoardCard[] {
 function SortableCard({ card, href, assignee, justDragged }: {
   card: BoardCard; href: string; assignee: string | null; justDragged: React.RefObject<boolean>;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: card.id });
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: card.id });
   return (
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 }}
-      className="touch-manipulation"
-      {...attributes}
-      {...listeners}
-      aria-label={`${card.description}. Press space to pick up and move.`}
+      className="flex items-start gap-1"
     >
-      <KanbanCard
-        card={card}
-        href={href}
-        assignee={assignee}
-        onLinkClick={(e) => { if (justDragged.current) e.preventDefault(); }}
-      />
+      {/* Only the handle starts a drag, so Enter on the title link navigates and there is one tab stop per control. */}
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        {...attributes}
+        {...listeners}
+        aria-label={`Move: ${card.description}`}
+        title="Drag, or press space and use the arrow keys"
+        className="mt-2 shrink-0 cursor-grab touch-none rounded px-1 text-muted-foreground hover:bg-muted focus-visible:outline focus-visible:outline-2"
+      >
+        ⠿
+      </button>
+      <div className="min-w-0 flex-1">
+        <KanbanCard
+          card={card}
+          href={href}
+          assignee={assignee}
+          onLinkClick={(e) => { if (justDragged.current) e.preventDefault(); }}
+        />
+      </div>
     </li>
   );
 }
@@ -110,7 +122,8 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
         fd.set('status', move.status);
         fd.set('afterTaskId', move.afterTaskId ?? '');
         await moveTaskAction(fd);
-      } catch {
+      } catch (e) {
+        unstable_rethrow(e); // redirects (gate -> /consent, typed errors) must reach Next, not show an error
         // The server state did not change, so the optimistic move reverts on its own.
         setError('Could not move the task. Please try again.');
       }
