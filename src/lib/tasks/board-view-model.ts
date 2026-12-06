@@ -86,3 +86,37 @@ export function resolveAssignee(sp: Params): Params {
   void _drop;
   return { ...rest, mine: mine ? '1' : undefined, unassigned: unassigned ? '1' : undefined };
 }
+
+/**
+ * Where a dragged card lands. `cards` is the board in display order (each column in its own order).
+ * `overId` is a card id or a column id (`overStatus` is then that column's status, else null).
+ * - Over a card in ANOTHER column: inserted just before that card.
+ * - Over a card in the SAME column: dragging down puts it after that card, dragging up just before it.
+ * - Over a column (empty area): appended to the end of that column.
+ * Returns `afterTaskId` (null = top of the column), or null when nothing would change or an id is unknown.
+ */
+export function computeDrop(
+  cards: BoardCard[], activeId: string, overId: string, overStatus: TaskStatus | null,
+): { status: TaskStatus; afterTaskId: string | null } | null {
+  const active = cards.find((c) => c.id === activeId);
+  if (!active || activeId === overId) return null;
+  const over = cards.find((c) => c.id === overId);
+  const status = over ? over.status : overStatus;
+  if (!status) return null;
+
+  const column = cards.filter((c) => c.status === status);
+  const without = column.filter((c) => c.id !== activeId);
+  let afterTaskId: string | null;
+  if (!over) {
+    afterTaskId = without.length ? without[without.length - 1].id : null;
+  } else {
+    const overIdx = without.findIndex((c) => c.id === overId);
+    const movingDown = status === active.status && column.findIndex((c) => c.id === activeId) < column.findIndex((c) => c.id === overId);
+    afterTaskId = movingDown ? overId : overIdx > 0 ? without[overIdx - 1].id : null;
+  }
+  if (status === active.status) {
+    const at = column.findIndex((c) => c.id === activeId);
+    if ((at > 0 ? column[at - 1].id : null) === afterTaskId) return null;
+  }
+  return { status, afterTaskId };
+}

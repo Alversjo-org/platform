@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardCard } from './board';
-import { dueChipLabel, groupCards, parseSort, resolveAssignee, sortCards } from './board-view-model';
+import { computeDrop, dueChipLabel, groupCards, parseSort, resolveAssignee, sortCards } from './board-view-model';
 
 function card(o: Partial<BoardCard> & { id: string }): BoardCard {
   return {
@@ -72,5 +72,47 @@ describe('resolveAssignee', () => {
   });
   it('passes other params through', () => {
     expect(resolveAssignee({ view: 'list', assignee: 'mine' })).toMatchObject({ view: 'list' });
+  });
+});
+
+describe('computeDrop', () => {
+  // backlog: b1 b2 b3 | doing: d1 d2 | done: (empty)
+  const cards = [
+    card({ id: 'b1' }), card({ id: 'b2' }), card({ id: 'b3' }),
+    card({ id: 'd1', status: 'doing' }), card({ id: 'd2', status: 'doing' }),
+  ];
+  it('moves across columns to the top (over the first card)', () => {
+    expect(computeDrop(cards, 'b2', 'd1', null)).toEqual({ status: 'doing', afterTaskId: null });
+  });
+  it('moves across columns to the middle (inserted before the card dropped on)', () => {
+    expect(computeDrop(cards, 'b2', 'd2', null)).toEqual({ status: 'doing', afterTaskId: 'd1' });
+  });
+  it('moves across columns to the bottom (dropped on the column: appended)', () => {
+    expect(computeDrop(cards, 'b2', 'doing', 'doing')).toEqual({ status: 'doing', afterTaskId: 'd2' });
+  });
+  it('moves onto an empty column', () => {
+    expect(computeDrop(cards, 'b2', 'done', 'done')).toEqual({ status: 'done', afterTaskId: null });
+  });
+  it('moves down within a column: after the card dropped on', () => {
+    expect(computeDrop(cards, 'b1', 'b3', null)).toEqual({ status: 'backlog', afterTaskId: 'b3' });
+    expect(computeDrop(cards, 'b1', 'b2', null)).toEqual({ status: 'backlog', afterTaskId: 'b2' });
+  });
+  it('moves up within a column: after the card above the one dropped on, or first', () => {
+    expect(computeDrop(cards, 'b3', 'b1', null)).toEqual({ status: 'backlog', afterTaskId: null });
+    expect(computeDrop(cards, 'b3', 'b2', null)).toEqual({ status: 'backlog', afterTaskId: 'b1' });
+  });
+  it('appends to the end when dropped on its own column, unless already last', () => {
+    expect(computeDrop(cards, 'b1', 'backlog', 'backlog')).toEqual({ status: 'backlog', afterTaskId: 'b3' });
+    expect(computeDrop(cards, 'b3', 'backlog', 'backlog')).toBeNull();
+  });
+  it('is null when dropped on itself; neighbours still reorder', () => {
+    expect(computeDrop(cards, 'b2', 'b2', null)).toBeNull();
+    expect(computeDrop(cards, 'b2', 'b1', null)).toEqual({ status: 'backlog', afterTaskId: null });
+    expect(computeDrop(cards, 'b2', 'b3', null)).toEqual({ status: 'backlog', afterTaskId: 'b3' });
+  });
+  it('is null for unknown ids', () => {
+    expect(computeDrop(cards, 'nope', 'b1', null)).toBeNull();
+    expect(computeDrop(cards, 'b1', 'nope', null)).toBeNull();
+    expect(computeDrop(cards, 'b1', 'nope', 'doing')).toEqual({ status: 'doing', afterTaskId: 'd2' });
   });
 });

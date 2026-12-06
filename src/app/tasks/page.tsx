@@ -1,5 +1,6 @@
 import { AppShell } from '@/components/app-shell';
 import { FilterBar } from '@/components/tasks/filter-bar';
+import { KanbanView } from '@/components/tasks/kanban-view';
 import { ListView } from '@/components/tasks/list-view';
 import { ViewSwitcher } from '@/components/tasks/view-switcher';
 import { Button } from '@/components/ui/button';
@@ -31,7 +32,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   // `?deleted=10` opens the deleted list with that many rows; "Show more" raises it by 10.
   const deletedCount = deletedParam === undefined ? 0 : Math.min(Math.max(Math.floor(Number(deletedParam)) || DELETED_PAGE, DELETED_PAGE), 500);
   const db = await getDb();
-  // Ruling R5: until the Kanban and Map views land, every view renders the list; `?card=` is ignored.
+  // Ruling R5: until the Map view lands, `map` renders the list; `?card=` is ignored until the panel (Task 16).
   const [{ cards, doneHidden, places, labels }, canWrite, deletedRows] = await Promise.all([
     getBoard(db, filters, user.id, new Date()),
     isPublicMember(user.id),
@@ -57,7 +58,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           <Button nativeButton={false} size="sm" variant="outline" render={<Link href={withParam(here, 'deleted', DELETED_PAGE)} />}>Deleted tasks</Button>
         )}
       </div>
-      {!canWrite && (
+      {!canWrite && filters.view !== 'kanban' && (
         <p className="-mt-2 mb-4 text-sm text-muted-foreground">You&apos;ll be asked to show your name the first time you change something here.</p>
       )}
       <form action={createTaskAction} className="mb-6 flex flex-wrap items-end gap-2">
@@ -78,7 +79,16 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         <ViewSwitcher filters={filters} />
         <FilterBar filters={filters} places={places} labels={labels} />
       </div>
-      <ListView cards={cards} filters={filters} sort={sort} me={user.id} nameOf={nameOf} />
+      {filters.view === 'kanban' ? (
+        <KanbanView
+          cards={cards}
+          canWrite={canWrite}
+          hrefs={Object.fromEntries(cards.map((c) => [c.id, boardHref(filters, c.id)]))}
+          assignees={Object.fromEntries(cards.map((c) => [c.id, nameOf(c.assigneeUserId)]))}
+        />
+      ) : (
+        <ListView cards={cards} filters={filters} sort={sort} me={user.id} nameOf={nameOf} />
+      )}
       {doneHidden > 0 && (
         <p className="mt-4 text-sm">
           <Link href={boardHref({ ...filters, showAllDone: true })} className="underline">Show all {doneHidden + cards.filter((c) => c.status === 'done').length} done</Link>
