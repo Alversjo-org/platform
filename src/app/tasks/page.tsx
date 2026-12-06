@@ -1,3 +1,4 @@
+import { CardPanel } from '@/components/tasks/card-panel';
 import { AppShell } from '@/components/app-shell';
 import { FilterBar } from '@/components/tasks/filter-bar';
 import { KanbanView } from '@/components/tasks/kanban-view';
@@ -11,6 +12,7 @@ import { isPublicMember, requirePaidMember } from '@/lib/session';
 import Link from 'next/link';
 import { boardHref, getBoard, parseBoardFilters } from '@/lib/tasks/board';
 import { parseSort, resolveAssignee } from '@/lib/tasks/board-view-model';
+import { getCardDetail } from '@/lib/tasks/card';
 import { listDeletedTasks } from '@/lib/tasks/service';
 import { createTaskAction, restoreTaskAction } from './actions';
 
@@ -32,17 +34,22 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   // `?deleted=10` opens the deleted list with that many rows; "Show more" raises it by 10.
   const deletedCount = deletedParam === undefined ? 0 : Math.min(Math.max(Math.floor(Number(deletedParam)) || DELETED_PAGE, DELETED_PAGE), 500);
   const db = await getDb();
-  // Ruling R5: until the Map view lands, `map` renders the list; `?card=` is ignored until the panel (Task 16).
-  const [{ cards, doneHidden, places, labels }, canWrite, deletedRows] = await Promise.all([
+  // Ruling R5: until the Map view lands, `map` renders the list.
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+  const cardId = one(sp.card)?.trim() || null;
+  const error = one(sp.error);
+  const confirmLabel = one(sp.confirmLabel) ?? null;
+  const [{ cards, doneHidden, places, labels }, canWrite, deletedRows, detail] = await Promise.all([
     getBoard(db, filters, user.id, new Date()),
     isPublicMember(user.id),
     deletedCount > 0 ? listDeletedTasks(db, { limit: deletedCount + 1 }) : Promise.resolve([]),
+    cardId ? getCardDetail(db, cardId) : Promise.resolve(null),
   ]);
   const hasMoreDeleted = deletedRows.length > deletedCount;
   const deletedTasks = deletedRows.slice(0, deletedCount);
   // Only the people the tasks mention are loaded, and their names are shown only if they are
   // public members (or you are them, or you manage members). Everyone else is "A member".
-  const ids = [...new Set([...cards, ...deletedTasks].flatMap((t) => [t.assigneeUserId, t.createdByUserId, t.deletedByUserId]).filter((id): id is string => !!id))];
+  const ids = [...new Set([...cards, ...deletedTasks, ...(detail ? [detail.task] : [])].flatMap((t) => [t.assigneeUserId, t.createdByUserId, t.deletedByUserId]).filter((id): id is string => !!id))];
   const people = ids.length
     ? await db.select({ id: schema.user.id, name: schema.user.name, nickname: schema.user.nickname, email: schema.user.email, isPublicMember: schema.user.isPublicMember })
       .from(schema.user).where(inArray(schema.user.id, ids))
@@ -124,6 +131,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           )}
         </section>
       )}
+      {cardId && <CardPanel detail={detail} filters={filters} viewer={user} nameOf={nameOf} error={error} confirmLabelId={confirmLabel} />}
     </AppShell>
   );
 }

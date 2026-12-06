@@ -8,6 +8,12 @@ export class TaskNotFoundError extends Error {
   constructor(message = 'Task not found') { super(message); this.name = 'TaskNotFoundError'; }
 }
 
+export class TaskTextError extends Error {
+  constructor(message = 'A task needs a description') { super(message); this.name = 'TaskTextError'; }
+}
+
+const MAX_TEXT = 500;
+
 export type CreateTaskInput = {
   description: string;
   createdByUserId: string;
@@ -195,4 +201,17 @@ export async function restoreTask(db: Db, taskId: string, actorUserId: string): 
     await recordActivity(tx as unknown as Db, { taskId, actorUserId, kind: 'restored' });
     return row;
   });
+}
+
+/** Edits the description (the task's only text). Not logged in the activity feed. */
+export async function updateTaskText(db: Db, i: { taskId: string; description: string; actorUserId: string }): Promise<Task> {
+  const description = i.description.trim();
+  if (!description) throw new TaskTextError();
+  if (description.length > MAX_TEXT) throw new TaskTextError(`A description can be at most ${MAX_TEXT} characters`);
+  const [row] = await db.update(schema.task)
+    .set({ description, updatedAt: new Date() })
+    .where(and(eq(schema.task.id, i.taskId), isNull(schema.task.deletedAt)))
+    .returning();
+  if (!row) throw new TaskNotFoundError();
+  return row;
 }

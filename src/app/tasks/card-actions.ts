@@ -23,7 +23,7 @@ import {
   LabelNotFoundError, removeLabelFromTask, updateLabel,
 } from '@/lib/tasks/labels';
 import { clearPlace, InvalidPlaceError, setPlaceFeature, setPlacePoint } from '@/lib/tasks/place';
-import { moveTask, TaskNotFoundError } from '@/lib/tasks/service';
+import { moveTask, TaskNotFoundError, TaskTextError, updateTaskText } from '@/lib/tasks/service';
 
 const STATUSES: TaskStatus[] = ['backlog', 'doing', 'done'];
 
@@ -31,7 +31,7 @@ const TYPED_ERRORS: Array<new (...a: never[]) => Error> = [
   ChecklistItemNotFoundError, ChecklistTextError, TaskCommentNotFoundError, TaskCommentForbiddenError, TaskCommentBodyError,
   LabelNotFoundError, LabelForbiddenError, LabelNameTakenError, InvalidLabelError, InvalidDueDateError, InvalidPlaceError,
   InvalidGeometryError, MapFeatureNotFoundError, TaskNotFoundError, FileTooLargeError, TooManyFilesError, EmptyFileError,
-  UnreadableImageError, AttachmentNotFoundError,
+  UnreadableImageError, AttachmentNotFoundError, TaskTextError,
 ];
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '');
@@ -190,5 +190,11 @@ export async function moveTaskAction(formData: FormData) {
     if (!STATUSES.includes(status)) return;
     const after = str(formData, 'afterTaskId');
     await moveTask(await getDb(), { taskId, status, afterTaskId: after === '' ? null : after, actorUserId: user.id });
+  });
+}
+
+export async function updateTaskTextAction(formData: FormData) {
+  await run(formData, async ({ user, taskId }) => {
+    await updateTaskText(await getDb(), { taskId, description: str(formData, 'description'), actorUserId: user.id });
   });
 }

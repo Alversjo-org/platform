@@ -25,7 +25,7 @@ vi.mock('@/lib/tasks/labels', async (o) => mockFns(await o<Record<string, unknow
 vi.mock('@/lib/tasks/due', async (o) => mockFns(await o<Record<string, unknown>>(), ['setDueDate']));
 vi.mock('@/lib/tasks/place', async (o) => mockFns(await o<Record<string, unknown>>(), ['setPlaceFeature', 'setPlacePoint', 'clearPlace']));
 vi.mock('@/lib/tasks/files/attachments', async (o) => mockFns(await o<Record<string, unknown>>(), ['addAttachment', 'removeAttachment']));
-vi.mock('@/lib/tasks/service', async (o) => mockFns(await o<Record<string, unknown>>(), ['moveTask']));
+vi.mock('@/lib/tasks/service', async (o) => mockFns(await o<Record<string, unknown>>(), ['moveTask', 'updateTaskText']));
 
 import { revalidatePath } from 'next/cache';
 import { requireBoardWriter } from '@/lib/session';
@@ -65,13 +65,14 @@ const cases: Case[] = [
   ['uploadAttachmentAction', A.uploadAttachmentAction, { taskId: 't1', file: file() }, attachments.addAttachment],
   ['removeAttachmentAction', A.removeAttachmentAction, { taskId: 't1', attachmentId: 'a1' }, attachments.removeAttachment],
   ['moveTaskAction', A.moveTaskAction, { taskId: 't1', status: 'doing', afterTaskId: 't0' }, service.moveTask],
+  ['updateTaskTextAction', A.updateTaskTextAction, { taskId: 't1', description: 'New' }, service.updateTaskText],
 ];
 
 const allServiceFns = () => [
   checklist.addChecklistItem, checklist.setChecklistItemDone, checklist.renameChecklistItem, checklist.moveChecklistItem,
   checklist.deleteChecklistItem, comments.addTaskComment, comments.deleteTaskComment, labels.createLabel, labels.updateLabel,
   labels.deleteLabel, labels.addLabelToTask, labels.removeLabelFromTask, due.setDueDate, place.setPlaceFeature,
-  place.setPlacePoint, place.clearPlace, attachments.addAttachment, attachments.removeAttachment, service.moveTask,
+  place.setPlacePoint, place.clearPlace, attachments.addAttachment, attachments.removeAttachment, service.moveTask, service.updateTaskText,
 ];
 
 beforeEach(() => {
@@ -162,6 +163,17 @@ describe('public user', () => {
     vi.mocked(attachments.addAttachment).mockRejectedValueOnce(new attachments.FileTooLargeError());
     await expect(A.uploadAttachmentAction(fd({ taskId: 'a&b', file: file() }))).rejects.toBe(REDIRECT);
     expect(REDIRECT.message).toBe(`/tasks?card=a%26b&error=${encodeURIComponent('File is too large (max 25 MB)')}`);
+  });
+
+  it('passes the description to updateTaskText', async () => {
+    await A.updateTaskTextAction(fd({ taskId: 't1', description: 'New' }));
+    expect(service.updateTaskText).toHaveBeenCalledWith({ db: true }, { taskId: 't1', description: 'New', actorUserId: 'u1' });
+  });
+
+  it('turns a TaskTextError into an error redirect', async () => {
+    vi.mocked(service.updateTaskText).mockRejectedValueOnce(new service.TaskTextError());
+    await expect(A.updateTaskTextAction(fd({ taskId: 't1', description: ' ' }))).rejects.toBe(REDIRECT);
+    expect(REDIRECT.message).toBe(`/tasks?card=t1&error=${encodeURIComponent('A task needs a description')}`);
   });
 
   it('rethrows unknown errors', async () => {

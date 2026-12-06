@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createDb, schema } from '@/db';
-import { claimTask, createTask, deleteTask, listDeletedTasks, listTasks, releaseTask, moveTask, restoreTask, TaskNotFoundError, updateTaskStatus } from './service';
+import { claimTask, createTask, deleteTask, listDeletedTasks, listTasks, releaseTask, moveTask, restoreTask, TaskNotFoundError, TaskTextError, updateTaskStatus, updateTaskText } from './service';
 import { listActivity } from './activity';
 
 const project = (id: string) => ({ id, slug: id, title: id.toUpperCase(), kind: 'build' as const, status: 'draft' as const, ownerUserId: 'u1' });
@@ -191,5 +191,36 @@ describe('tasks/service', () => {
     expect(restored.deletedAt).toBeNull();
     await restoreTask(db, ids[0], 'u1');
     expect((await listActivity(db, ids[0])).filter((a) => a.kind === 'restored')).toHaveLength(1);
+  });
+
+  describe('updateTaskText', () => {
+    const setup = async () => {
+      const db = await createDb('pglite://memory');
+      await db.insert(schema.user).values({ id: 'u1', email: 'u1@example.org' });
+      const t = await createTask(db, { description: 'old', createdByUserId: 'u1' });
+      return { db, t };
+    };
+
+    it('trims, saves and records no activity', async () => {
+      const { db, t } = await setup();
+      const before = (await listActivity(db, t.id)).length;
+      const row = await updateTaskText(db, { taskId: t.id, description: '  new text  ', actorUserId: 'u1' });
+      expect(row.description).toBe('new text');
+      expect((await listActivity(db, t.id)).length).toBe(before);
+    });
+
+    it('rejects empty, whitespace and over-500 text; accepts exactly 500', async () => {
+      const { db, t } = await setup();
+      await expect(updateTaskText(db, { taskId: t.id, description: '   ', actorUserId: 'u1' })).rejects.toThrow(TaskTextError);
+      await expect(updateTaskText(db, { taskId: t.id, description: 'x'.repeat(501), actorUserId: 'u1' })).rejects.toThrow(TaskTextError);
+      expect((await updateTaskText(db, { taskId: t.id, description: 'x'.repeat(500), actorUserId: 'u1' })).description).toHaveLength(500);
+    });
+
+    it('throws TaskNotFoundError for unknown or deleted tasks', async () => {
+      const { db, t } = await setup();
+      await expect(updateTaskText(db, { taskId: 'missing', description: 'x', actorUserId: 'u1' })).rejects.toThrow(TaskNotFoundError);
+      await deleteTask(db, { taskId: t.id, userId: 'u1' });
+      await expect(updateTaskText(db, { taskId: t.id, description: 'x', actorUserId: 'u1' })).rejects.toThrow(TaskNotFoundError);
+    });
   });
 });
