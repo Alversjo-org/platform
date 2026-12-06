@@ -36,7 +36,7 @@ const OLD_MAP = <ImageOverlay url={MAP_IMAGE_SRC} bounds={legacyImageBounds()} o
  * With `layers`, the caller decides what is shown (the member map's Layers panel) and Leaflet's
  * own zoom buttons and layer switcher are left out. Without it, the editors get the switcher.
  */
-export default function BaseMap({ children, className, editable = false, features = [], featureOptions, layers, mapRef }: {
+export default function BaseMap({ children, className, editable = false, features = [], featureOptions, layers, mapRef, center = SITE_CENTER, zoom = SITE_ZOOM, interactive = true }: {
   children?: ReactNode;
   className?: string;
   /** Map features (places, borders, …) shown as overlays. */
@@ -46,12 +46,18 @@ export default function BaseMap({ children, className, editable = false, feature
   editable?: boolean;
   layers?: MapLayersState;
   mapRef?: Ref<LeafletMap>;
+  /** Where it opens (default: the farm buildings). */
+  center?: [number, number];
+  zoom?: number;
+  /** False for a small display map: no dragging, zooming or keyboard. */
+  interactive?: boolean;
 }) {
   return (
     <MapContainer
       ref={mapRef}
-      center={SITE_CENTER} zoom={SITE_ZOOM} maxZoom={MAP_MAX_ZOOM} className={className} scrollWheelZoom
-      zoomControl={!layers} attributionControl={!layers}
+      center={center} zoom={zoom} maxZoom={MAP_MAX_ZOOM} className={className} scrollWheelZoom={interactive}
+      {...(interactive ? {} : { dragging: false, touchZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false })}
+      zoomControl={!layers && interactive} attributionControl={!layers}
       // Quarter steps let "the land" fill the screen instead of snapping a whole level out.
       zoomSnap={layers ? 0.25 : 1}
       {...(editable ? { pmIgnore: false } : {})}

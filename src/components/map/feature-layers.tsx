@@ -92,7 +92,7 @@ export function FeatureLayers({ features, editable = false, interactive = true, 
   return [
     <Pane key="feature-shapes" name="feature-shapes" style={{ zIndex: 350 }} />,
     <Pane key="feature-points" name="feature-points" style={{ zIndex: 450 }} />,
-    ...MAP_LAYERS.filter((layer) => !visible || visible.includes(layer.id)).map((layer) => {
+    ...MAP_LAYERS.filter((layer) => layer.id !== 'tasks').filter((layer) => !visible || visible.includes(layer.id)).map((layer) => {
       const data: FeatureCollection = {
         type: 'FeatureCollection',
         features: features

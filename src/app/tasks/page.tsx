@@ -13,6 +13,8 @@ import Link from 'next/link';
 import { boardHref, getBoard, parseBoardFilters } from '@/lib/tasks/board';
 import { parseSort, resolveAssignee } from '@/lib/tasks/board-view-model';
 import { getCardDetail } from '@/lib/tasks/card';
+import { FEATURE_KINDS } from '@/lib/map/feature-kinds';
+import { listMapFeatures, toMapFeatureData } from '@/lib/map/features';
 import { listDeletedTasks } from '@/lib/tasks/service';
 import { createTaskAction, restoreTaskAction } from './actions';
 
@@ -39,12 +41,17 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const cardId = one(sp.card)?.trim() || null;
   const error = one(sp.error);
   const confirmLabel = one(sp.confirmLabel) ?? null;
-  const [{ cards, doneHidden, places, labels }, canWrite, deletedRows, detail] = await Promise.all([
+  const [{ cards, doneHidden, places, labels }, canWrite, deletedRows, detail, mapFeatures] = await Promise.all([
     getBoard(db, filters, user.id, new Date()),
     isPublicMember(user.id),
     deletedCount > 0 ? listDeletedTasks(db, { limit: deletedCount + 1 }) : Promise.resolve([]),
     cardId ? getCardDetail(db, cardId) : Promise.resolve(null),
+    // Only needed by the pin picker in an open card.
+    cardId ? listMapFeatures(db) : Promise.resolve([]),
   ]);
+  const pointFeatures = toMapFeatureData(mapFeatures)
+    .filter((f) => FEATURE_KINDS[f.kind].shape === 'point')
+    .map((f) => ({ id: f.id, label: f.name.trim() || FEATURE_KINDS[f.kind].label }));
   const hasMoreDeleted = deletedRows.length > deletedCount;
   const deletedTasks = deletedRows.slice(0, deletedCount);
   // Only the people the tasks mention are loaded, and their names are shown only if they are
@@ -135,7 +142,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           )}
         </section>
       )}
-      {cardId && <CardPanel backHref={`${boardHref(filters, cardId)}${sort ? `&sort=${sort}` : ''}`} detail={detail} filters={filters} viewer={user} nameOf={nameOf} error={error} confirmLabelId={confirmLabel} />}
+      {cardId && <CardPanel pointFeatures={pointFeatures} backHref={`${boardHref(filters, cardId)}${sort ? `&sort=${sort}` : ''}`} detail={detail} filters={filters} viewer={user} nameOf={nameOf} error={error} confirmLabelId={confirmLabel} />}
     </AppShell>
   );
 }

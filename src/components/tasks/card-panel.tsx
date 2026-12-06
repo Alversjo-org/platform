@@ -9,6 +9,7 @@ import { CardDeletedBanner } from '@/components/tasks/card/card-deleted-banner';
 import { CardDue } from '@/components/tasks/card/card-due';
 import { CardHeader } from '@/components/tasks/card/card-header';
 import { CardLabels } from '@/components/tasks/card/card-labels';
+import type { PointFeatureOption } from '@/components/tasks/card/pin-picker';
 import { CardPlace } from '@/components/tasks/card/card-place';
 import { CardStatus } from '@/components/tasks/card/card-status';
 import { boardHref, type BoardCard, type BoardFilters } from '@/lib/tasks/board';
@@ -33,9 +34,11 @@ function Shell({ filters, label, children }: { filters: BoardFilters; label: str
   );
 }
 
-export function CardPanel({ backHref, detail, filters, viewer, nameOf, error, confirmLabelId = null, now = new Date() }: {
+export function CardPanel({ backHref, pointFeatures = [], detail, filters, viewer, nameOf, error, confirmLabelId = null, now = new Date() }: {
   /** The board URL with this card open and the current view/filters; carried by every form. */
   backHref: string;
+  /** Point-shaped map features to pin the task to; loaded only when a card is open. */
+  pointFeatures?: PointFeatureOption[];
   detail: CardDetail | null;
   filters: BoardFilters;
   viewer: { id: string; roles: Role[] };
@@ -79,7 +82,7 @@ export function CardPanel({ backHref, detail, filters, viewer, nameOf, error, co
           <CardHeader backHref={backHref} task={task} />
           <CardStatus backHref={backHref} task={task} />
           <CardAssignee backHref={backHref} task={task} me={viewer.id} assigneeName={nameOf(task.assigneeUserId)} />
-          <CardPlace backHref={backHref} taskId={task.id} placeLabel={detail.placeLabel} />
+          <CardPlace backHref={backHref} taskId={task.id} placeLabel={detail.placeLabel} features={pointFeatures} />
           <CardLabels
             backHref={backHref}
             taskId={task.id}

@@ -1,5 +1,6 @@
 import { BackField } from '@/components/tasks/card/back-field';
 /* eslint-disable @next/next/no-img-element -- thumbnails come from our own /tasks/files route (variant=display) */
+import { TakenHereMap } from '@/components/tasks/card/taken-here-map';
 import { Button } from '@/components/ui/button';
 import { removeAttachmentAction, removeLegacyImageAction, uploadAttachmentAction } from '@/app/tasks/card-actions';
 import type { TaskAttachment } from '@/db/schema';
@@ -53,7 +54,7 @@ export function CardAttachments({ backHref, taskId, attachments, legacyImageUrl,
                   {formatSize(a.size)} · {who}
                   {a.takenLat !== null && a.takenLon !== null && <span className="ml-1 rounded-full border px-1.5">Taken on the land</span>}
                 </p>
-                {/* Task 17: photo-location map plugs in here (a.takenLat / a.takenLon). */}
+                {a.takenLat !== null && a.takenLon !== null && <TakenHereMap lat={a.takenLat} lon={a.takenLon} />}
                 {!isImage(a) && (
                   <p className="mt-1 flex gap-3">
                     {isPdf(a) && <a href={file} target="_blank" rel="noopener" className={link}>Open</a>}
