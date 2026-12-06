@@ -109,8 +109,9 @@ merged in PR #41. A deleted task's comments, files and checklist come back with 
 
 Behaviour
 - Any file type may be attached, several per task, each with its original file name, size and
-  uploader. Images are still resized/normalised for display as today (WebP, max width 1600) but the
-  original file is kept as well (my call) so a photo of a drawing can be opened at full size.
+  uploader. Images are still resized/normalised for display as today (WebP, max width 1600) but a
+  larger copy (up to 4000 px) is kept as well (my call) so a photo of a drawing can be opened at
+  full size. A photo's GPS position is kept as data (see 7b); nothing else from its metadata is.
 - Limit: 25 MB per file, 20 files per task (my call). The server-action body limit is 30 MB
   (`next.config.ts`), which is why one file per request. Larger files are a non-goal.
 - Storage: the existing private S3-compatible bucket (Tigris in production, local folder in
@@ -173,7 +174,8 @@ generate` must produce a clean diff (see the platform design §4.3).
   call; no data migration of old images).
 - `task_checklist_item`: task, text, done, position, (done-by/at optional).
 - `task_comment`: task, author, body, created. Cascade with the task.
-- `task_attachment`: task, storage key, original name, stored content type, size, uploader, created.
+- `task_attachment`: task, storage key, original name, stored content type, size, uploader, created,
+  and for photos `takenLat` / `takenLon` (nullable; set only when the photo's GPS is inside the site box).
 - `task_label` (name, colour) and `task_label_assignment` (task, label).
 - Existing data: the status values already are `backlog` / `doing` / `done`, which are the three
   columns. The migration gives existing tasks a `rank` in creation order within each status.
@@ -190,11 +192,26 @@ generate` must produce a clean diff (see the platform design §4.3).
 - **Pins:** when a task is pinned to a map feature, the feature's name is also copied into
   `placeName` at that moment. If the feature is later deleted the pin clears but the task keeps
   that text as its place for grouping, so it does not silently fall into "No place".
-- **Image metadata:** stored images are re-encoded, which drops EXIF (GPS, camera, author). The
-  full-size copy kept for images (up to 4000 px on the long side) is also re-encoded without
-  metadata. Non-image files are stored byte-for-byte; their embedded metadata is not touched and
-  the panel says so ("Files are shared as uploaded"). File names are shown to all paying members
-  as typed; who uploaded follows the privacy rules.
+- **Photo location (decided by the product owner):** the place a photo was taken is kept, because
+  on a large property "exactly where was this taken" is useful. On upload the server reads the GPS
+  position from the original photo (JPEG and HEIC, before any decoding or re-encoding) and stores
+  it as plain data on the attachment (`takenLat`, `takenLon`). All other embedded metadata is
+  dropped: capture time, camera and phone model, software, owner/author, thumbnails, and the raw
+  EXIF block itself. The stored image files are re-encoded without any EXIF; the location lives only
+  in the database row, so it can't leak through a downloaded file and can be shown consistently.
+- **Location only when it is on the land (my call, privacy):** the position is stored only if it
+  falls inside the existing site box (`SITE_BBOX` in `src/lib/map/constants.ts`, the same check
+  used for map shapes). A photo taken elsewhere, for example at someone's home, keeps no position, so
+  uploading it can never reveal a private address to other members. The panel does not say why a
+  photo has no location; it simply has none.
+- **Showing it:** a photo with a position shows a small "Taken here" map with a marker in the card
+  panel and a link that opens the main map centred on it. Photos are not added to the Tasks layer
+  of the map in v1 (a possible later step). The position is shown to every paying member, as
+  the photo itself is.
+- **Other files:** non-image files are stored byte-for-byte; their embedded metadata is not
+  touched and the panel says so ("Files are shared as uploaded"). File names are shown to all
+  paying members as typed; who uploaded follows the privacy rules. The full-size copy kept for
+  images (up to 4000 px on the long side) is also re-encoded without metadata.
 - **Scale:** the board loads all non-deleted tasks in one query with comment, checklist and
   attachment counts as aggregates, and applies the filter bar server-side from the URL. The Done
   column and List show the 30 most recently changed done tasks with "Show all". The target is a few
