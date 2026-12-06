@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createDb, schema } from '@/db';
-import { claimTask, createTask, deleteTask, listDeletedTasks, listTasks, releaseTask, moveTask, restoreTask, TaskNotFoundError, TaskTextError, updateTaskStatus, updateTaskText } from './service';
+import { claimTask, createTask, deleteTask, listDeletedTasks, listTasks, releaseTask, moveTask, restoreTask, TaskNotFoundError, TaskTextError, updateTaskStatus, updateTaskText, clearTaskImage } from './service';
 import { listActivity } from './activity';
 
 const project = (id: string) => ({ id, slug: id, title: id.toUpperCase(), kind: 'build' as const, status: 'draft' as const, ownerUserId: 'u1' });
@@ -221,6 +221,26 @@ describe('tasks/service', () => {
       await expect(updateTaskText(db, { taskId: 'missing', description: 'x', actorUserId: 'u1' })).rejects.toThrow(TaskNotFoundError);
       await deleteTask(db, { taskId: t.id, userId: 'u1' });
       await expect(updateTaskText(db, { taskId: t.id, description: 'x', actorUserId: 'u1' })).rejects.toThrow(TaskNotFoundError);
+    });
+  });
+
+  describe('clearTaskImage', () => {
+    it('clears the legacy image and logs file_removed {legacy:true} only when it was set', async () => {
+      const db = await createDb('pglite://memory');
+      await db.insert(schema.user).values({ id: 'u1', email: 'u1@example.org' });
+      const t = await createTask(db, { description: 'x', createdByUserId: 'u1', imageUrl: '/img/old.webp' });
+      const row = await clearTaskImage(db, { taskId: t.id, actorUserId: 'u1' });
+      expect(row.imageUrl).toBeNull();
+      const removed = (await listActivity(db, t.id)).filter((a) => a.kind === 'file_removed');
+      expect(removed).toHaveLength(1);
+      expect(removed[0].detail).toEqual({ legacy: true });
+      await clearTaskImage(db, { taskId: t.id, actorUserId: 'u1' });
+      expect((await listActivity(db, t.id)).filter((a) => a.kind === 'file_removed')).toHaveLength(1);
+    });
+
+    it('throws TaskNotFoundError for an unknown task', async () => {
+      const db = await createDb('pglite://memory');
+      await expect(clearTaskImage(db, { taskId: 'missing', actorUserId: 'u1' })).rejects.toThrow(TaskNotFoundError);
     });
   });
 });

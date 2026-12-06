@@ -23,7 +23,7 @@ import {
   LabelNotFoundError, removeLabelFromTask, updateLabel,
 } from '@/lib/tasks/labels';
 import { clearPlace, InvalidPlaceError, setPlaceFeature, setPlacePoint } from '@/lib/tasks/place';
-import { moveTask, TaskNotFoundError, TaskTextError, updateTaskText } from '@/lib/tasks/service';
+import { clearTaskImage, moveTask, TaskNotFoundError, TaskTextError, updateTaskText } from '@/lib/tasks/service';
 
 const STATUSES: TaskStatus[] = ['backlog', 'doing', 'done'];
 
@@ -198,5 +198,11 @@ export async function moveTaskAction(formData: FormData) {
 export async function updateTaskTextAction(formData: FormData) {
   await run(formData, async ({ user, taskId }) => {
     await updateTaskText(await getDb(), { taskId, description: str(formData, 'description'), actorUserId: user.id });
+  });
+}
+
+export async function removeLegacyImageAction(formData: FormData) {
+  await run(formData, async ({ user, taskId }) => {
+    await clearTaskImage(await getDb(), { taskId, actorUserId: user.id });
   });
 }

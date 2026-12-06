@@ -1,4 +1,9 @@
 import Link from 'next/link';
+import type { Role } from '@/db/schema';
+import { CardActivity } from '@/components/tasks/card/card-activity';
+import { CardAttachments } from '@/components/tasks/card/card-attachments';
+import { CardChecklist } from '@/components/tasks/card/card-checklist';
+import { CardComments } from '@/components/tasks/card/card-comments';
 import { CardAssignee } from '@/components/tasks/card/card-assignee';
 import { CardDeletedBanner } from '@/components/tasks/card/card-deleted-banner';
 import { CardDue } from '@/components/tasks/card/card-due';
@@ -31,7 +36,7 @@ function Shell({ filters, label, children }: { filters: BoardFilters; label: str
 export function CardPanel({ detail, filters, viewer, nameOf, error, confirmLabelId = null, now = new Date() }: {
   detail: CardDetail | null;
   filters: BoardFilters;
-  viewer: { id: string; roles: string[] };
+  viewer: { id: string; roles: Role[] };
   nameOf: (userId: string | null) => string | null;
   error?: string;
   confirmLabelId?: string | null;
@@ -82,11 +87,10 @@ export function CardPanel({ detail, filters, viewer, nameOf, error, confirmLabel
             confirmingLabelId={confirmLabelId}
           />
           <CardDue card={card} />
-          {/* Task 16b slots: checklist, attachments, comments, activity render from `detail` here. */}
-          <div data-slot="checklist" />
-          <div data-slot="attachments" />
-          <div data-slot="comments" />
-          <div data-slot="activity" />
+          <CardChecklist taskId={task.id} items={detail.checklist} />
+          <CardAttachments taskId={task.id} attachments={detail.attachments} legacyImageUrl={task.imageUrl} nameOf={nameOf} />
+          <CardComments taskId={task.id} comments={detail.comments} viewer={viewer} />
+          <CardActivity activity={detail.activity} nameOf={nameOf} />
         </>
       )}
     </Shell>

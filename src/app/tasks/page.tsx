@@ -49,7 +49,11 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const deletedTasks = deletedRows.slice(0, deletedCount);
   // Only the people the tasks mention are loaded, and their names are shown only if they are
   // public members (or you are them, or you manage members). Everyone else is "A member".
-  const ids = [...new Set([...cards, ...deletedTasks, ...(detail ? [detail.task] : [])].flatMap((t) => [t.assigneeUserId, t.createdByUserId, t.deletedByUserId]).filter((id): id is string => !!id))];
+  const cardPeople = detail ? [...detail.activity.map((a) => a.actorUserId), ...detail.attachments.map((a) => a.uploadedByUserId)] : [];
+  const ids = [...new Set([
+    ...[...cards, ...deletedTasks, ...(detail ? [detail.task] : [])].flatMap((t) => [t.assigneeUserId, t.createdByUserId, t.deletedByUserId]),
+    ...cardPeople,
+  ].filter((id): id is string => !!id))];
   const people = ids.length
     ? await db.select({ id: schema.user.id, name: schema.user.name, nickname: schema.user.nickname, email: schema.user.email, isPublicMember: schema.user.isPublicMember })
       .from(schema.user).where(inArray(schema.user.id, ids))

@@ -25,7 +25,7 @@ vi.mock('@/lib/tasks/labels', async (o) => mockFns(await o<Record<string, unknow
 vi.mock('@/lib/tasks/due', async (o) => mockFns(await o<Record<string, unknown>>(), ['setDueDate']));
 vi.mock('@/lib/tasks/place', async (o) => mockFns(await o<Record<string, unknown>>(), ['setPlaceFeature', 'setPlacePoint', 'clearPlace']));
 vi.mock('@/lib/tasks/files/attachments', async (o) => mockFns(await o<Record<string, unknown>>(), ['addAttachment', 'removeAttachment']));
-vi.mock('@/lib/tasks/service', async (o) => mockFns(await o<Record<string, unknown>>(), ['moveTask', 'updateTaskText']));
+vi.mock('@/lib/tasks/service', async (o) => mockFns(await o<Record<string, unknown>>(), ['moveTask', 'updateTaskText', 'clearTaskImage']));
 
 import { revalidatePath } from 'next/cache';
 import { requireBoardWriter } from '@/lib/session';
@@ -65,6 +65,7 @@ const cases: Case[] = [
   ['uploadAttachmentAction', A.uploadAttachmentAction, { taskId: 't1', file: file() }, attachments.addAttachment],
   ['removeAttachmentAction', A.removeAttachmentAction, { taskId: 't1', attachmentId: 'a1' }, attachments.removeAttachment],
   ['moveTaskAction', A.moveTaskAction, { taskId: 't1', status: 'doing', afterTaskId: 't0' }, service.moveTask],
+  ['removeLegacyImageAction', A.removeLegacyImageAction, { taskId: 't1' }, service.clearTaskImage],
   ['updateTaskTextAction', A.updateTaskTextAction, { taskId: 't1', description: 'New' }, service.updateTaskText],
 ];
 
@@ -72,7 +73,7 @@ const allServiceFns = () => [
   checklist.addChecklistItem, checklist.setChecklistItemDone, checklist.renameChecklistItem, checklist.moveChecklistItem,
   checklist.deleteChecklistItem, comments.addTaskComment, comments.deleteTaskComment, labels.createLabel, labels.updateLabel,
   labels.deleteLabel, labels.addLabelToTask, labels.removeLabelFromTask, due.setDueDate, place.setPlaceFeature,
-  place.setPlacePoint, place.clearPlace, attachments.addAttachment, attachments.removeAttachment, service.moveTask, service.updateTaskText,
+  place.setPlacePoint, place.clearPlace, attachments.addAttachment, attachments.removeAttachment, service.moveTask, service.updateTaskText, service.clearTaskImage,
 ];
 
 beforeEach(() => {
