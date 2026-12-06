@@ -148,6 +148,13 @@
       "when": 1796304653596,
       "tag": "0020_task_soft_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796582373828,
+      "tag": "0021_task_board",
+      "breakpoints": true
     }
   ]
 }

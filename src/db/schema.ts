@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, customType, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex } from 'drizzle-orm/pg-core';
+import { boolean, customType, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex } from 'drizzle-orm/pg-core';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { FeatureKind } from '@/lib/map/feature-kinds';
 import type { AreaGeometry, FeatureGeometry } from '@/lib/map/geometry';
@@ -359,12 +359,74 @@ export const task = pgTable('task', {
   createdByUserId: text('created_by_user_id').notNull().references(() => user.id),
   projectId: text('project_id').references(() => project.id, { onDelete: 'cascade' }),
   imageUrl: text('image_url'),
+  dueDate: date('due_date'),
+  // Position within the status column on the board; lower sorts first.
+  rank: doublePrecision('rank').notNull().default(0),
+  placeFeatureId: text('place_feature_id').references(() => mapFeature.id, { onDelete: 'set null' }),
+  placeName: text('place_name'),
+  placeLon: doublePrecision('place_lon'),
+  placeLat: doublePrecision('place_lat'),
   // Soft delete: a deleted task leaves the board but can be restored from the deleted list.
   deletedAt: timestamp('deleted_at'),
   deletedByUserId: text('deleted_by_user_id').references(() => user.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
+
+export const taskChecklistItem = pgTable('task_checklist_item', {
+  id: text('id').primaryKey(),
+  taskId: text('task_id').notNull().references(() => task.id, { onDelete: 'cascade' }),
+  text: text('text').notNull(),
+  done: boolean('done').notNull().default(false),
+  position: integer('position').notNull(),
+  doneByUserId: text('done_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+  doneAt: timestamp('done_at'),
+});
+
+export const taskComment = pgTable('task_comment', {
+  id: text('id').primaryKey(),
+  taskId: text('task_id').notNull().references(() => task.id, { onDelete: 'cascade' }),
+  authorUserId: text('author_user_id').notNull().references(() => user.id),
+  body: text('body').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+
+export const taskAttachment = pgTable('task_attachment', {
+  id: text('id').primaryKey(),
+  taskId: text('task_id').notNull().references(() => task.id, { onDelete: 'cascade' }),
+  storageKey: text('storage_key').notNull(),
+  displayKey: text('display_key'),
+  originalName: text('original_name').notNull(),
+  contentType: text('content_type').notNull(),
+  disposition: text('disposition', { enum: ['inline', 'attachment'] }).$type<'inline' | 'attachment'>().notNull(),
+  size: integer('size').notNull(),
+  uploadedByUserId: text('uploaded_by_user_id').notNull().references(() => user.id),
+  takenLat: doublePrecision('taken_lat'),
+  takenLon: doublePrecision('taken_lon'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+
+export const taskLabel = pgTable('task_label', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  color: text('color').notNull(),
+  createdByUserId: text('created_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+
+export const taskLabelAssignment = pgTable('task_label_assignment', {
+  taskId: text('task_id').notNull().references(() => task.id, { onDelete: 'cascade' }),
+  labelId: text('label_id').notNull().references(() => taskLabel.id, { onDelete: 'cascade' }),
+}, (t) => [primaryKey({ columns: [t.taskId, t.labelId] })]);
+
+export const taskActivity = pgTable('task_activity', {
+  id: text('id').primaryKey(),
+  taskId: text('task_id').notNull().references(() => task.id, { onDelete: 'cascade' }),
+  actorUserId: text('actor_user_id').references(() => user.id, { onDelete: 'set null' }),
+  kind: text('kind').notNull(),
+  detail: jsonb('detail'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => [index('task_activity_task_created_idx').on(t.taskId, t.createdAt)]);
 
 // ---------------------------------------------------------------------------------------------
 // Wiki. Design: docs/superpowers/specs/2026-11-02-wiki-design.md
@@ -529,6 +591,11 @@ export type ProjectGroup = typeof projectGroup.$inferSelect;
 export type AnnualBudget = typeof annualBudget.$inferSelect;
 export type BudgetAmount = typeof budgetAmount.$inferSelect;
 export type Task = typeof task.$inferSelect;
+export type TaskChecklistItem = typeof taskChecklistItem.$inferSelect;
+export type TaskComment = typeof taskComment.$inferSelect;
+export type TaskAttachment = typeof taskAttachment.$inferSelect;
+export type TaskLabel = typeof taskLabel.$inferSelect;
+export type TaskActivity = typeof taskActivity.$inferSelect;
 export type MemberBankAccount = typeof memberBankAccount.$inferSelect;
 export type Expense = typeof expense.$inferSelect;
 export type ExpenseReceipt = typeof expenseReceipt.$inferSelect;
