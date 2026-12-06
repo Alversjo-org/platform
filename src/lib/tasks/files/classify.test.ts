@@ -102,6 +102,15 @@ describe('safeDownloadName', () => {
   it('caps at 120', () => {
     expect(safeDownloadName('a'.repeat(300))).toHaveLength(120)
   })
+  it('does not split a surrogate pair at the cap', () => {
+    const r = safeDownloadName('a'.repeat(119) + '\u{1F600}.pdf')
+    expect(() => encodeURIComponent(r)).not.toThrow()
+    expect(Array.from(r).length).toBeLessThanOrEqual(120)
+    expect(r).toBe('a'.repeat(119) + '\u{1F600}')
+  })
+  it('drops lone surrogates in input', () => {
+    expect(safeDownloadName('x\ud83dy.pdf')).toBe('xy.pdf')
+  })
   it('never empty', () => {
     expect(safeDownloadName('')).toBe('file')
     expect(safeDownloadName('//"\n')).toBe('file')
