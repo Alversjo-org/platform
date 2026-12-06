@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseMapView } from './view-params';
+import { parseMapLayers, parseMapView } from './view-params';
 
 describe('parseMapView', () => {
   it('accepts a point on the site', () => {
@@ -18,5 +18,26 @@ describe('parseMapView', () => {
     expect(parseMapView({ lat: '', lon: '' })).toBeNull();
     expect(parseMapView({ lat: '0', lon: '0' })).toBeNull();
     expect(parseMapView({ lat: '14.93', lon: '57.62' })).toBeNull(); // swapped
+  });
+});
+
+describe('parseMapLayers', () => {
+  it('keeps known layer ids, in order, without duplicates', () => {
+    expect(parseMapLayers('tasks')).toEqual(['tasks']);
+    expect(parseMapLayers('tasks,paths,tasks')).toEqual(['tasks', 'paths']);
+    expect(parseMapLayers(' tasks , water ')).toEqual(['tasks', 'water']);
+  });
+  it('ignores unknown ids', () => {
+    expect(parseMapLayers('tasks,nope,__proto__')).toEqual(['tasks']);
+    expect(parseMapLayers('nope')).toEqual([]);
+  });
+  it('treats missing or empty as none', () => {
+    expect(parseMapLayers(undefined)).toEqual([]);
+    expect(parseMapLayers('')).toEqual([]);
+    expect(parseMapLayers(',,')).toEqual([]);
+  });
+  it('uses the first value of an array', () => {
+    expect(parseMapLayers(['tasks', 'paths'])).toEqual(['tasks']);
+    expect(parseMapLayers([])).toEqual([]);
   });
 });

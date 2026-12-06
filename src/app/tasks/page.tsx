@@ -36,7 +36,6 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   // `?deleted=10` opens the deleted list with that many rows; "Show more" raises it by 10.
   const deletedCount = deletedParam === undefined ? 0 : Math.min(Math.max(Math.floor(Number(deletedParam)) || DELETED_PAGE, DELETED_PAGE), 500);
   const db = await getDb();
-  // Ruling R5: until the Map view lands, `map` renders the list.
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
   const cardId = one(sp.card)?.trim() || null;
   const error = one(sp.error);

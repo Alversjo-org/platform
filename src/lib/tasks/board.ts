@@ -12,7 +12,7 @@ export type BoardFilters = {
   label?: string;
   due?: 'overdue' | 'week';
   q?: string;
-  view: 'kanban' | 'list' | 'map';
+  view: 'kanban' | 'list';
   group: 'status' | 'place';
   showAllDone?: boolean;
 };
@@ -41,7 +41,8 @@ const text = (v: string | string[] | undefined, max = 200) => (first(v) ?? '').t
 export function parseBoardFilters(sp: Params): BoardFilters {
   const f: BoardFilters = { view: 'kanban', group: 'status' };
   const view = first(sp.view);
-  if (view === 'list' || view === 'map') f.view = view;
+  // `view=map` (old links) falls back to the default: the Map tab links to `/map?layers=tasks` instead.
+  if (view === 'list') f.view = view;
   if (first(sp.group) === 'place') f.group = 'place';
   if (flag(sp.mine)) f.mine = true;
   if (flag(sp.unassigned)) f.unassigned = true;

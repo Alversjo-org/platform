@@ -36,14 +36,21 @@ describe('parseBoardFilters / boardHref', () => {
       .toEqual({ view: 'kanban', group: 'status', q: 'hi', mine: true, unassigned: true, due: 'week' });
     expect(parseBoardFilters({ q: 'x'.repeat(300) }).q).toHaveLength(100);
   });
+  it('treats view=map as the default (the Map tab links to /map instead)', () => {
+    expect(parseBoardFilters({ view: 'map' })).toEqual({ view: 'kanban', group: 'status' });
+    expect(parseBoardFilters({ view: ['map', 'list'] }).view).toBe('kanban');
+    expect(parseBoardFilters({ view: 'list' }).view).toBe('list');
+  });
   it('round-trips through boardHref', () => {
-    const f: BoardFilters = { mine: true, unassigned: true, place: 'Barn & co', label: 'l1', due: 'overdue', q: 'a%b c', view: 'map', group: 'place', showAllDone: true };
+    const f: BoardFilters = { mine: true, unassigned: true, place: 'Barn & co', label: 'l1', due: 'overdue', q: 'a%b c', view: 'list', group: 'place', showAllDone: true };
     const href = boardHref(f);
     expect(href.startsWith('/tasks?')).toBe(true);
     const sp = Object.fromEntries(new URL(href, 'http://x').searchParams);
     expect(parseBoardFilters(sp)).toEqual(f);
     expect(boardHref(F)).toBe('/tasks');
     expect(boardHref(F, 't1')).toBe('/tasks?card=t1');
+    const k: BoardFilters = { ...F, view: 'kanban', mine: true };
+    expect(parseBoardFilters(Object.fromEntries(new URL(boardHref(k, 'c1'), 'http://x').searchParams))).toEqual(k);
   });
 });
 

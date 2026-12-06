@@ -39,7 +39,7 @@ function LayersIcon() {
   );
 }
 
-export function MapView({ areas, features, canEditFeatures, canEditOutlines, initialSelectedId = null, taskPins = [], initialView = null }: {
+export function MapView({ areas, features, canEditFeatures, canEditOutlines, initialSelectedId = null, taskPins = [], initialView = null, initialLayers = [] }: {
   areas: MapAreaData[];
   features: MapFeatureData[];
   canEditFeatures: boolean;
@@ -50,6 +50,8 @@ export function MapView({ areas, features, canEditFeatures, canEditOutlines, ini
   taskPins?: TaskPin[];
   /** `/map?lat=&lon=` (validated): open centred here instead of on the whole land. */
   initialView?: MapViewParams | null;
+  /** `/map?layers=` (validated ids): switched on in addition to the default layers. */
+  initialLayers?: MapLayerId[];
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(areas.some((a) => a.id === initialSelectedId) ? initialSelectedId : null);
   const [panel, setPanel] = useState<'none' | 'layers'>('none');
@@ -57,7 +59,7 @@ export function MapView({ areas, features, canEditFeatures, canEditOutlines, ini
   const [background, setBackground] = useState<'drone' | 'street'>('drone');
   const [oldMap, setOldMap] = useState(false);
   const [areasOn, setAreasOn] = useState(true);
-  const [on, setOn] = useState<MapLayerId[]>(MAP_LAYERS.filter((l) => l.defaultOn).map((l) => l.id));
+  const [on, setOn] = useState<MapLayerId[]>(() => MAP_LAYERS.filter((l) => l.defaultOn || initialLayers.includes(l.id)).map((l) => l.id));
   const [zoom, setZoom] = useState(SITE_ZOOM);
   const [map, setMap] = useState<LeafletMap | null>(null);
 

@@ -4,8 +4,12 @@ import { boardHref, type BoardFilters } from '@/lib/tasks/board';
 const VIEWS: { view: BoardFilters['view']; label: string }[] = [
   { view: 'kanban', label: 'Kanban' },
   { view: 'list', label: 'List' },
-  { view: 'map', label: 'Map' },
 ];
+
+/** The Map tab is not a board view: it opens the site map with the Tasks layer switched on. */
+export const MAP_TAB_HREF = '/map?layers=tasks';
+
+const tab = 'rounded px-3 py-1';
 
 export function ViewSwitcher({ filters }: { filters: BoardFilters }) {
   return (
@@ -17,12 +21,13 @@ export function ViewSwitcher({ filters }: { filters: BoardFilters }) {
             key={v.view}
             href={boardHref({ ...filters, view: v.view })}
             aria-current={current ? 'page' : undefined}
-            className={`rounded px-3 py-1 ${current ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
+            className={`${tab} ${current ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
           >
             {v.label}
           </Link>
         );
       })}
+      <Link href={MAP_TAB_HREF} className={`${tab} hover:bg-muted`}>Map</Link>
     </nav>
   );
 }

@@ -5,13 +5,13 @@ import { listUpcomingAreaBookings } from '@/lib/areas/booking-service';
 import { listMappedAreas } from '@/lib/map/area-geometry';
 import { listMapFeatures, toMapFeatureData } from '@/lib/map/features';
 import { buildMapAreaData } from '@/lib/map/view-model';
-import { parseMapView } from '@/lib/map/view-params';
+import { parseMapLayers, parseMapView } from '@/lib/map/view-params';
 import { listPinnedTasks, toTaskPins } from '@/lib/tasks/map-pins';
 import { canSeeEvents, hasAnyRole, MAPPER_ROLES, requirePaidMember } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
-export default async function MapPage({ searchParams }: { searchParams: Promise<{ area?: string; lat?: string; lon?: string; zoom?: string }> }) {
+export default async function MapPage({ searchParams }: { searchParams: Promise<{ area?: string; lat?: string; lon?: string; zoom?: string; layers?: string | string[] }> }) {
   const user = await requirePaidMember();
   const sp = await searchParams;
   const { area } = sp;
@@ -28,7 +28,7 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
   return (
     <AppShell user={user} theme="dark">
       <h1 className="sr-only">Map</h1>
-      <MapView areas={areas} features={featureData} canEditFeatures={hasAnyRole(user, MAPPER_ROLES)} canEditOutlines={hasAnyRole(user, MAPPER_ROLES)} initialSelectedId={area ?? null} taskPins={toTaskPins(pinnable, featureData)} initialView={parseMapView(sp)} />
+      <MapView areas={areas} features={featureData} canEditFeatures={hasAnyRole(user, MAPPER_ROLES)} canEditOutlines={hasAnyRole(user, MAPPER_ROLES)} initialSelectedId={area ?? null} taskPins={toTaskPins(pinnable, featureData)} initialView={parseMapView(sp)} initialLayers={parseMapLayers(sp.layers)} />
     </AppShell>
   );
 }
