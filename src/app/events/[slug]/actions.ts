@@ -10,7 +10,7 @@ import { assertEventPermission, NotAuthorizedError } from '@/lib/projects/author
 import {
   duplicateEvent, EventCreationBlockedError, getProjectBySlug, IncompleteEventError, InvalidTransitionError, transitionStatus,
 } from '@/lib/projects/service';
-import { requireEventAccess } from '@/lib/session';
+import { requireEventAccess, requirePublicMember } from '@/lib/session';
 import type { ProjectStatus } from '@/db/schema';
 
 export async function duplicateEventAction(formData: FormData) {
@@ -87,7 +87,9 @@ async function transition(slug: string, to: ProjectStatus) {
 }
 
 export async function publishAction(formData: FormData) {
-  await transition(String(formData.get('slug')), 'published');
+  const slug = String(formData.get('slug'));
+  await requirePublicMember(await requireEventAccess(), 'events', `/events/${slug}`); // publishing puts your name behind the event
+  await transition(slug, 'published');
 }
 export async function cancelEventAction(formData: FormData) {
   await transition(String(formData.get('slug')), 'cancelled');

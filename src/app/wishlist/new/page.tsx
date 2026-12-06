@@ -3,13 +3,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { requirePaidMember } from '@/lib/session';
+import { requirePaidMember, requirePublicMember } from '@/lib/session';
 import { createPurchaseProjectAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
 export default async function NewWishlistItemPage() {
   const user = await requirePaidMember();
+  await requirePublicMember(user, 'wishlist', '/wishlist/new');
   return (
     <AppShell user={user}>
       <h1 className="mb-4 text-xl font-semibold">Add wishlist item</h1>

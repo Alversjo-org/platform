@@ -6,7 +6,7 @@ import { BlockNoteReadOnly } from '@/components/wiki/block-note-view';
 import { CommentThread } from '@/components/wiki/comment-thread';
 import { getDb } from '@/db';
 import { hasPendingRequest } from '@/lib/roles/request-service';
-import { canEditWiki, hasAnyRole, requireUser, WIKI_EDITOR_ROLES } from '@/lib/session';
+import { hasAnyRole, requireUser, WIKI_EDITOR_ROLES } from '@/lib/session';
 import { getPageBySlug, getPageTree, type WikiPageTreeNode } from '@/lib/wiki/page-service';
 
 export const dynamic = 'force-dynamic';
@@ -26,10 +26,9 @@ export default async function WikiPageView({ params }: { params: Promise<{ slug:
   const page = await getPageBySlug(db, slug);
   if (!page) notFound();
   const user = await requireUser();
-  const hasEditorRole = hasAnyRole(user, WIKI_EDITOR_ROLES);
-  const canEdit = await canEditWiki(user);
+  const canEdit = hasAnyRole(user, WIKI_EDITOR_ROLES); // a private editor is asked for consent when they open the editor
   const crumbs = (pathTo(await getPageTree(db), page.id) ?? []).slice(0, -1);
-  const pending = !hasEditorRole ? await hasPendingRequest(db, { userId: user.id, role: 'wiki-editor' }) : false;
+  const pending = !canEdit ? await hasPendingRequest(db, { userId: user.id, role: 'wiki-editor' }) : false;
 
   return (
     <article>
@@ -43,10 +42,7 @@ export default async function WikiPageView({ params }: { params: Promise<{ slug:
         <div className="flex items-center gap-2">
           <Button nativeButton={false} size="sm" variant="ghost" render={<Link href={`/wiki/${page.slug}/history`} />}>History</Button>
           {canEdit && <Button nativeButton={false} size="sm" render={<Link href={`/wiki/${page.slug}/edit`} />}>Edit</Button>}
-          {hasEditorRole && !canEdit && (
-            <Link href="/profile" className="text-sm text-muted-foreground underline">To edit, become a public member</Link>
-          )}
-          {!hasEditorRole && <AskToEditButton pending={pending} returnTo={`/wiki/${page.slug}`} />}
+          {!canEdit && <AskToEditButton pending={pending} returnTo={`/wiki/${page.slug}`} />}
         </div>
       </div>
       <BlockNoteReadOnly content={page.content} />

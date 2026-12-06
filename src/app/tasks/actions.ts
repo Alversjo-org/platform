@@ -6,7 +6,7 @@ import { getDb } from '@/db';
 import type { TaskStatus } from '@/db/schema';
 import { getImageStorage } from '@/lib/images/storage';
 import { prepareImageUpload } from '@/lib/images/resize';
-import { requirePaidMember } from '@/lib/session';
+import { requirePaidMember, requirePublicMember } from '@/lib/session';
 import { claimTask, createTask, deleteTask, releaseTask, restoreTask, updateTaskStatus } from '@/lib/tasks/service';
 
 const STATUSES: TaskStatus[] = ['backlog', 'doing', 'done'];
@@ -18,6 +18,7 @@ export async function createTaskAction(formData: FormData) {
   if (!description) return;
   // Self-service only: a task is either mine or unassigned, whatever else the form says.
   const assignToMe = formData.get('assignToMe') === 'on';
+  if (assignToMe) await requirePublicMember(user, 'tasks', '/tasks'); // taking a task shows your name on it
 
   let imageUrl: string | null = null;
   const file = formData.get('image');
@@ -45,6 +46,7 @@ export async function updateTaskStatusAction(formData: FormData) {
 
 export async function claimTaskAction(formData: FormData) {
   const user = await requirePaidMember();
+  await requirePublicMember(user, 'tasks', '/tasks');
   await claimTask(await getDb(), { taskId: String(formData.get('taskId')), userId: user.id });
   revalidatePath('/tasks');
 }
