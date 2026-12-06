@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import type { BoardCard } from './board';
+import { dueChipLabel, groupCards, parseSort, sortCards } from './board-view-model';
+
+function card(o: Partial<BoardCard> & { id: string }): BoardCard {
+  return {
+    description: o.id, status: 'backlog', dueDate: null, placeLabel: null, labels: [], dueState: 'none',
+    checklistDone: 0, checklistTotal: 0, commentCount: 0, attachmentCount: 0,
+    updatedAt: new Date('2026-12-01T00:00:00Z'), ...o,
+  } as unknown as BoardCard;
+}
+const ids = (cs: BoardCard[]) => cs.map((c) => c.id);
+
+describe('groupCards', () => {
+  it('always returns the three status groups in column order', () => {
+    const g = groupCards([card({ id: 'a', status: 'done' })], 'status');
+    expect(g.map((x) => [x.key, x.title, x.cards.length])).toEqual([['backlog', 'Backlog', 0], ['doing', 'Doing', 0], ['done', 'Done', 1]]);
+  });
+  it('groups by place alphabetically, no-place last, empty omitted', () => {
+    const g = groupCards([
+      card({ id: '1', placeLabel: 'sauna' }), card({ id: '2' }), card({ id: '3', placeLabel: 'Barn' }), card({ id: '4', placeLabel: 'Sauna' }),
+    ], 'place');
+    expect(g.map((x) => x.title)).toEqual(['Barn', 'sauna', 'No place']);
+    expect(ids(g[1].cards)).toEqual(['1', '4']) // same place, different case;
+    expect(groupCards([], 'place')).toEqual([]);
+  });
+});
+
+describe('dueChipLabel', () => {
+  it('is null without a due date', () => expect(dueChipLabel(card({ id: 'a' }))).toBeNull());
+  it('formats by state', () => {
+    expect(dueChipLabel(card({ id: 'a', dueDate: '2026-12-03', dueState: 'overdue' }))).toBe('Overdue · 3 Dec');
+    expect(dueChipLabel(card({ id: 'a', dueDate: '2026-12-08', dueState: 'soon' }))).toBe('Due soon · 8 Dec');
+    expect(dueChipLabel(card({ id: 'a', dueDate: '2026-12-20', dueState: 'plain' }))).toBe('Due 20 Dec');
+    expect(dueChipLabel(card({ id: 'a', dueDate: '2026-12-20', dueState: 'none' }))).toBe('Due 20 Dec');
+  });
+});
+
+describe('parseSort', () => {
+  it('accepts valid keys only', () => {
+    expect(parseSort('due')).toBe('due');
+    expect(parseSort(['title', 'due'])).toBe('title');
+    expect(parseSort('bogus')).toBeUndefined();
+    expect(parseSort(undefined)).toBeUndefined();
+  });
+});
+
+describe('sortCards', () => {
+  const cs = [
+    card({ id: 'a', description: 'banana', dueDate: '2026-12-10', placeLabel: 'Sauna', status: 'done', updatedAt: new Date('2026-12-02') }),
+    card({ id: 'b', description: 'Apple', dueDate: null, placeLabel: null, status: 'backlog', updatedAt: new Date('2026-12-05') }),
+    card({ id: 'c', description: 'cherry', dueDate: '2026-12-04', placeLabel: 'barn', status: 'doing', updatedAt: new Date('2026-12-03') }),
+    card({ id: 'd', description: 'Date', dueDate: '2026-12-04', placeLabel: 'Barn', status: 'backlog', updatedAt: new Date('2026-12-01') }),
+  ];
+  it('leaves order unchanged when undefined', () => expect(ids(sortCards(cs, undefined))).toEqual(['a', 'b', 'c', 'd']));
+  it('does not mutate input', () => { sortCards(cs, 'title'); expect(ids(cs)).toEqual(['a', 'b', 'c', 'd']); });
+  it('title is case-insensitive', () => expect(ids(sortCards(cs, 'title'))).toEqual(['b', 'a', 'c', 'd']));
+  it('due ascending, nulls last, stable', () => expect(ids(sortCards(cs, 'due'))).toEqual(['c', 'd', 'a', 'b']));
+  it('place case-insensitive, nulls last, stable', () => expect(ids(sortCards(cs, 'place'))).toEqual(['c', 'd', 'a', 'b']));
+  it('status in column order, stable', () => expect(ids(sortCards(cs, 'status'))).toEqual(['b', 'd', 'c', 'a']));
+  it('updated most recent first', () => expect(ids(sortCards(cs, 'updated'))).toEqual(['b', 'c', 'a', 'd']));
+});

@@ -1,0 +1,71 @@
+import type { TaskStatus } from '@/db/schema';
+import type { BoardCard } from './board';
+
+export type CardGroup = { key: string; title: string; cards: BoardCard[] };
+export type SortKey = 'status' | 'place' | 'due' | 'title' | 'updated';
+
+export const STATUS_COLUMNS: { status: TaskStatus; label: string }[] = [
+  { status: 'backlog', label: 'Backlog' },
+  { status: 'doing', label: 'Doing' },
+  { status: 'done', label: 'Done' },
+];
+
+const SORT_KEYS: SortKey[] = ['status', 'place', 'due', 'title', 'updated'];
+
+export function parseSort(v: string | string[] | undefined): SortKey | undefined {
+  const s = Array.isArray(v) ? v[0] : v;
+  return SORT_KEYS.find((k) => k === s);
+}
+
+const cmpText = (a: string, b: string) => a.toLowerCase().localeCompare(b.toLowerCase());
+
+/** Nulls last; otherwise `cmp`. */
+function nullsLast<T>(a: T | null, b: T | null, cmp: (x: T, y: T) => number): number {
+  if (a === null && b === null) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return cmp(a, b);
+}
+
+export function sortCards(cards: BoardCard[], sort: SortKey | undefined): BoardCard[] {
+  if (!sort) return cards;
+  const order = (s: TaskStatus) => STATUS_COLUMNS.findIndex((c) => c.status === s);
+  const cmp: Record<SortKey, (a: BoardCard, b: BoardCard) => number> = {
+    status: (a, b) => order(a.status) - order(b.status),
+    place: (a, b) => nullsLast(a.placeLabel, b.placeLabel, cmpText),
+    due: (a, b) => nullsLast(a.dueDate, b.dueDate, (x, y) => (x < y ? -1 : x > y ? 1 : 0)),
+    title: (a, b) => cmpText(a.description, b.description),
+    updated: (a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt),
+  };
+  return [...cards].sort(cmp[sort]); // Array.prototype.sort is stable
+}
+
+export function groupCards(cards: BoardCard[], group: 'status' | 'place'): CardGroup[] {
+  if (group === 'status') {
+    return STATUS_COLUMNS.map((c) => ({ key: c.status, title: c.label, cards: cards.filter((x) => x.status === c.status) }));
+  }
+  const byPlace = new Map<string, CardGroup>();
+  const none: BoardCard[] = [];
+  for (const c of cards) {
+    if (!c.placeLabel) { none.push(c); continue; }
+    const k = c.placeLabel.toLowerCase();
+    const g = byPlace.get(k) ?? { key: `place:${k}`, title: c.placeLabel, cards: [] };
+    g.cards.push(c);
+    byPlace.set(k, g);
+  }
+  const groups = [...byPlace.values()].sort((a, b) => cmpText(a.title, b.title));
+  if (none.length) groups.push({ key: 'none', title: 'No place', cards: none });
+  return groups;
+}
+
+const shortDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Stockholm', day: 'numeric', month: 'short' });
+
+/** "Overdue · 3 Dec", "Due soon · 8 Dec", "Due 20 Dec"; null without a due date. */
+export function dueChipLabel(c: BoardCard): string | null {
+  if (!c.dueDate) return null;
+  const [y, m, d] = c.dueDate.split('-').map(Number);
+  const text = shortDate.format(new Date(Date.UTC(y, m - 1, d, 12))); // noon UTC: same calendar day in Stockholm
+  if (c.dueState === 'overdue') return `Overdue · ${text}`;
+  if (c.dueState === 'soon') return `Due soon · ${text}`;
+  return `Due ${text}`;
+}
