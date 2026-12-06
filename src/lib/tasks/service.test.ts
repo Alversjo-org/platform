@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createDb, schema } from '@/db';
-import { claimTask, createTask, deleteTask, listDeletedTasks, listTasks, releaseTask, restoreTask, TaskNotFoundError, updateTaskStatus } from './service';
+import { claimTask, createTask, deleteTask, listDeletedTasks, listTasks, releaseTask, moveTask, restoreTask, TaskNotFoundError, updateTaskStatus } from './service';
+import { listActivity } from './activity';
 
 const project = (id: string) => ({ id, slug: id, title: id.toUpperCase(), kind: 'build' as const, status: 'draft' as const, ownerUserId: 'u1' });
 
@@ -31,9 +32,9 @@ describe('tasks/service', () => {
     const db = await createDb('pglite://memory');
     await db.insert(schema.user).values({ id: 'u1', email: 'u1@example.org' });
     const t = await createTask(db, { description: 'x', createdByUserId: 'u1' });
-    const updated = await updateTaskStatus(db, { taskId: t.id, status: 'doing' });
+    const updated = await updateTaskStatus(db, { taskId: t.id, status: 'doing', actorUserId: 'u1' });
     expect(updated.status).toBe('doing');
-    await expect(updateTaskStatus(db, { taskId: 'missing', status: 'done' })).rejects.toThrow(TaskNotFoundError);
+    await expect(updateTaskStatus(db, { taskId: 'missing', status: 'done', actorUserId: 'u1' })).rejects.toThrow(TaskNotFoundError);
   });
 
   it('claimTask assigns to the caller; releaseTask only lets go of your own task', async () => {
@@ -68,12 +69,12 @@ describe('tasks/service', () => {
     expect(first10[0].deletedByUserId).toBe('u1');
     expect(await listDeletedTasks(db, { limit: 20 })).toHaveLength(12);
 
-    const restored = await restoreTask(db, ids[11]);
+    const restored = await restoreTask(db, ids[11], 'u1');
     expect(restored.deletedAt).toBeNull();
     expect(restored.deletedByUserId).toBeNull();
     expect((await listTasks(db, { projectId: null })).map((t) => t.description)).toEqual(['t11']);
     expect(await listDeletedTasks(db, { limit: 20 })).toHaveLength(11);
-    await expect(restoreTask(db, 'missing')).rejects.toThrow(TaskNotFoundError);
+    await expect(restoreTask(db, 'missing', 'u1')).rejects.toThrow(TaskNotFoundError);
   });
 
   it('deleting a project cascades to its tasks', async () => {
@@ -84,5 +85,80 @@ describe('tasks/service', () => {
     expect(await listTasks(db, { projectId: 'p1' })).toHaveLength(1);
     await db.delete(schema.project).where(eq(schema.project.id, 'p1'));
     expect(await listTasks(db, { projectId: 'p1' })).toHaveLength(0);
+  });
+
+  async function seed(n: number) {
+    const db = await createDb('pglite://memory');
+    await db.insert(schema.user).values({ id: 'u1', email: 'u1@example.org' });
+    const ids: string[] = [];
+    for (let k = 0; k < n; k++) ids.push((await createTask(db, { description: `t${k}`, createdByUserId: 'u1' })).id);
+    return { db, ids };
+  }
+  const order = async (db: Awaited<ReturnType<typeof seed>>['db'], status: 'backlog' | 'doing' | 'done') =>
+    (await listTasks(db)).filter((t) => t.status === status).map((t) => t.description);
+
+  it('createTask puts new tasks last in the column', async () => {
+    const { db } = await seed(3);
+    expect(await order(db, 'backlog')).toEqual(['t0', 't1', 't2']);
+  });
+
+  it('moveTask places after a neighbour, at the top, and across columns', async () => {
+    const { db, ids } = await seed(4);
+    await moveTask(db, { taskId: ids[0], status: 'backlog', afterTaskId: ids[2], actorUserId: 'u1' });
+    expect(await order(db, 'backlog')).toEqual(['t1', 't2', 't0', 't3']);
+    await moveTask(db, { taskId: ids[3], status: 'backlog', afterTaskId: null, actorUserId: 'u1' });
+    expect(await order(db, 'backlog')).toEqual(['t3', 't1', 't2', 't0']);
+    await moveTask(db, { taskId: ids[1], status: 'doing', afterTaskId: null, actorUserId: 'u1' });
+    await moveTask(db, { taskId: ids[2], status: 'doing', afterTaskId: ids[1], actorUserId: 'u1' });
+    await moveTask(db, { taskId: ids[0], status: 'doing', afterTaskId: ids[1], actorUserId: 'u1' });
+    expect(await order(db, 'doing')).toEqual(['t1', 't0', 't2']);
+    expect(await order(db, 'backlog')).toEqual(['t3']);
+  });
+
+  it('moving twice to the same slot keeps ranks distinct and ordered', async () => {
+    const { db, ids } = await seed(3);
+    await moveTask(db, { taskId: ids[2], status: 'backlog', afterTaskId: ids[0], actorUserId: 'u1' });
+    await moveTask(db, { taskId: ids[2], status: 'backlog', afterTaskId: ids[0], actorUserId: 'u1' });
+    const rows = (await listTasks(db)).filter((t) => t.status === 'backlog');
+    expect(rows.map((t) => t.description)).toEqual(['t0', 't2', 't1']);
+    expect(new Set(rows.map((t) => t.rank)).size).toBe(3);
+  });
+
+  it('renormalises the column after many insertions between the same neighbours', async () => {
+    const { db, ids } = await seed(2);
+    const extra: string[] = [];
+    for (let k = 0; k < 60; k++) {
+      const t = await createTask(db, { description: `n${k}`, createdByUserId: 'u1' });
+      extra.push(t.id);
+      await moveTask(db, { taskId: t.id, status: 'backlog', afterTaskId: ids[0], actorUserId: 'u1' });
+    }
+    const rows = (await listTasks(db)).filter((t) => t.status === 'backlog');
+    expect(rows.map((t) => t.description)).toEqual(['t0', ...extra.map((_, k) => `n${59 - k}`), 't1']);
+    expect(new Set(rows.map((t) => t.rank)).size).toBe(62);
+    const ranks = rows.map((t) => t.rank);
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+  });
+
+  it('moveTask records one moved activity with from/to and rejects unknown ids', async () => {
+    const { db, ids } = await seed(2);
+    await moveTask(db, { taskId: ids[0], status: 'done', afterTaskId: null, actorUserId: 'u1' });
+    const moved = (await listActivity(db, ids[0])).filter((a) => a.kind === 'moved');
+    expect(moved).toHaveLength(1);
+    expect(moved[0].detail).toEqual({ from: 'backlog', to: 'done' });
+    expect(moved[0].actorUserId).toBe('u1');
+    await expect(moveTask(db, { taskId: 'missing', status: 'doing', afterTaskId: null, actorUserId: 'u1' })).rejects.toThrow(TaskNotFoundError);
+    await expect(moveTask(db, { taskId: ids[1], status: 'doing', afterTaskId: 'missing', actorUserId: 'u1' })).rejects.toThrow(TaskNotFoundError);
+  });
+
+  it('existing mutations record their activity kind', async () => {
+    const { db, ids } = await seed(1);
+    await db.insert(schema.user).values({ id: 'u2', email: 'u2@example.org' });
+    await updateTaskStatus(db, { taskId: ids[0], status: 'doing', actorUserId: 'u1' });
+    await claimTask(db, { taskId: ids[0], userId: 'u2' });
+    await releaseTask(db, { taskId: ids[0], userId: 'u2' });
+    await deleteTask(db, { taskId: ids[0], userId: 'u1' });
+    await restoreTask(db, ids[0], 'u2');
+    const kinds = (await listActivity(db, ids[0])).map((a) => a.kind).reverse();
+    expect(kinds).toEqual(['created', 'moved', 'assigned', 'unassigned', 'deleted', 'restored']);
   });
 });

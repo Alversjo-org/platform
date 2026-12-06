@@ -37,10 +37,10 @@ export async function createTaskAction(formData: FormData) {
 }
 
 export async function updateTaskStatusAction(formData: FormData) {
-  await requirePaidMember();
+  const user = await requirePaidMember();
   const status = String(formData.get('status')) as TaskStatus;
   if (!STATUSES.includes(status)) return;
-  await updateTaskStatus(await getDb(), { taskId: String(formData.get('taskId')), status });
+  await updateTaskStatus(await getDb(), { taskId: String(formData.get('taskId')), status, actorUserId: user.id });
   revalidatePath('/tasks');
 }
 
@@ -64,7 +64,7 @@ export async function deleteTaskAction(formData: FormData) {
 }
 
 export async function restoreTaskAction(formData: FormData) {
-  await requirePaidMember();
-  await restoreTask(await getDb(), String(formData.get('taskId')));
+  const user = await requirePaidMember();
+  await restoreTask(await getDb(), String(formData.get('taskId')), user.id);
   revalidatePath('/tasks');
 }
