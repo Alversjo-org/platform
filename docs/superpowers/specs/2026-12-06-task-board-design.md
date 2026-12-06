@@ -137,6 +137,10 @@ Security rules (anti-goal: an upload must not run in the platform's origin)
   member and returns them to the card. No shows the existing "You are staying private" page. This
   extends today's rule, where only taking a task asks for consent, to the whole board.
   The consent reason text for the board is new copy in `src/lib/members/consent.ts`.
+- The gate is per member, not per action: one Yes makes the member public (until they undo it on
+  their profile) and every later write goes straight through. The redirect carries the card URL
+  as `next`, so after Yes the member lands back on the card; the action they were attempting is
+  not replayed, they simply do it again (as with taking a task today).
 - Reading the board is open to every paying member and never needs consent.
 - Names shown anywhere on a card follow `visibleName`: a private member (including old comments,
   uploads and activity from before they became public) shows as "A member" until they opt in, and
@@ -144,6 +148,17 @@ Security rules (anti-goal: an upload must not run in the platform's origin)
   never an e-mail.
 - The first-threshold rule applies: unpaid members cannot see the board at all (unchanged).
 - File and comment routes must apply the same paid-member check as the page.
+
+### Who may change shared content (my calls, consistent with today's open board)
+
+- Any paying, public member may edit any task, move it, tick or edit any checklist item, add or
+  remove any attachment and set labels, due dates and place. This matches today, where any
+  member can edit or delete any task, and the product owner chose not to restrict deletion.
+- Comments: an author can delete their own; admins can delete any. No editing in v1.
+- Assignment: only self-service ("Assign to me" / "Unassign me"), never another person.
+- Labels: any public member can create, rename or recolour a label. Deleting a label (which
+  removes it from every task) is limited to its creator and admins, and asks for confirmation.
+- Every one of these writes appears in the activity log.
 
 ## 7. Data model sketch
 
@@ -153,15 +168,37 @@ generate` must produce a clean diff (see the platform design §4.3).
 - `task` (extend): `dueDate` (date, nullable), `rank` (ordering within a status), `placeFeatureId`
   (nullable FK to `map_feature`, set null on delete), `placePoint` + `placeName` (nullable, for a
   dropped point), `archived`/delete columns already exist (`deletedAt`, `deletedByUserId`).
-  `imageUrl` stays and is shown as a legacy cover image in the card panel; new uploads use
-  attachments (my call; no data migration of the old image).
+  `imageUrl` stays: the card panel shows it read-only as the first attachment, with a Remove
+  action, no Replace, and no cover thumbnail on Kanban cards. New uploads use attachments (my
+  call; no data migration of old images).
 - `task_checklist_item`: task, text, done, position, (done-by/at optional).
 - `task_comment`: task, author, body, created. Cascade with the task.
 - `task_attachment`: task, storage key, original name, stored content type, size, uploader, created.
 - `task_label` (name, colour) and `task_label_assignment` (task, label).
+- Existing data: the status values already are `backlog` / `doing` / `done`, which are the three
+  columns. The migration gives existing tasks a `rank` in creation order within each status.
 - `task_activity`: task, actor, kind, small JSON detail, created (my call: its own table rather than
   the generic decision log, so the panel can read it cheaply; the builder may reuse the decision log
   if that proves simpler).
+
+## 7b. Lifecycle, metadata and scale (my calls)
+
+- **Deletion:** there is no permanent delete in v1. Soft-deleted tasks keep their comments,
+  checklist and files. Removing a single attachment deletes its storage object. Rows removed by a
+  cascade (deleting an event project that owns sub-tasks) may leave orphaned storage objects; a
+  cleanup job is a non-goal.
+- **Pins:** when a task is pinned to a map feature, the feature's name is also copied into
+  `placeName` at that moment. If the feature is later deleted the pin clears but the task keeps
+  that text as its place for grouping, so it does not silently fall into "No place".
+- **Image metadata:** stored images are re-encoded, which drops EXIF (GPS, camera, author). The
+  full-size copy kept for images (up to 4000 px on the long side) is also re-encoded without
+  metadata. Non-image files are stored byte-for-byte; their embedded metadata is not touched and
+  the panel says so ("Files are shared as uploaded"). File names are shown to all paying members
+  as typed; who uploaded follows the privacy rules.
+- **Scale:** the board loads all non-deleted tasks in one query with comment, checklist and
+  attachment counts as aggregates, and applies the filter bar server-side from the URL. The Done
+  column and List show the 30 most recently changed done tasks with "Show all". The target is a few
+  hundred tasks; no pagination elsewhere.
 
 ## 8. Constraints and existing code to build on
 
@@ -187,4 +224,7 @@ access-control tests for the file route and consent gating; no heavy browser tes
 
 ## 10. Open questions
 
-(To be filled after review.)
+None for the product owner at this point. An independent read of this document raised eight
+questions; all were settled from the conversation or as marked "my call" above (consent per
+member, who may change what, the legacy image, rank and status migration, deletion and pins, image
+metadata, scale).
