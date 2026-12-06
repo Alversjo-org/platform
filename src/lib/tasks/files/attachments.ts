@@ -39,20 +39,13 @@ function cleanName(name: string): string {
   return Array.from(name.trim()).slice(0, MAX_NAME_CODE_POINTS).join('').trim();
 }
 
-async function encodeWebp(bytes: Buffer, resize: { width: number } | { size: number }): Promise<Buffer> {
-  const img = (await openImage(bytes)).rotate();
-  const r = 'width' in resize
-    ? img.resize({ width: resize.width, withoutEnlargement: true })
-    : img.resize({ width: resize.size, height: resize.size, fit: 'inside', withoutEnlargement: true });
-  return r.webp().toBuffer(); // no .withMetadata(): EXIF/GPS is dropped
-}
-
 async function processImage(bytes: Buffer): Promise<{ display: Buffer; full: Buffer }> {
   try {
-    // Re-open per output: openImage for HEIC decodes pixels and sharp pipelines are single-use.
+    // Decode once (capped), then branch the pipeline. No .withMetadata(): EXIF/GPS is dropped.
+    const base = (await openImage(bytes, { limitInputPixels: MAX_INPUT_PIXELS })).rotate();
     const [display, full] = await Promise.all([
-      encodeWebp(bytes, { width: DISPLAY_WIDTH }),
-      encodeWebp(bytes, { size: FULL_MAX_SIDE }),
+      base.clone().resize({ width: DISPLAY_WIDTH, withoutEnlargement: true }).webp().toBuffer(),
+      base.clone().resize({ width: FULL_MAX_SIDE, height: FULL_MAX_SIDE, fit: 'inside', withoutEnlargement: true }).webp().toBuffer(),
     ]);
     return { display, full };
   } catch {

@@ -67,7 +67,45 @@ describe('tasks/files/attachments', () => {
     expect(await rows(db)).toHaveLength(20);
   }, 60_000);
 
-  it('concurrent uploads cannot exceed the limit', async () => {
+  it('takes the per-task advisory lock before counting (deterministic order check)', async () => {
+    const { db, taskId, storage } = await setup();
+    const log: string[] = [];
+    const wrapped = new Proxy(db, {
+      get(target, prop, recv) {
+        if (prop !== 'transaction') return Reflect.get(target, prop, recv);
+        return (fn: (tx: unknown) => Promise<unknown>, ...rest: unknown[]) =>
+          (target.transaction as (...a: unknown[]) => Promise<unknown>)((tx: Record<string, unknown>) => fn(new Proxy(tx, {
+            get(t, p, r) {
+              const v = Reflect.get(t, p, r);
+              if (p === 'execute') return (q: unknown, ...a: unknown[]) => { log.push('execute'); return (v as (...x: unknown[]) => unknown).call(t, q, ...a); };
+              if (p === 'select') return (...a: unknown[]) => { log.push('select'); return (v as (...x: unknown[]) => unknown).apply(t, a); };
+              return v;
+            },
+          })), ...rest);
+      },
+    }) as typeof db;
+    await addAttachment(wrapped, storage, { taskId, file: file('a.txt', Buffer.from('x')), actorUserId: 'u1' });
+    expect(log[0]).toBe('execute'); // pg_advisory_xact_lock, before the task lookup and the count
+    expect(log.indexOf('execute')).toBeLessThan(log.indexOf('select'));
+  });
+
+  // PGlite serialises transactions internally, so the PGlite run below does NOT prove the lock works;
+  // it only proves something against a real Postgres (DATABASE_URL=postgres://...).
+  it.skipIf(!process.env.DATABASE_URL?.startsWith('postgres://'))('concurrent uploads cannot exceed the limit (real Postgres)', async () => {
+    const db = await createDb(process.env.DATABASE_URL);
+    const uid = `u-${Date.now()}`;
+    await db.insert(schema.user).values({ id: uid, email: `${uid}@example.org` });
+    const t = await createTask(db, { description: 'Task', createdByUserId: uid });
+    const dir = await mkdtemp(join(tmpdir(), 'attach-')); dirs.push(dir);
+    const storage = new LocalImageStorage(dir);
+    const results = await Promise.allSettled(Array.from({ length: 24 }, (_, n) =>
+      addAttachment(db, storage, { taskId: t.id, file: file(`f${n}.txt`, Buffer.from('x')), actorUserId: uid })));
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(20);
+    expect(await stored(dir)).toHaveLength(20);
+    await db.delete(schema.task).where(eq(schema.task.id, t.id));
+  }, 60_000);
+
+  it('concurrent uploads cannot exceed the limit (PGlite; does not prove the lock)', async () => {
     const { db, taskId, storage, dir } = await setup();
     const results = await Promise.allSettled(Array.from({ length: 24 }, (_, n) =>
       addAttachment(db, storage, { taskId, file: file(`f${n}.txt`, Buffer.from('x')), actorUserId: 'u1' })));
@@ -130,6 +168,15 @@ describe('tasks/files/attachments', () => {
     expect(await stored(dir)).toEqual([]);
     expect(await rows(db)).toHaveLength(0);
   });
+
+  it('rejects an image over the pixel cap with UnreadableImageError, storing nothing', async () => {
+    const { db, taskId, storage, dir } = await setup();
+    const huge = await sharp({ create: { width: 12000, height: 10000, channels: 3, background: '#fff' } }).png().toBuffer();
+    await expect(addAttachment(db, storage, { taskId, file: file('huge.png', huge, 'image/png'), actorUserId: 'u1' }))
+      .rejects.toBeInstanceOf(UnreadableImageError);
+    expect(await stored(dir)).toEqual([]);
+    expect(await rows(db)).toHaveLength(0);
+  }, 60_000);
 
   it('stores a PDF byte-identical and inline', async () => {
     const { db, taskId, storage } = await setup();

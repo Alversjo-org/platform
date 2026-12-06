@@ -13,6 +13,11 @@ describe('openImage', () => {
     expect(isHeic(Buffer.from('not an image'))).toBe(false);
   });
 
+  it('refuses a HEIC over the pixel limit before decoding, and opens one within it', async () => {
+    await expect(openImage(heic, { limitInputPixels: 1000 })).rejects.toThrow(/pixel limit/);
+    expect(await (await openImage(heic, { limitInputPixels: 64 * 48 })).metadata()).toMatchObject({ width: 64, height: 48 });
+  });
+
   it('decodes a HEIC photo that sharp alone cannot read', async () => {
     await expect(sharp(heic).toBuffer()).rejects.toThrow();
     const jpeg = await (await openImage(heic)).jpeg().toBuffer();
