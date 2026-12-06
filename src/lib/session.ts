@@ -149,6 +149,17 @@ export async function requirePaidMember(): Promise<SessionUser> {
   return u;
 }
 
+/**
+ * Every write on the task board needs a paid membership AND being a public member (the change
+ * carries your name). A private member is sent to the consent page and returns to `next`; the
+ * attempted action is not replayed. Admins are not exempt. Reading the board never asks.
+ */
+export async function requireBoardWriter(next: string): Promise<SessionUser> {
+  const user = await requirePaidMember();
+  await requirePublicMember(user, 'board', next);
+  return user;
+}
+
 /** For every events page and action except the list, which explains the rule to non-members. */
 export async function requireEventAccess(): Promise<SessionUser> {
   const u = await requireUser();
