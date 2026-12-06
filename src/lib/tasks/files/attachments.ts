@@ -67,7 +67,7 @@ export async function addAttachment(
   let location: { lat: number; lon: number } | null = null;
   let contentType = cls.storedType;
   const objects: Array<{ key: string; data: Buffer; type: string }> = [];
-  let storageKey = KEY_PREFIX + randomUUID();
+  const storageKey = KEY_PREFIX + randomUUID();
   let displayKey: string | null = null;
   let size = bytes.length;
 

@@ -67,7 +67,6 @@ export function classifyUpload(i: { name: string; bytes: Buffer; declaredType: s
 /** The file route must emit `filename*=UTF-8''${encodeURIComponent(name)}` with an ASCII `filename=` fallback. */
 export function safeDownloadName(name: string): string {
   const cleaned = name
-    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029"\/\\]/g, '')
     // drop lone surrogates so encodeURIComponent can never throw
     .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '')
