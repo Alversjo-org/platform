@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createDb, schema } from '@/db';
+import { FEATURE_KINDS } from '@/lib/map/feature-kinds';
 import { getCardDetail } from './card';
 import { addChecklistItem } from './checklist';
 import { addTaskComment } from './comments';
@@ -68,7 +69,7 @@ describe('tasks/card getCardDetail', () => {
     await setP({ placeFeatureId: 'f2', placeName: 'Fallback' });
     expect((await getCardDetail(db, id))?.placeLabel).toBe('Fallback');
     await setP({ placeFeatureId: 'f2', placeName: null });
-    expect((await getCardDetail(db, id))?.placeLabel).toBeTruthy();
+    expect((await getCardDetail(db, id))?.placeLabel).toBe(FEATURE_KINDS.water.label);
     await setP({ placeFeatureId: null, placeName: 'Dock' });
     expect((await getCardDetail(db, id))?.placeLabel).toBe('Dock');
   });

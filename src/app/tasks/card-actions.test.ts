@@ -79,6 +79,8 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+const done = (p: Promise<void>) => p.catch((e) => { if (e !== REDIRECT) throw e; });
+
 describe('private user (gate throws)', () => {
   beforeEach(() => { vi.mocked(requireBoardWriter).mockRejectedValue(SENTINEL); });
 
@@ -111,31 +113,46 @@ describe('public user', () => {
   beforeEach(() => { vi.mocked(requireBoardWriter).mockResolvedValue(user as never); });
 
   it.each(cases)('%s calls its service and revalidates', async (_n, action, data, svc) => {
-    await action(fd(data));
+    await done(action(fd(data)));
     expect(requireBoardWriter).toHaveBeenCalledWith('/tasks?card=t1');
     expect(svc).toHaveBeenCalledTimes(1);
     expect(revalidatePath).toHaveBeenCalledWith('/tasks');
   });
 
+  it.each([
+    ['setDueDateAction', A.setDueDateAction, { taskId: 't1', date: '2026-12-24' }],
+    ['updateLabelAction', A.updateLabelAction, { taskId: 'a&b', labelId: 'l1', name: 'x' }],
+  ] as const)('%s redirects to the clean card URL on success (no error)', async (_n, action, data) => {
+    await expect(action(fd(data))).rejects.toBe(REDIRECT);
+    expect(REDIRECT.message).toBe(`/tasks?card=${encodeURIComponent(data.taskId)}`);
+    expect(REDIRECT.message).not.toContain('error');
+    expect(revalidatePath).toHaveBeenCalledWith('/tasks');
+  });
+
+  it('redirects to /tasks on success without a taskId', async () => {
+    await expect(A.createLabelAction(fd({ name: 'x', color: '#ff0000' }))).rejects.toBe(REDIRECT);
+    expect(REDIRECT.message).toBe('/tasks');
+  });
+
   it('passes the session actor id', async () => {
-    await A.addChecklistItemAction(fd({ taskId: 't1', text: 'x' }));
+    await done(A.addChecklistItemAction(fd({ taskId: 't1', text: 'x' })));
     expect(checklist.addChecklistItem).toHaveBeenCalledWith({ db: true }, { taskId: 't1', text: 'x', actorUserId: 'u1' });
-    await A.addCommentAction(fd({ taskId: 't1', body: 'hi' }));
+    await done(A.addCommentAction(fd({ taskId: 't1', body: 'hi' })));
     expect(comments.addTaskComment).toHaveBeenCalledWith({ db: true }, { taskId: 't1', authorUserId: 'u1', body: 'hi' });
-    await A.deleteCommentAction(fd({ taskId: 't1', commentId: 'c1' }));
+    await done(A.deleteCommentAction(fd({ taskId: 't1', commentId: 'c1' })));
     expect(comments.deleteTaskComment).toHaveBeenCalledWith({ db: true }, { commentId: 'c1', actor: { id: 'u1', roles: ['member'] } });
-    await A.toggleLabelOnTaskAction(fd({ taskId: 't1', labelId: 'l1', on: 'false' }));
+    await done(A.toggleLabelOnTaskAction(fd({ taskId: 't1', labelId: 'l1', on: 'false' })));
     expect(labels.removeLabelFromTask).toHaveBeenCalledWith({ db: true }, { taskId: 't1', labelId: 'l1', actorUserId: 'u1' });
-    await A.setDueDateAction(fd({ taskId: 't1', date: '' }));
+    await done(A.setDueDateAction(fd({ taskId: 't1', date: '' })));
     expect(due.setDueDate).toHaveBeenCalledWith({ db: true }, { taskId: 't1', date: null, actorUserId: 'u1' });
-    await A.setPlaceAction(fd({ taskId: 't1', mode: 'point', name: 'Dock', lon: '15.1', lat: '56.2' }));
+    await done(A.setPlaceAction(fd({ taskId: 't1', mode: 'point', name: 'Dock', lon: '15.1', lat: '56.2' })));
     expect(place.setPlacePoint).toHaveBeenCalledWith({ db: true }, { taskId: 't1', name: 'Dock', lon: 15.1, lat: 56.2, actorUserId: 'u1' });
-    await A.moveTaskAction(fd({ taskId: 't1', status: 'done', afterTaskId: '' }));
+    await done(A.moveTaskAction(fd({ taskId: 't1', status: 'done', afterTaskId: '' })));
     expect(service.moveTask).toHaveBeenCalledWith({ db: true }, { taskId: 't1', status: 'done', afterTaskId: null, actorUserId: 'u1' });
   });
 
   it('uploads the file bytes with the declared type', async () => {
-    await A.uploadAttachmentAction(fd({ taskId: 't1', file: file() }));
+    await done(A.uploadAttachmentAction(fd({ taskId: 't1', file: file() })));
     const call = vi.mocked(attachments.addAttachment).mock.calls[0];
     expect(call[1]).toBe(storage);
     expect(call[2]).toMatchObject({ taskId: 't1', actorUserId: 'u1', file: { name: 'a.txt', declaredType: 'text/plain' } });
@@ -143,7 +160,7 @@ describe('public user', () => {
   });
 
   it('ignores an invalid move status', async () => {
-    await A.moveTaskAction(fd({ taskId: 't1', status: 'nope' }));
+    await done(A.moveTaskAction(fd({ taskId: 't1', status: 'nope' })));
     expect(service.moveTask).not.toHaveBeenCalled();
   });
 
@@ -166,7 +183,7 @@ describe('public user', () => {
   });
 
   it('passes the description to updateTaskText', async () => {
-    await A.updateTaskTextAction(fd({ taskId: 't1', description: 'New' }));
+    await done(A.updateTaskTextAction(fd({ taskId: 't1', description: 'New' })));
     expect(service.updateTaskText).toHaveBeenCalledWith({ db: true }, { taskId: 't1', description: 'New', actorUserId: 'u1' });
   });
 

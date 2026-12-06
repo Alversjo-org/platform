@@ -61,6 +61,8 @@ async function run(
     redirect(`/tasks?${card}error=${encodeURIComponent(failure)}`);
   }
   revalidatePath('/tasks');
+  // Back to the clean card URL, so a stale `?error=` from an earlier failed action disappears.
+  redirect(taskId ? `/tasks?card=${encodeURIComponent(taskId)}` : '/tasks');
 }
 
 export async function addChecklistItemAction(formData: FormData) {

@@ -83,7 +83,7 @@ const f = schema.mapFeature;
 /** SQL form of R7: feature name, else the task's place name, else the feature kind's label; dropped point = placeName. */
 const kindLabelSql = sql`case ${f.kind} ${sql.join(
   Object.entries(FEATURE_KINDS).map(([k, v]) => sql`when ${k} then ${v.label}`), sql` `)} end`;
-const placeLabelSql = sql<string | null>`case when ${f.id} is not null
+export const placeLabelSql = sql<string | null>`case when ${f.id} is not null
   then coalesce(nullif(${f.name}, ''), nullif(${t.placeName}, ''), ${kindLabelSql})
   else nullif(${t.placeName}, '') end`;
 
