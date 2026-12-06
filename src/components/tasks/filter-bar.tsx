@@ -6,7 +6,7 @@ import type { BoardFilters } from '@/lib/tasks/board';
 const field = 'h-8 rounded-md border bg-background px-2 text-sm';
 
 export function FilterBar({ filters, places, labels }: { filters: BoardFilters; places: string[]; labels: TaskLabel[] }) {
-  // The board query honours both flags if both are in the URL, but the UI offers one at a time.
+  // The page already drops `unassigned` when `mine` is set; the select offers one at a time.
   const unassigned = !!filters.unassigned && !filters.mine;
   const placeOptions = filters.place && !places.some((p) => p.toLowerCase() === filters.place!.toLowerCase())
     ? [filters.place, ...places] : places;
@@ -15,11 +15,13 @@ export function FilterBar({ filters, places, labels }: { filters: BoardFilters; 
     <form method="get" action="/tasks" role="search" aria-label="Filter tasks" className="flex flex-wrap items-end gap-3">
       {filters.view !== 'kanban' && <input type="hidden" name="view" value={filters.view} />}
       {filters.group !== 'status' && <input type="hidden" name="group" value={filters.group} />}
-      <label className="flex items-center gap-1.5 pb-1 text-sm">
-        <input type="checkbox" name="mine" value="1" defaultChecked={!!filters.mine} /> Mine
-      </label>
-      <label className="flex items-center gap-1.5 pb-1 text-sm">
-        <input type="checkbox" name="unassigned" value="1" defaultChecked={unassigned} /> Unassigned
+      <label className="flex flex-col gap-1 text-sm">
+        Assignee
+        <select name="assignee" defaultValue={filters.mine ? 'mine' : unassigned ? 'unassigned' : ''} className={field}>
+          <option value="">Anyone</option>
+          <option value="mine">Mine</option>
+          <option value="unassigned">Unassigned</option>
+        </select>
       </label>
       <label className="flex flex-col gap-1 text-sm">
         Place

@@ -69,3 +69,20 @@ export function dueChipLabel(c: BoardCard): string | null {
   if (c.dueState === 'soon') return `Due soon · ${text}`;
   return `Due ${text}`;
 }
+
+type Params = Record<string, string | string[] | undefined>;
+
+/**
+ * Translates the filter form's single `assignee` select (mine | unassigned) into the `mine` /
+ * `unassigned` params, and drops `unassigned` whenever `mine` is set, so the two never combine.
+ */
+export function resolveAssignee(sp: Params): Params {
+  const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+  const on = (v: string | string[] | undefined) => ['1', 'true'].includes(first(v) ?? '');
+  const a = first(sp.assignee);
+  const mine = a === 'mine' || on(sp.mine);
+  const unassigned = !mine && (a === 'unassigned' || on(sp.unassigned));
+  const { assignee: _drop, ...rest } = sp;
+  void _drop;
+  return { ...rest, mine: mine ? '1' : undefined, unassigned: unassigned ? '1' : undefined };
+}

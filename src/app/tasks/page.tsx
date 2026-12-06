@@ -9,7 +9,7 @@ import { visibleName } from '@/lib/members/privacy';
 import { isPublicMember, requirePaidMember } from '@/lib/session';
 import Link from 'next/link';
 import { boardHref, getBoard, parseBoardFilters } from '@/lib/tasks/board';
-import { parseSort } from '@/lib/tasks/board-view-model';
+import { parseSort, resolveAssignee } from '@/lib/tasks/board-view-model';
 import { listDeletedTasks } from '@/lib/tasks/service';
 import { createTaskAction, restoreTaskAction } from './actions';
 
@@ -25,7 +25,7 @@ function withParam(href: string, key: string, value: string | number): string {
 export default async function TasksPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requirePaidMember();
   const sp = await searchParams;
-  const filters = parseBoardFilters(sp);
+  const filters = parseBoardFilters(resolveAssignee(sp));
   const sort = parseSort(sp.sort);
   const deletedParam = Array.isArray(sp.deleted) ? sp.deleted[0] : sp.deleted;
   // `?deleted=10` opens the deleted list with that many rows; "Show more" raises it by 10.

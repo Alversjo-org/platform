@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardCard } from './board';
-import { dueChipLabel, groupCards, parseSort, sortCards } from './board-view-model';
+import { dueChipLabel, groupCards, parseSort, resolveAssignee, sortCards } from './board-view-model';
 
 function card(o: Partial<BoardCard> & { id: string }): BoardCard {
   return {
@@ -59,4 +59,18 @@ describe('sortCards', () => {
   it('place case-insensitive, nulls last, stable', () => expect(ids(sortCards(cs, 'place'))).toEqual(['c', 'd', 'a', 'b']));
   it('status in column order, stable', () => expect(ids(sortCards(cs, 'status'))).toEqual(['b', 'd', 'c', 'a']));
   it('updated most recent first', () => expect(ids(sortCards(cs, 'updated'))).toEqual(['b', 'c', 'a', 'd']));
+});
+
+describe('resolveAssignee', () => {
+  it('maps the assignee select', () => {
+    expect(resolveAssignee({ assignee: 'mine' })).toMatchObject({ mine: '1', unassigned: undefined });
+    expect(resolveAssignee({ assignee: 'unassigned' })).toMatchObject({ mine: undefined, unassigned: '1' });
+    expect(resolveAssignee({ assignee: '' })).toMatchObject({ mine: undefined, unassigned: undefined });
+  });
+  it('keeps only mine when a URL carries both', () => {
+    expect(resolveAssignee({ mine: '1', unassigned: '1' })).toMatchObject({ mine: '1', unassigned: undefined });
+  });
+  it('passes other params through', () => {
+    expect(resolveAssignee({ view: 'list', assignee: 'mine' })).toMatchObject({ view: 'list' });
+  });
 });
