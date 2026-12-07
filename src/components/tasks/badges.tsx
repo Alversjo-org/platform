@@ -35,10 +35,13 @@ export function DueChip({ card }: { card: BoardCard }) {
   return <span className={`${chip} ${dueClass[card.dueState]}`}>{text}</span>;
 }
 
-/** Checklist, comment and attachment counts; each only when there is something to count. */
+/** A "has details" marker and the checklist, comment and attachment counts; each only when there is something to show. */
 export function CountBadges({ card }: { card: BoardCard }) {
   return (
     <>
+      {card.hasDetails && (
+        <span className={`${chip} text-muted-foreground`} title="Has details">≡ Details</span>
+      )}
       {card.checklistTotal > 0 && (
         <span className={`${chip} text-muted-foreground`} title="Checklist">☑ {card.checklistDone}/{card.checklistTotal}</span>
       )}

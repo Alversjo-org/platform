@@ -66,6 +66,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     : [];
   const nameOf = (id: string | null) => (id ? visibleName(user, people.find((x) => x.id === id)) : null);
   const here = boardHref(filters);
+  // The board as it is now (view, filters, sort) without the card: Close, and where deleting a card returns to.
+  const closeHref = sort ? withParam(here, 'sort', sort) : here;
 
   return (
     <AppShell user={user}>
@@ -78,17 +80,17 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       {!canWrite && filters.view !== 'kanban' && (
         <p className="-mt-2 mb-4 text-sm text-muted-foreground">You&apos;ll be asked to show your name the first time you change something here.</p>
       )}
+      {!cardId && error && (
+        <p role="alert" className="mb-4 rounded-md border border-destructive/50 bg-destructive/10 p-2 text-sm text-destructive">{error}</p>
+      )}
       <form action={createTaskAction} className="mb-6 flex flex-wrap items-end gap-2">
+        <input type="hidden" name="back" value={closeHref} />
         <label className="flex min-w-60 flex-1 flex-col gap-1 text-sm">
           New task
-          <input name="description" required placeholder="What needs doing?" className="h-8 rounded-md border bg-background px-2" />
+          <input name="description" required maxLength={500} placeholder="What needs doing?" className="h-8 rounded-md border bg-background px-2" />
         </label>
         <label className="flex items-center gap-2 pb-1 text-sm">
           <input type="checkbox" name="assignToMe" /> Assign to me
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Image
-          <input type="file" name="image" accept="image/*" className="text-sm" />
         </label>
         <Button type="submit">Add task</Button>
       </form>
@@ -128,6 +130,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
                   </p>
                 </div>
                 <form action={restoreTaskAction}>
+                  <input type="hidden" name="back" value={withParam(here, 'deleted', deletedCount)} />
                   <input type="hidden" name="taskId" value={t.id} />
                   <Button type="submit" size="sm" variant="outline">Restore</Button>
                 </form>
@@ -141,7 +144,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           )}
         </section>
       )}
-      {cardId && <CardPanel pointFeatures={pointFeatures} backHref={`${boardHref(filters, cardId)}${sort ? `&sort=${sort}` : ''}`} detail={detail} filters={filters} viewer={user} nameOf={nameOf} error={error} confirmLabelId={confirmLabel} />}
+      {cardId && <CardPanel pointFeatures={pointFeatures} backHref={`${boardHref(filters, cardId)}${sort ? `&sort=${sort}` : ''}`} closeHref={closeHref} detail={detail} viewer={user} nameOf={nameOf} error={error} confirmLabelId={confirmLabel} />}
     </AppShell>
   );
 }

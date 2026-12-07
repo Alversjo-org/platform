@@ -14,8 +14,9 @@ export function CardComments({ taskId, comments, viewer, backHref }: { backHref:
       {comments.length === 0 && <p className="text-muted-foreground">No comments yet.</p>}
       <ul className="flex flex-col gap-3">
         {comments.map((c) => {
+          // `Identifiable` wants an email, but `visibleName` never shows it; the comment shape carries none.
           const author = visibleName(viewer, {
-            id: c.authorUserId, name: c.authorName ?? '', nickname: c.authorNickname, email: c.authorEmail, isPublicMember: c.authorIsPublic,
+            id: c.authorUserId, name: c.authorName ?? '', nickname: c.authorNickname, email: '', isPublicMember: c.authorIsPublic,
           });
           const canDelete = c.authorUserId === viewer.id || viewer.roles.includes('admin');
           return (

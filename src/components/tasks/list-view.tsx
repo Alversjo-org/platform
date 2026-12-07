@@ -31,6 +31,14 @@ export function ListView({ cards, filters, sort, me, nameOf }: {
   nameOf: (id: string | null) => string | null;
 }) {
   const groups = groupCards(sortCards(cards, sort), filters.group);
+  // Row forms return to this list (view, filters, sort) after consent, success or a typed error.
+  const here = sort ? sortHref(filters, sort) : boardHref(filters);
+  const hidden = (taskId: string) => (
+    <>
+      <input type="hidden" name="back" value={here} />
+      <input type="hidden" name="taskId" value={taskId} />
+    </>
+  );
   const statusLabel = (s: BoardCard['status']) => STATUS_COLUMNS.find((c) => c.status === s)?.label ?? s;
   return (
     <div className="flex flex-col gap-6">
@@ -67,7 +75,7 @@ export function ListView({ cards, filters, sort, me, nameOf }: {
                     <TableCell>
                       <div className="flex flex-wrap items-center gap-2">
                         <form action={updateTaskStatusAction} className="flex gap-1">
-                          <input type="hidden" name="taskId" value={card.id} />
+                          {hidden(card.id)}
                           <select name="status" defaultValue={card.status} className={selectClass} aria-label={`Move to, ${card.description}`}>
                             {STATUS_COLUMNS.map((c) => <option key={c.status} value={c.status}>{c.label}</option>)}
                           </select>
@@ -75,17 +83,17 @@ export function ListView({ cards, filters, sort, me, nameOf }: {
                         </form>
                         {card.assigneeUserId === me ? (
                           <form action={releaseTaskAction}>
-                            <input type="hidden" name="taskId" value={card.id} />
+                            {hidden(card.id)}
                             <Button type="submit" size="sm" variant="outline">Unassign me</Button>
                           </form>
                         ) : !card.assigneeUserId && (
                           <form action={claimTaskAction}>
-                            <input type="hidden" name="taskId" value={card.id} />
+                            {hidden(card.id)}
                             <Button type="submit" size="sm" variant="outline">Assign to me</Button>
                           </form>
                         )}
                         <form action={deleteTaskAction}>
-                          <input type="hidden" name="taskId" value={card.id} />
+                          {hidden(card.id)}
                           <Button type="submit" size="sm" variant="destructive">Delete</Button>
                         </form>
                       </div>

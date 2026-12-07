@@ -9,17 +9,17 @@ export function CardHeader({ task, backHref }: { task: Task; backHref: string })
       <BackField href={backHref} />
       <input type="hidden" name="taskId" value={task.id} />
       <label className="flex flex-col gap-1 text-sm font-medium">
-        Description
+        Title
         <textarea
           name="description"
           required
           maxLength={500}
-          rows={3}
+          rows={2}
           defaultValue={task.description}
           className="rounded-md border bg-background px-2 py-1 text-base font-normal"
         />
       </label>
-      <div><Button type="submit" size="sm" variant="outline">Save description</Button></div>
+      <div><Button type="submit" size="sm" variant="outline">Save title</Button></div>
     </form>
   );
 }
