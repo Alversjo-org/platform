@@ -8,6 +8,7 @@ import { sendNoticeEmail, sendSignupPromotedEmail } from '@/lib/email';
 import { cancelEvent, listReinvitable, markReinvited } from '@/lib/events/cancellation';
 import { getEventDetails } from '@/lib/events/details-service';
 import { formatEventSpan } from '@/lib/events/format';
+import { loadEventOrNotFound } from '@/lib/events/load-event';
 import { backOnNotice, cancelledNotice } from '@/lib/events/notices';
 import { cancelSignup, signUp, SignupNotOpenError } from '@/lib/events/signup-service';
 import { assertEventPermission, NotAuthorizedError } from '@/lib/projects/authorization';
@@ -21,8 +22,7 @@ export async function duplicateEventAction(formData: FormData) {
   const user = await requireEventAccess();
   const slug = String(formData.get('slug'));
   const db = await getDb();
-  const source = await getProjectBySlug(db, slug);
-  if (!source) notFound();
+  const source = await loadEventOrNotFound(db, slug);
   let dup;
   try {
     await assertEventPermission(db, source.id, user, 'editDetails');
@@ -74,8 +74,7 @@ export async function cancelSignupAction(formData: FormData) {
 async function transition(slug: string, to: ProjectStatus, onlyFrom?: ProjectStatus[]) {
   const user = await requireEventAccess();
   const db = await getDb();
-  const project = await getProjectBySlug(db, slug);
-  if (!project) notFound();
+  const project = await loadEventOrNotFound(db, slug);
   try {
     await assertEventPermission(db, project.id, user, 'manage');
     if (onlyFrom && !onlyFrom.includes(project.status)) throw new InvalidTransitionError(project.status, to);
@@ -119,8 +118,7 @@ export async function cancelEventAction(formData: FormData) {
   const slug = String(formData.get('slug'));
   const user = await requireEventAccess();
   const db = await getDb();
-  const project = await getProjectBySlug(db, slug);
-  if (!project) notFound();
+  const project = await loadEventOrNotFound(db, slug);
   let cleared;
   let notice;
   try {
@@ -142,8 +140,7 @@ export async function reinviteAction(formData: FormData) {
   const slug = String(formData.get('slug'));
   const user = await requireEventAccess();
   const db = await getDb();
-  const project = await getProjectBySlug(db, slug);
-  if (!project) notFound();
+  const project = await loadEventOrNotFound(db, slug);
   try {
     await assertEventPermission(db, project.id, user, 'manage');
   } catch (e) {

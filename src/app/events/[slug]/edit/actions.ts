@@ -1,14 +1,15 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { notFound, redirect } from 'next/navigation';
+import { redirect } from 'next/navigation';
 import { getDb } from '@/db';
 import { InvalidCapacityError } from '@/lib/events/details-service';
 import { formDataToRaw, parseEventForm, type EventFormState } from '@/lib/events/event-form';
 import { InvalidEventSpanError, submitEventForm } from '@/lib/events/save-event';
+import { loadEventOrNotFound } from '@/lib/events/load-event';
 import { consentUrl } from '@/lib/members/consent';
 import { assertEventPermission, NotAuthorizedError } from '@/lib/projects/authorization';
-import { getProjectBySlug, IncompleteEventError, InvalidTransitionError } from '@/lib/projects/service';
+import { IncompleteEventError, InvalidTransitionError } from '@/lib/projects/service';
 import { isPublicMember, requireEventAccess, requirePublicMember } from '@/lib/session';
 
 export type EventEditState = EventFormState & {
@@ -32,8 +33,7 @@ export async function saveEventAction(_prev: EventEditState, formData: FormData)
   const publish = formData.get('intent') === 'publish';
   const user = await requireEventAccess();
   const db = await getDb();
-  const project = await getProjectBySlug(db, slug);
-  if (!project) notFound();
+  const project = await loadEventOrNotFound(db, slug);
   try {
     await assertEventPermission(db, project.id, user, publish ? 'manage' : 'editDetails');
   } catch (e) {
