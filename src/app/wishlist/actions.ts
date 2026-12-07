@@ -2,9 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { getDb } from '@/db';
-import { createPurchaseProject } from '@/lib/projects/purchase-service';
-import { transitionStatus } from '@/lib/projects/service';
+import { getDb, type Db } from '@/db';
+import { createPurchaseProject, fulfillPurchase, undoFulfilledPurchase } from '@/lib/projects/purchase-service';
+import { InvalidTransitionError, ProjectNotFoundError } from '@/lib/projects/service';
 import { requirePaidMember, requirePublicMember } from '@/lib/session';
 
 export async function createPurchaseProjectAction(formData: FormData) {
@@ -21,15 +21,25 @@ export async function createPurchaseProjectAction(formData: FormData) {
   redirect('/wishlist');
 }
 
-export async function markFulfilledAction(formData: FormData) {
+type PurchaseTransition = (db: Db, input: { projectId: string; actorUserId: string }) => Promise<unknown>;
+
+/** Runs a wishlist status change for any paid member; a stale or forged id changes nothing and just goes back to /wishlist. */
+async function runPurchaseTransition(formData: FormData, transition: PurchaseTransition) {
   const actor = await requirePaidMember();
-  await transitionStatus(await getDb(), { projectId: String(formData.get('projectId')), to: 'closed', actorUserId: actor.id });
+  try {
+    await transition(await getDb(), { projectId: String(formData.get('projectId') ?? ''), actorUserId: actor.id });
+  } catch (e) {
+    if (!(e instanceof ProjectNotFoundError || e instanceof InvalidTransitionError)) throw e;
+  }
   revalidatePath('/wishlist');
+  redirect('/wishlist');
+}
+
+export async function markFulfilledAction(formData: FormData) {
+  await runPurchaseTransition(formData, fulfillPurchase);
 }
 
 /** Puts a got item back on the wishlist (closed → published). Open to any paid member, like "Got it". */
 export async function undoFulfilledAction(formData: FormData) {
-  const actor = await requirePaidMember();
-  await transitionStatus(await getDb(), { projectId: String(formData.get('projectId')), to: 'published', actorUserId: actor.id });
-  revalidatePath('/wishlist');
+  await runPurchaseTransition(formData, undoFulfilledPurchase);
 }
