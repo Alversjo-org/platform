@@ -171,7 +171,7 @@ export const VISIBLE_EVENT_STATUSES: ProjectStatus[] = ['published', 'closed'];
 export async function transitionStatus(db: Db, input: { projectId: string; to: ProjectStatus; actorUserId: string }): Promise<Project> {
   const current = await getProject(db, input.projectId);
   if (!ALLOWED_TRANSITIONS[current.status].includes(input.to)) throw new InvalidTransitionError(current.status, input.to);
-  if (input.to === 'published') {
+  if (input.to === 'published' && current.kind === 'event') {
     const [details] = await db.select().from(schema.eventDetails).where(eq(schema.eventDetails.projectId, input.projectId));
     if (!details) throw new IncompleteEventError('missing event details');
   }

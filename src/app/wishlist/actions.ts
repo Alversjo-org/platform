@@ -26,3 +26,10 @@ export async function markFulfilledAction(formData: FormData) {
   await transitionStatus(await getDb(), { projectId: String(formData.get('projectId')), to: 'closed', actorUserId: actor.id });
   revalidatePath('/wishlist');
 }
+
+/** Puts a got item back on the wishlist (closed → published). Open to any paid member, like "Got it". */
+export async function undoFulfilledAction(formData: FormData) {
+  const actor = await requirePaidMember();
+  await transitionStatus(await getDb(), { projectId: String(formData.get('projectId')), to: 'published', actorUserId: actor.id });
+  revalidatePath('/wishlist');
+}
