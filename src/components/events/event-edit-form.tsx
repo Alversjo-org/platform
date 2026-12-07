@@ -181,6 +181,14 @@ export function EventEditForm({ slug, status, allowedNext, canManage, signupCoun
           </CardContent>
         </Card>
 
+        {state.saved && state.consentUrl && (
+          <Alert variant="destructive" role="alert">
+            <AlertDescription>
+              Your changes are saved, but the event is not published yet. Publishing puts your name on the event, so{' '}
+              <a href={state.consentUrl} className="font-semibold underline">give consent first</a>, then come back and press Publish.
+            </AlertDescription>
+          </Alert>
+        )}
         {state.saved && state.warning && <Alert><AlertDescription>{state.warning}</AlertDescription></Alert>}
 
         <div className="flex flex-wrap items-center gap-3">

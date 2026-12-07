@@ -5,24 +5,27 @@ import { notFound, redirect } from 'next/navigation';
 import { getDb } from '@/db';
 import { InvalidCapacityError } from '@/lib/events/details-service';
 import { formDataToRaw, parseEventForm, type EventFormState } from '@/lib/events/event-form';
-import { InvalidEventSpanError, saveAndPublishEvent, saveEvent } from '@/lib/events/save-event';
+import { InvalidEventSpanError, submitEventForm } from '@/lib/events/save-event';
+import { consentUrl } from '@/lib/members/consent';
 import { assertEventPermission, NotAuthorizedError } from '@/lib/projects/authorization';
 import { getProjectBySlug, IncompleteEventError, InvalidTransitionError } from '@/lib/projects/service';
-import { requireEventAccess, requirePublicMember } from '@/lib/session';
+import { isPublicMember, requireEventAccess, requirePublicMember } from '@/lib/session';
 
 export type EventEditState = EventFormState & {
   saved?: boolean;
   /** Set on each successful save so the client can tell two saves apart. */
   savedAt?: number;
   published?: boolean;
+  /** Set when a private member pressed Publish: the content was saved, publishing waits for consent. */
+  consentUrl?: string;
   /** Overlap warnings from booking areas, shown after saving. */
   warning?: string;
 };
 
 /**
  * The edit page's one form. `intent=save` saves everything in one transaction; `intent=publish`
- * (drafts) also needs consent and the manage permission, saves, then publishes — if saving fails
- * nothing is published and the form keeps the input.
+ * (drafts) also needs the manage permission, saves, then publishes — if saving fails nothing is
+ * published and the form keeps the input. A private member's Publish saves and returns `consentUrl`.
  */
 export async function saveEventAction(_prev: EventEditState, formData: FormData): Promise<EventEditState> {
   const slug = String(formData.get('slug'));
@@ -31,7 +34,6 @@ export async function saveEventAction(_prev: EventEditState, formData: FormData)
   const db = await getDb();
   const project = await getProjectBySlug(db, slug);
   if (!project) notFound();
-  if (publish) await requirePublicMember(user, 'events', `/events/${slug}/edit`); // publishing puts your name behind the event
   try {
     await assertEventPermission(db, project.id, user, publish ? 'manage' : 'editDetails');
   } catch (e) {
@@ -43,11 +45,16 @@ export async function saveEventAction(_prev: EventEditState, formData: FormData)
   const parsed = parseEventForm(formData);
   if (!parsed.ok) return { errors: parsed.errors, raw: parsed.raw };
 
-  let overlaps;
+  // Publishing puts your name behind the event. A private member's Publish saves first and then asks
+  // for consent with a link, instead of redirecting away and losing the typed edits.
+  const editUrl = `/events/${slug}/edit`;
+  const publicMember = publish && await isPublicMember(user.id);
+  if (publish && publicMember) await requirePublicMember(user, 'events', editUrl); // still guards the actual publish
+  let result;
   try {
-    ({ overlaps } = publish
-      ? await saveAndPublishEvent(db, { projectId: project.id, values: parsed.value, actorUserId: user.id })
-      : await saveEvent(db, { projectId: project.id, values: parsed.value }));
+    result = await submitEventForm(db, {
+      projectId: project.id, values: parsed.value, actorUserId: user.id, intent: publish ? 'publish' : 'save', isPublicMember: publicMember,
+    });
   } catch (e) {
     const raw = formDataToRaw(formData);
     if (e instanceof InvalidEventSpanError) return { errors: { endsDate: e.message }, raw };
@@ -59,12 +66,13 @@ export async function saveEventAction(_prev: EventEditState, formData: FormData)
   revalidatePath(`/events/${slug}/edit`);
   revalidatePath(`/events/${slug}`);
   revalidatePath('/events');
-  const names = [...new Set(overlaps.map((o) => o.eventTitle))];
+  const names = [...new Set(result.overlaps.map((o) => o.eventTitle))];
   return {
     saved: true,
     raw: formDataToRaw(formData), // re-fill the form with what was just saved
     savedAt: Date.now(),
-    published: publish,
+    published: result.published,
+    consentUrl: result.needsConsent ? consentUrl('events', editUrl) : undefined,
     warning: names.length > 0 ? `Also booked by: ${names.join(', ')}` : undefined,
   };
 }

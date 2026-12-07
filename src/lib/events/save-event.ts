@@ -49,3 +49,19 @@ export async function saveAndPublishEvent(
   await transitionStatus(db, { projectId: input.projectId, to: 'published', actorUserId: input.actorUserId });
   return result;
 }
+
+/**
+ * The edit form's submit: `save` saves; `publish` saves and publishes for a public member. A private
+ * member's Publish still saves (so no typed edit is lost) but publishes nothing and reports
+ * `needsConsent`, because publishing puts their name behind the event.
+ */
+export async function submitEventForm(
+  db: Db,
+  input: { projectId: string; values: EventFormValues; actorUserId: string; intent: 'save' | 'publish'; isPublicMember: boolean },
+): Promise<{ overlaps: AreaOverlapWarning[]; published: boolean; needsConsent: boolean }> {
+  const { projectId, values, actorUserId } = input;
+  if (input.intent === 'publish' && input.isPublicMember) {
+    return { ...(await saveAndPublishEvent(db, { projectId, values, actorUserId })), published: true, needsConsent: false };
+  }
+  return { ...(await saveEvent(db, { projectId, values })), published: false, needsConsent: input.intent === 'publish' };
+}

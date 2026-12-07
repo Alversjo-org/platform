@@ -6,7 +6,7 @@ import { InvalidCapacityError } from '@/lib/events/details-service';
 import { combineStockholmDateAndTime } from '@/lib/timezone';
 import type { EventFormValues } from './event-form';
 import { InvalidTransitionError } from '@/lib/projects/service';
-import { InvalidEventSpanError, saveAndPublishEvent, saveEvent } from './save-event';
+import { InvalidEventSpanError, saveAndPublishEvent, saveEvent, submitEventForm } from './save-event';
 
 const oldFrom = combineStockholmDateAndTime('2026-12-07', '19:00');
 const oldTo = combineStockholmDateAndTime('2026-12-07', '20:30');
@@ -160,5 +160,27 @@ describe('saveEvent and syncEventAreas', () => {
     const p = await project('e1');
     expect(p.status).toBe('archived');
     expect(p.title).toBe('Old title');
+  });
+
+  it('submitEventForm: Publish by a private member saves the content but leaves the event a draft', async () => {
+    const res = await submitEventForm(db, { projectId: 'e1', values: values({ title: 'New title' }), actorUserId: 'u1', intent: 'publish', isPublicMember: false });
+    expect(res).toMatchObject({ published: false, needsConsent: true });
+    const p = await project('e1');
+    expect(p.status).toBe('draft');
+    expect(p.title).toBe('New title');
+  });
+
+  it('submitEventForm: Publish by a public member saves and publishes', async () => {
+    const res = await submitEventForm(db, { projectId: 'e1', values: values({ title: 'New title' }), actorUserId: 'u1', intent: 'publish', isPublicMember: true });
+    expect(res).toMatchObject({ published: true, needsConsent: false });
+    const p = await project('e1');
+    expect(p.status).toBe('published');
+    expect(p.title).toBe('New title');
+  });
+
+  it('submitEventForm: Save never publishes', async () => {
+    const res = await submitEventForm(db, { projectId: 'e1', values: values({ title: 'New title' }), actorUserId: 'u1', intent: 'save', isPublicMember: true });
+    expect(res).toMatchObject({ published: false, needsConsent: false });
+    expect((await project('e1')).status).toBe('draft');
   });
 });
