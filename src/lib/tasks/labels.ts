@@ -4,7 +4,7 @@ import { schema, type Db } from '@/db';
 import type { Role, TaskLabel } from '@/db/schema';
 import { hasAnyRole } from '@/lib/session';
 import { recordActivity } from './activity';
-import { TaskNotFoundError } from './service';
+import { assertLiveStandaloneTask } from './guard';
 
 export class LabelNotFoundError extends Error {
   constructor(message = 'Label not found') { super(message); this.name = 'LabelNotFoundError'; }
@@ -87,8 +87,7 @@ export async function listLabels(db: Db): Promise<TaskLabel[]> {
 }
 
 async function loadTaskAndLabel(tx: Tx, taskId: string, labelId: string): Promise<TaskLabel> {
-  const [t] = await tx.select({ id: schema.task.id }).from(schema.task).where(eq(schema.task.id, taskId));
-  if (!t) throw new TaskNotFoundError();
+  await assertLiveStandaloneTask(tx as unknown as Db, taskId);
   const [label] = await tx.select().from(schema.taskLabel).where(eq(schema.taskLabel.id, labelId));
   if (!label) throw new LabelNotFoundError();
   return label;

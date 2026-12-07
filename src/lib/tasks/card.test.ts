@@ -50,6 +50,15 @@ describe('tasks/card getCardDetail', () => {
     expect(c?.placeLabel).toBeNull();
   });
 
+  it('returns null for a project sub-task (R17) and returns the details text', async () => {
+    const { db, id } = await setup();
+    await db.insert(schema.project).values({ id: 'p1', slug: 'p1', title: 'P1', kind: 'build', status: 'draft', ownerUserId: 'u1' });
+    const sub = await createTask(db, { description: 'sub', createdByUserId: 'u1', projectId: 'p1' });
+    expect(await getCardDetail(db, sub.id)).toBeNull();
+    await db.update(schema.task).set({ details: 'Long\ntext' }).where(eq(schema.task.id, id));
+    expect((await getCardDetail(db, id))?.task.details).toBe('Long\ntext');
+  });
+
   it('returns a deleted task with deletedAt and deletedByUserId', async () => {
     const { db, id } = await setup();
     await deleteTask(db, { taskId: id, userId: 'u1' });

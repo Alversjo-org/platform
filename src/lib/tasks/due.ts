@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import type { Task } from '@/db/schema';
 import { recordActivity } from './activity';
-import { TaskNotFoundError } from './service';
+import { assertLiveStandaloneTask } from './guard';
 
 export class InvalidDueDateError extends Error {
   constructor(message = 'Due date must be a valid YYYY-MM-DD date') { super(message); this.name = 'InvalidDueDateError'; }
@@ -40,8 +40,7 @@ export function dueState(dueDate: string | null, now: Date): 'none' | 'plain' | 
 export async function setDueDate(db: Db, i: { taskId: string; date: string | null; actorUserId: string }): Promise<Task> {
   if (i.date !== null && dayNumber(i.date) === null) throw new InvalidDueDateError();
   return db.transaction(async (tx) => {
-    const [cur] = await tx.select().from(schema.task).where(eq(schema.task.id, i.taskId));
-    if (!cur) throw new TaskNotFoundError();
+    const cur = await assertLiveStandaloneTask(tx as unknown as Db, i.taskId);
     if (cur.dueDate === i.date) return cur;
     const [row] = await tx.update(schema.task).set({ dueDate: i.date }).where(eq(schema.task.id, i.taskId)).returning();
     await recordActivity(tx as unknown as Db, {

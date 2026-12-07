@@ -5,8 +5,8 @@ import type { TaskAttachment } from '@/db/schema';
 import type { ImageStorage } from '@/lib/images/storage';
 import { openImage } from '@/lib/images/open';
 import { recordActivity } from '../activity';
-import { TaskNotFoundError } from '../service';
-import { classifyUpload, safeDownloadName } from './classify';
+import { assertLiveStandaloneTask } from '../guard';
+import { classifyUpload, servedDownloadName } from './classify';
 import { extractPhotoLocation } from './photo-location';
 
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -90,8 +90,7 @@ export async function addAttachment(
     for (const o of objects) { await storage.put(o.key, o.data, o.type); written.push(o.key); }
     return await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'task-files:' + i.taskId}))`);
-      const [t] = await tx.select({ id: schema.task.id }).from(schema.task).where(eq(schema.task.id, i.taskId));
-      if (!t) throw new TaskNotFoundError();
+      await assertLiveStandaloneTask(tx as unknown as Db, i.taskId);
       const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(schema.taskAttachment)
         .where(eq(schema.taskAttachment.taskId, i.taskId));
       if (n >= MAX_FILES_PER_TASK) throw new TooManyFilesError();
@@ -140,6 +139,6 @@ export async function getAttachmentForServing(
   if (!obj) return null;
   return {
     attachment, bytes: obj.buffer, storedType: attachment.contentType,
-    disposition: attachment.disposition, fileName: safeDownloadName(attachment.originalName),
+    disposition: attachment.disposition, fileName: servedDownloadName(attachment.originalName, attachment.contentType),
   };
 }

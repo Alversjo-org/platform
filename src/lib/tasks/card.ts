@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import type { Task, TaskActivity, TaskAttachment, TaskChecklistItem, TaskLabel } from '@/db/schema';
 import { placeLabelSql } from './board';
@@ -21,12 +21,12 @@ export type CardDetail = {
   allLabels: TaskLabel[];
 };
 
-/** Everything the card panel shows. Null when the id does not exist; deleted tasks are returned. */
+/** Everything the card panel shows. Null when the id does not exist or is a project sub-task (R17); deleted tasks are returned. */
 export async function getCardDetail(db: Db, taskId: string): Promise<CardDetail | null> {
   const [row] = await db.select({ task: schema.task, placeLabel: placeLabelSql })
     .from(schema.task)
     .leftJoin(schema.mapFeature, eq(schema.task.placeFeatureId, schema.mapFeature.id))
-    .where(eq(schema.task.id, taskId));
+    .where(and(eq(schema.task.id, taskId), isNull(schema.task.projectId)));
   if (!row) return null;
   const { task, placeLabel } = row;
 

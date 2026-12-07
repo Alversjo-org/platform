@@ -4,15 +4,18 @@ import { schema, type Db } from '@/db';
 import type { Task, TaskStatus } from '@/db/schema';
 import { recordActivity } from './activity';
 
-export class TaskNotFoundError extends Error {
-  constructor(message = 'Task not found') { super(message); this.name = 'TaskNotFoundError'; }
-}
+import { TaskNotFoundError } from './errors';
+import { assertLiveStandaloneTask } from './guard';
+
+export { TaskNotFoundError };
 
 export class TaskTextError extends Error {
   constructor(message = 'A task needs a description') { super(message); this.name = 'TaskTextError'; }
 }
 
 const MAX_TEXT = 500;
+const MAX_DETAILS = 5000;
+const tooLong = () => new TaskTextError(`A description can be at most ${MAX_TEXT} characters`);
 
 export type CreateTaskInput = {
   description: string;
@@ -23,6 +26,9 @@ export type CreateTaskInput = {
 };
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/** A live, standalone (board) task: not deleted, not an event's sub-task (R17). */
+const boardTask = () => [isNull(schema.task.deletedAt), isNull(schema.task.projectId)];
 
 const ALL_STATUSES: TaskStatus[] = ['backlog', 'doing', 'done'];
 
@@ -45,6 +51,7 @@ async function lastRank(tx: Tx, status: TaskStatus): Promise<number> {
 }
 
 export async function createTask(db: Db, input: CreateTaskInput): Promise<Task> {
+  if (input.description.length > MAX_TEXT) throw tooLong();
   return db.transaction(async (tx) => {
     await lockColumns(tx, ['backlog']);
     const id = randomUUID();
@@ -85,8 +92,7 @@ async function moveInTx(
   tx: Tx,
   i: { taskId: string; status: TaskStatus; afterTaskId: string | null; actorUserId: string },
 ): Promise<Task> {
-  const [current] = await tx.select().from(schema.task).where(eq(schema.task.id, i.taskId));
-  if (!current || current.deletedAt) throw new TaskNotFoundError();
+  const current = await assertLiveStandaloneTask(tx as unknown as Db, i.taskId);
   if (i.afterTaskId === i.taskId) throw new TaskNotFoundError('Cannot place a task after itself');
 
   const loadColumn = () => tx.select({ id: schema.task.id, rank: schema.task.rank }).from(schema.task)
@@ -137,8 +143,7 @@ export async function moveTask(
 export async function updateTaskStatus(db: Db, input: { taskId: string; status: TaskStatus; actorUserId: string }): Promise<Task> {
   return db.transaction(async (tx) => {
     await lockColumns(tx);
-    const [existing] = await tx.select().from(schema.task).where(eq(schema.task.id, input.taskId));
-    if (!existing) throw new TaskNotFoundError();
+    const existing = await assertLiveStandaloneTask(tx as unknown as Db, input.taskId);
     if (existing.status === input.status) return existing;
     const [last] = await tx.select({ id: schema.task.id }).from(schema.task)
       .where(and(eq(schema.task.status, input.status), isNull(schema.task.deletedAt)))
@@ -151,47 +156,46 @@ export async function updateTaskStatus(db: Db, input: { taskId: string; status: 
 export async function claimTask(db: Db, input: { taskId: string; userId: string }): Promise<Task> {
   const [row] = await db.update(schema.task)
     .set({ assigneeUserId: input.userId, updatedAt: new Date() })
-    .where(and(eq(schema.task.id, input.taskId), isNull(schema.task.assigneeUserId)))
+    .where(and(eq(schema.task.id, input.taskId), isNull(schema.task.assigneeUserId), ...boardTask()))
     .returning();
   if (row) {
     await recordActivity(db, { taskId: row.id, actorUserId: input.userId, kind: 'assigned', detail: { userId: input.userId } });
     return row;
   }
-  const [existing] = await db.select().from(schema.task).where(eq(schema.task.id, input.taskId));
-  if (!existing) throw new TaskNotFoundError();
-  return existing;
+  return assertLiveStandaloneTask(db, input.taskId);
 }
 
 /** Lets go of a task, but only if it is yours; someone else's assignment is left alone. */
 export async function releaseTask(db: Db, input: { taskId: string; userId: string }): Promise<Task> {
   const [row] = await db.update(schema.task)
     .set({ assigneeUserId: null, updatedAt: new Date() })
-    .where(and(eq(schema.task.id, input.taskId), eq(schema.task.assigneeUserId, input.userId)))
+    .where(and(eq(schema.task.id, input.taskId), eq(schema.task.assigneeUserId, input.userId), ...boardTask()))
     .returning();
   if (row) {
     await recordActivity(db, { taskId: row.id, actorUserId: input.userId, kind: 'unassigned', detail: { userId: input.userId } });
     return row;
   }
-  const [existing] = await db.select().from(schema.task).where(eq(schema.task.id, input.taskId));
-  if (!existing) throw new TaskNotFoundError();
-  return existing;
+  return assertLiveStandaloneTask(db, input.taskId);
 }
 
-/** Soft delete: the task disappears from the board but stays restorable. Deleting twice keeps the first deletion time. */
+/**
+ * Soft delete: the task disappears from the board but stays restorable. Deleting twice keeps the first deletion time.
+ * Unknown ids and project sub-tasks throw `TaskNotFoundError`.
+ */
 export async function deleteTask(db: Db, input: { taskId: string; userId: string }): Promise<void> {
   const rows = await db.update(schema.task)
     .set({ deletedAt: new Date(), deletedByUserId: input.userId, updatedAt: new Date() })
-    .where(and(eq(schema.task.id, input.taskId), isNull(schema.task.deletedAt)))
+    .where(and(eq(schema.task.id, input.taskId), ...boardTask()))
     .returning({ id: schema.task.id });
   if (rows.length) await recordActivity(db, { taskId: input.taskId, actorUserId: input.userId, kind: 'deleted' });
+  else await assertLiveStandaloneTask(db, input.taskId, { allowDeleted: true });
 }
 
 /** Brings a deleted task back at the bottom of its column. Restoring a live task is a no-op. */
 export async function restoreTask(db: Db, taskId: string, actorUserId: string): Promise<Task> {
   return db.transaction(async (tx) => {
     await lockColumns(tx);
-    const [existing] = await tx.select().from(schema.task).where(eq(schema.task.id, taskId));
-    if (!existing) throw new TaskNotFoundError();
+    const existing = await assertLiveStandaloneTask(tx as unknown as Db, taskId, { allowDeleted: true });
     if (!existing.deletedAt) return existing;
     const [row] = await tx.update(schema.task)
       .set({ deletedAt: null, deletedByUserId: null, rank: await lastRank(tx, existing.status), updatedAt: new Date() })
@@ -207,10 +211,22 @@ export async function restoreTask(db: Db, taskId: string, actorUserId: string): 
 export async function updateTaskText(db: Db, i: { taskId: string; description: string; actorUserId: string }): Promise<Task> {
   const description = i.description.trim();
   if (!description) throw new TaskTextError();
-  if (description.length > MAX_TEXT) throw new TaskTextError(`A description can be at most ${MAX_TEXT} characters`);
+  if (description.length > MAX_TEXT) throw tooLong();
   const [row] = await db.update(schema.task)
     .set({ description, updatedAt: new Date() })
-    .where(and(eq(schema.task.id, i.taskId), isNull(schema.task.deletedAt)))
+    .where(and(eq(schema.task.id, i.taskId), ...boardTask()))
+    .returning();
+  if (!row) throw new TaskNotFoundError();
+  return row;
+}
+
+/** Edits the card's optional multi-line details (R15): trimmed, empty clears it, at most 5000 characters. Not logged. */
+export async function updateTaskDetails(db: Db, i: { taskId: string; details: string; actorUserId: string }): Promise<Task> {
+  const details = i.details.trim();
+  if (details.length > MAX_DETAILS) throw new TaskTextError(`Details can be at most ${MAX_DETAILS} characters`);
+  const [row] = await db.update(schema.task)
+    .set({ details: details === '' ? null : details, updatedAt: new Date() })
+    .where(and(eq(schema.task.id, i.taskId), ...boardTask()))
     .returning();
   if (!row) throw new TaskNotFoundError();
   return row;
@@ -219,8 +235,7 @@ export async function updateTaskText(db: Db, i: { taskId: string; description: s
 /** Removes the legacy single `imageUrl`. Records `file_removed` ({ legacy: true }) only when there was one. */
 export async function clearTaskImage(db: Db, i: { taskId: string; actorUserId: string }): Promise<Task> {
   return db.transaction(async (tx) => {
-    const [cur] = await tx.select().from(schema.task).where(and(eq(schema.task.id, i.taskId), isNull(schema.task.deletedAt)));
-    if (!cur) throw new TaskNotFoundError();
+    const cur = await assertLiveStandaloneTask(tx as unknown as Db, i.taskId);
     if (cur.imageUrl === null) return cur;
     const [row] = await tx.update(schema.task).set({ imageUrl: null, updatedAt: new Date() }).where(eq(schema.task.id, i.taskId)).returning();
     await recordActivity(tx as unknown as Db, { taskId: i.taskId, actorUserId: i.actorUserId, kind: 'file_removed', detail: { legacy: true } });

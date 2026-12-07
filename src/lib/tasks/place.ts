@@ -4,7 +4,10 @@ import type { Task } from '@/db/schema';
 import { MapFeatureNotFoundError } from '@/lib/map/features';
 import { InvalidGeometryError, isInsideSite } from '@/lib/map/geometry';
 import { recordActivity } from './activity';
-import { TaskNotFoundError } from './service';
+import { assertLiveStandaloneTask } from './guard';
+
+/** A dropped point's name is a short label used for grouping (the picker's input has the same maxLength). */
+const MAX_POINT_NAME = 80;
 
 export class InvalidPlaceError extends Error {
   constructor(message = 'A place needs a name') { super(message); this.name = 'InvalidPlaceError'; }
@@ -26,8 +29,7 @@ async function applyPlace(
   resolve: (tx: Tx) => Promise<Place>,
 ): Promise<Task> {
   return db.transaction(async (tx) => {
-    const [cur] = await tx.select().from(schema.task).where(eq(schema.task.id, taskId));
-    if (!cur) throw new TaskNotFoundError();
+    const cur = await assertLiveStandaloneTask(tx as unknown as Db, taskId);
     const next = await resolve(tx);
     if (same(cur, next)) return cur;
     const [row] = await tx.update(schema.task).set(next).where(eq(schema.task.id, taskId)).returning();
@@ -56,6 +58,7 @@ export function setPlacePoint(
 ): Promise<Task> {
   const name = i.name.trim();
   if (!name) return Promise.reject(new InvalidPlaceError());
+  if (name.length > MAX_POINT_NAME) return Promise.reject(new InvalidPlaceError(`A place name can be at most ${MAX_POINT_NAME} characters`));
   if (!Number.isFinite(i.lon) || !Number.isFinite(i.lat) || !isInsideSite(i.lon, i.lat)) {
     return Promise.reject(new InvalidGeometryError('The point is outside the Alversjö area (check lon/lat order).'));
   }

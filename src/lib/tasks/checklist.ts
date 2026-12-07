@@ -3,7 +3,7 @@ import { asc, eq, sql } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import type { TaskChecklistItem } from '@/db/schema';
 import { recordActivity } from './activity';
-import { TaskNotFoundError } from './service';
+import { assertLiveStandaloneTask } from './guard';
 
 export class ChecklistItemNotFoundError extends Error {
   constructor(message = 'Checklist item not found') { super(message); this.name = 'ChecklistItemNotFoundError'; }
@@ -55,8 +55,7 @@ export async function addChecklistItem(db: Db, i: { taskId: string; text: string
   const text = cleanText(i.text);
   return db.transaction(async (tx) => {
     await lockChecklist(tx, i.taskId);
-    const [t] = await tx.select({ id: schema.task.id }).from(schema.task).where(eq(schema.task.id, i.taskId));
-    if (!t) throw new TaskNotFoundError();
+    await assertLiveStandaloneTask(tx as unknown as Db, i.taskId);
     const existing = await itemsOf(tx, i.taskId);
     const [row] = await tx.insert(schema.taskChecklistItem).values({
       id: randomUUID(), taskId: i.taskId, text, position: existing.length,

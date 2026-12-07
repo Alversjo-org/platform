@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createDb, schema } from '@/db';
-import { claimTask, createTask, deleteTask, listDeletedTasks, listTasks, releaseTask, moveTask, restoreTask, TaskNotFoundError, TaskTextError, updateTaskStatus, updateTaskText, clearTaskImage } from './service';
+import { claimTask, createTask, deleteTask, listDeletedTasks, listTasks, releaseTask, moveTask, restoreTask, TaskNotFoundError, TaskTextError, updateTaskDetails, updateTaskStatus, updateTaskText, clearTaskImage } from './service';
 import { listActivity } from './activity';
 
 const project = (id: string) => ({ id, slug: id, title: id.toUpperCase(), kind: 'build' as const, status: 'draft' as const, ownerUserId: 'u1' });
@@ -253,5 +253,88 @@ describe('tasks/service', () => {
       const db = await createDb('pglite://memory');
       await expect(clearTaskImage(db, { taskId: 'missing', actorUserId: 'u1' })).rejects.toThrow(TaskNotFoundError);
     });
+  });
+
+  describe('updateTaskDetails', () => {
+    const setup = async () => {
+      const db = await createDb('pglite://memory');
+      await db.insert(schema.user).values({ id: 'u1', email: 'u1@example.org' });
+      const t = await createTask(db, { description: 'title', createdByUserId: 'u1' });
+      return { db, t };
+    };
+
+    it('starts empty, trims, saves multi-line text and records no activity', async () => {
+      const { db, t } = await setup();
+      expect(t.details).toBeNull();
+      const before = (await listActivity(db, t.id)).length;
+      const row = await updateTaskDetails(db, { taskId: t.id, details: '  line 1\nline 2  ', actorUserId: 'u1' });
+      expect(row.details).toBe('line 1\nline 2');
+      expect(row.description).toBe('title');
+      expect((await listActivity(db, t.id)).length).toBe(before);
+    });
+
+    it('clears to null when empty or whitespace', async () => {
+      const { db, t } = await setup();
+      await updateTaskDetails(db, { taskId: t.id, details: 'x', actorUserId: 'u1' });
+      expect((await updateTaskDetails(db, { taskId: t.id, details: '  \n ', actorUserId: 'u1' })).details).toBeNull();
+    });
+
+    it('rejects more than 5000 characters and keeps the old text; accepts exactly 5000', async () => {
+      const { db, t } = await setup();
+      await updateTaskDetails(db, { taskId: t.id, details: 'keep', actorUserId: 'u1' });
+      await expect(updateTaskDetails(db, { taskId: t.id, details: 'x'.repeat(5001), actorUserId: 'u1' })).rejects.toThrow(TaskTextError);
+      const [row] = await db.select().from(schema.task).where(eq(schema.task.id, t.id));
+      expect(row.details).toBe('keep');
+      expect((await updateTaskDetails(db, { taskId: t.id, details: 'x'.repeat(5000), actorUserId: 'u1' })).details).toHaveLength(5000);
+    });
+
+    it('throws TaskNotFoundError for unknown, deleted and project tasks', async () => {
+      const { db, t } = await setup();
+      await db.insert(schema.project).values(project('p1'));
+      const sub = await createTask(db, { description: 'sub', createdByUserId: 'u1', projectId: 'p1' });
+      await expect(updateTaskDetails(db, { taskId: 'missing', details: 'x', actorUserId: 'u1' })).rejects.toThrow(TaskNotFoundError);
+      await expect(updateTaskDetails(db, { taskId: sub.id, details: 'x', actorUserId: 'u1' })).rejects.toThrow(TaskNotFoundError);
+      await deleteTask(db, { taskId: t.id, userId: 'u1' });
+      await expect(updateTaskDetails(db, { taskId: t.id, details: 'x', actorUserId: 'u1' })).rejects.toThrow(TaskNotFoundError);
+    });
+  });
+
+  it('createTask rejects an over-long description (same cap as updateTaskText)', async () => {
+    const db = await createDb('pglite://memory');
+    await db.insert(schema.user).values({ id: 'u1', email: 'u1@example.org' });
+    await expect(createTask(db, { description: 'x'.repeat(501), createdByUserId: 'u1' })).rejects.toThrow('A description can be at most 500 characters');
+    expect(await listTasks(db)).toHaveLength(0);
+    expect((await createTask(db, { description: 'x'.repeat(500), createdByUserId: 'u1' })).description).toHaveLength(500);
+  });
+
+  it('task writers refuse project sub-tasks (R17) and leave them untouched', async () => {
+    const db = await createDb('pglite://memory');
+    await db.insert(schema.user).values([{ id: 'u1', email: 'u1@example.org' }, { id: 'u2', email: 'u2@example.org' }]);
+    await db.insert(schema.project).values(project('p1'));
+    const sub = await createTask(db, { description: 'sub', createdByUserId: 'u1', projectId: 'p1' });
+    const mine = await createTask(db, { description: 'sub2', createdByUserId: 'u1', projectId: 'p1', assigneeUserId: 'u2' });
+    await expect(moveTask(db, { taskId: sub.id, status: 'doing', afterTaskId: null, actorUserId: 'u1' })).rejects.toThrow(TaskNotFoundError);
+    await expect(updateTaskStatus(db, { taskId: sub.id, status: 'doing', actorUserId: 'u1' })).rejects.toThrow(TaskNotFoundError);
+    await expect(claimTask(db, { taskId: sub.id, userId: 'u1' })).rejects.toThrow(TaskNotFoundError);
+    await expect(releaseTask(db, { taskId: mine.id, userId: 'u2' })).rejects.toThrow(TaskNotFoundError);
+    await expect(deleteTask(db, { taskId: sub.id, userId: 'u1' })).rejects.toThrow(TaskNotFoundError);
+    await expect(restoreTask(db, sub.id, 'u1')).rejects.toThrow(TaskNotFoundError);
+    await expect(updateTaskText(db, { taskId: sub.id, description: 'x', actorUserId: 'u1' })).rejects.toThrow(TaskNotFoundError);
+    const rows = await listTasks(db, { projectId: 'p1' });
+    expect(rows.map((r) => [r.description, r.status, r.assigneeUserId, r.deletedAt]).sort()).toEqual([['sub', 'backlog', null, null], ['sub2', 'backlog', 'u2', null]]);
+  });
+
+  it('claim/release/status refuse a deleted task (a replayed form must not write to it)', async () => {
+    const db = await createDb('pglite://memory');
+    await db.insert(schema.user).values({ id: 'u1', email: 'u1@example.org' });
+    const t = await createTask(db, { description: 'x', createdByUserId: 'u1' });
+    const u = await createTask(db, { description: 'y', createdByUserId: 'u1', assigneeUserId: 'u1' });
+    await deleteTask(db, { taskId: t.id, userId: 'u1' });
+    await deleteTask(db, { taskId: u.id, userId: 'u1' });
+    await expect(claimTask(db, { taskId: t.id, userId: 'u1' })).rejects.toThrow(TaskNotFoundError);
+    await expect(releaseTask(db, { taskId: u.id, userId: 'u1' })).rejects.toThrow(TaskNotFoundError);
+    await expect(updateTaskStatus(db, { taskId: t.id, status: 'backlog', actorUserId: 'u1' })).rejects.toThrow(TaskNotFoundError);
+    const [row] = await db.select().from(schema.task).where(eq(schema.task.id, t.id));
+    expect(row.assigneeUserId).toBeNull();
   });
 });
