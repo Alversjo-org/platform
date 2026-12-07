@@ -122,14 +122,17 @@ export async function cancelEventAction(formData: FormData) {
   const project = await getProjectBySlug(db, slug);
   if (!project) notFound();
   let cleared;
+  let notice;
   try {
     await assertEventPermission(db, project.id, user, 'manage');
+    // Built before the state change: if this read throws, nothing is cancelled yet and the press can be retried.
+    notice = cancelledNotice(await eventNoticeInput(db, project, slug));
     ({ cleared } = await cancelEvent(db, { projectId: project.id, actorUserId: user.id }));
   } catch (e) {
     if (e instanceof NotAuthorizedError || e instanceof InvalidTransitionError) redirect(`/events/${slug}?error=${encodeURIComponent(e.message)}`);
     throw e;
   }
-  await mailAll(cleared, cancelledNotice(await eventNoticeInput(db, project, slug)));
+  await mailAll(cleared, notice);
   revalidatePath(`/events/${slug}`);
   revalidatePath('/events');
   redirect(`/events/${slug}`);
@@ -147,10 +150,12 @@ export async function reinviteAction(formData: FormData) {
     if (e instanceof NotAuthorizedError) redirect(`/events/${slug}?error=${encodeURIComponent(e.message)}`);
     throw e;
   }
+  // Built before the state change: if this read throws, nobody is marked invited yet and the press can be retried.
+  const notice = backOnNotice(await eventNoticeInput(db, project, slug));
   const candidates = await listReinvitable(db, project.id);
   // Only rows this call actually flips are mailed, so a double press sends nothing twice.
   const invited = await markReinvited(db, { projectId: project.id, userIds: candidates.map((c) => c.userId) });
-  await mailAll(invited, backOnNotice(await eventNoticeInput(db, project, slug)));
+  await mailAll(invited, notice);
   revalidatePath(`/events/${slug}`);
   redirect(`/events/${slug}`);
 }
