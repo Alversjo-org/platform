@@ -353,7 +353,10 @@ export type TaskStatus = 'backlog' | 'doing' | 'done';
 
 export const task = pgTable('task', {
   id: text('id').primaryKey(),
+  // The card's title (max 500); longer free text lives in `details`.
   description: text('description').notNull(),
+  // Optional multi-line details shown in the card panel (max 5000).
+  details: text('details'),
   status: text('status', { enum: ['backlog', 'doing', 'done'] }).$type<TaskStatus>().notNull().default('backlog'),
   assigneeUserId: text('assignee_user_id').references(() => user.id),
   createdByUserId: text('created_by_user_id').notNull().references(() => user.id),
@@ -381,7 +384,7 @@ export const taskChecklistItem = pgTable('task_checklist_item', {
   position: integer('position').notNull(),
   doneByUserId: text('done_by_user_id').references(() => user.id, { onDelete: 'set null' }),
   doneAt: timestamp('done_at'),
-});
+}, (t) => [index('task_checklist_item_task_idx').on(t.taskId)]);
 
 export const taskComment = pgTable('task_comment', {
   id: text('id').primaryKey(),
@@ -389,7 +392,7 @@ export const taskComment = pgTable('task_comment', {
   authorUserId: text('author_user_id').notNull().references(() => user.id),
   body: text('body').notNull(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
-});
+}, (t) => [index('task_comment_task_idx').on(t.taskId)]);
 
 export const taskAttachment = pgTable('task_attachment', {
   id: text('id').primaryKey(),
@@ -404,7 +407,7 @@ export const taskAttachment = pgTable('task_attachment', {
   takenLat: doublePrecision('taken_lat'),
   takenLon: doublePrecision('taken_lon'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
-});
+}, (t) => [index('task_attachment_task_idx').on(t.taskId)]);
 
 export const taskLabel = pgTable('task_label', {
   id: text('id').primaryKey(),

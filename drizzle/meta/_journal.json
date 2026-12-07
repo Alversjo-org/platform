@@ -155,6 +155,13 @@
       "when": 1796582373828,
       "tag": "0021_task_board",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796598672328,
+      "tag": "0022_task_details_indexes",
+      "breakpoints": true
     }
   ]
 }
