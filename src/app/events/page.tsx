@@ -2,18 +2,20 @@ import Link from 'next/link';
 import { AppShell } from '@/components/app-shell';
 import { Backdrop } from '@/components/backdrop';
 import { DateBlob, weekdayTime } from '@/components/date-blob';
+import { ConfirmSubmit } from '@/components/events/confirm-submit';
 import { MonthCalendar } from '@/components/events/month-calendar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { getDb } from '@/db';
 import { toCalendarDays } from '@/lib/events/calendar-days';
+import { formatEventSpan } from '@/lib/events/format';
 import { listPublishedEvents, summarizeEvents, type EventSummary } from '@/lib/events/coming-up';
 import { getOrCreateIcalToken } from '@/lib/members/service';
-import { listDraftEventsForUser } from '@/lib/projects/service';
+import { listDraftEventsForUser, listHiddenEventsForManager } from '@/lib/projects/service';
 import { canSeeEvents, requireUser } from '@/lib/session';
 import { utcToStockholmWallClock } from '@/lib/timezone';
-import { publishAction } from './[slug]/actions';
+import { publishAction, restoreEventAction } from './[slug]/actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -71,6 +73,7 @@ export default async function EventsPage() {
     ? [{ id: project.id, slug: project.slug, title: project.title, startsAt: details.startsAt, endsAt: details.endsAt }]
     : []));
   const undated = draftRows.filter((r) => !r.details).map((r) => r.project);
+  const hidden = await listHiddenEventsForManager(db, user);
 
   const now = new Date();
   const upcoming = events.filter((e) => e.startsAt >= now);
@@ -139,6 +142,30 @@ export default async function EventsPage() {
               </summary>
               <div className="mt-2 flex flex-col gap-3">
                 {past.map((e) => <EventRow key={e.slug} event={e} past />)}
+              </div>
+            </details>
+          )}
+          {hidden.length > 0 && (
+            <details className="group mt-3">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-xs font-semibold tracking-[0.08em] text-white/70 uppercase">
+                Archived and cancelled ({hidden.length}) <span className="group-open:hidden">↓</span><span className="hidden group-open:inline">↑</span>
+              </summary>
+              <div className="mt-2 flex flex-col gap-3">
+                {hidden.map(({ project, details }) => (
+                  <div key={project.id} className="glass flex flex-wrap items-center gap-3 rounded-[24px] p-3 pl-5 md:rounded-[30px]">
+                    <Link href={`/events/${project.slug}`} className="min-w-0 flex-1 basis-40">
+                      <p className="truncate text-[17px] font-semibold">{project.title}</p>
+                      <p className="text-sm text-white/70">
+                        {[project.status === 'cancelled' ? 'Cancelled' : 'Archived', details && formatEventSpan(details.startsAt, details.endsAt)].filter(Boolean).join(' · ')}
+                      </p>
+                    </Link>
+                    <ConfirmSubmit
+                      action={restoreEventAction} hidden={{ slug: project.slug }} variant="outline"
+                      label="Restore" title="Restore this event?" confirmLabel="Restore"
+                      description="It goes back to draft so you can check it before publishing."
+                    />
+                  </div>
+                ))}
               </div>
             </details>
           )}

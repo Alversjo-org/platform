@@ -5,7 +5,7 @@ import { createProjectGroup } from '@/lib/project-groups/service';
 import type { EventFormValues } from '@/lib/events/event-form';
 import {
   createEvent, createEventWithDetails, duplicateEvent, EventCreationBlockedError, getProjectBySlug, IncompleteEventError, InvalidTransitionError,
-  listDraftEventsForUser, setProjectGroup, transitionStatus,
+  listDraftEventsForUser, listHiddenEventsForManager, setProjectGroup, transitionStatus,
 } from './service';
 
 async function draftEventWithDetailsAndArea(db: Db) {
@@ -254,5 +254,56 @@ describe('listDraftEventsForUser', () => {
     const p = await draftEventWithDetailsAndArea(db);
     await transitionStatus(db, { projectId: p.id, to: 'published', actorUserId: 'u1' });
     expect(await listDraftEventsForUser(db, 'u1')).toEqual([]);
+  });
+});
+
+describe('listHiddenEventsForManager', () => {
+  let db: Db;
+  const lead = { id: 'u1', email: 'u1@example.org', roles: [] };
+  const cocreator = { id: 'u2', email: 'u2@example.org', roles: [] };
+  const admin = { id: 'admin', email: 'admin@example.org', roles: ['member-admin' as const] };
+  beforeEach(async () => {
+    db = await createDb('pglite://memory');
+    await db.insert(schema.user).values([
+      { id: 'u1', email: 'u1@example.org' },
+      { id: 'u2', email: 'u2@example.org' },
+      { id: 'u3', email: 'u3@example.org' },
+      { id: 'admin', email: 'admin@example.org' },
+    ]);
+    await db.insert(schema.userRole).values({ userId: 'admin', role: 'member-admin' });
+  });
+
+  async function archived(title: string, ownerUserId: string, updatedAt: Date) {
+    const p = await createEvent(db, { title, summary: '', ownerUserId });
+    await transitionStatus(db, { projectId: p.id, to: 'archived', actorUserId: ownerUserId });
+    await db.update(schema.project).set({ updatedAt }).where(eq(schema.project.id, p.id));
+    return p;
+  }
+
+  it("returns the lead's archived and cancelled events, newest first, with details", async () => {
+    const old = await archived('Old one', 'u1', new Date('2026-01-01T00:00:00Z'));
+    const p = await draftEventWithDetailsAndArea(db);
+    await transitionStatus(db, { projectId: p.id, to: 'published', actorUserId: 'u1' });
+    await transitionStatus(db, { projectId: p.id, to: 'cancelled', actorUserId: 'u1' });
+    await createEvent(db, { title: 'Still a draft', summary: '', ownerUserId: 'u1' });
+    const rows = await listHiddenEventsForManager(db, lead);
+    expect(rows.map((r) => r.project.id)).toEqual([p.id, old.id]);
+    expect(rows[0].details).toMatchObject({ projectId: p.id });
+    expect(rows[1].details).toBeNull();
+  });
+
+  it("does not return an event to a cocreator, nor another lead's event", async () => {
+    const p = await archived('Shared', 'u1', new Date());
+    await db.insert(schema.projectMember).values({ projectId: p.id, userId: 'u2', role: 'cocreator' });
+    await archived('Someone else', 'u3', new Date());
+    expect(await listHiddenEventsForManager(db, cocreator)).toEqual([]);
+    expect((await listHiddenEventsForManager(db, lead)).map((r) => r.project.id)).toEqual([p.id]);
+  });
+
+  it('returns every hidden event to an admin, once each', async () => {
+    const a = await archived('First', 'u1', new Date('2026-01-01T00:00:00Z'));
+    const b = await archived('Second', 'u3', new Date('2026-02-01T00:00:00Z'));
+    await db.insert(schema.projectMember).values({ projectId: b.id, userId: 'u2', role: 'cocreator' });
+    expect((await listHiddenEventsForManager(db, admin)).map((r) => r.project.id)).toEqual([b.id, a.id]);
   });
 });

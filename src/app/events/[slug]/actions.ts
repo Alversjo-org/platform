@@ -71,13 +71,14 @@ export async function cancelSignupAction(formData: FormData) {
   redirect(`/events/${slug}`);
 }
 
-async function transition(slug: string, to: ProjectStatus) {
+async function transition(slug: string, to: ProjectStatus, onlyFrom?: ProjectStatus[]) {
   const user = await requireEventAccess();
   const db = await getDb();
   const project = await getProjectBySlug(db, slug);
   if (!project) notFound();
   try {
     await assertEventPermission(db, project.id, user, 'manage');
+    if (onlyFrom && !onlyFrom.includes(project.status)) throw new InvalidTransitionError(project.status, to);
     await transitionStatus(db, { projectId: project.id, to, actorUserId: user.id });
   } catch (e) {
     if (e instanceof NotAuthorizedError || e instanceof InvalidTransitionError || e instanceof IncompleteEventError) {
@@ -158,4 +159,14 @@ export async function closeEventAction(formData: FormData) {
 }
 export async function archiveEventAction(formData: FormData) {
   await transition(String(formData.get('slug')), 'archived');
+}
+/** Brings a cancelled or archived event back as a draft, so the organiser checks it before publishing again. */
+export async function restoreEventAction(formData: FormData) {
+  await transition(String(formData.get('slug')), 'draft', ['cancelled', 'archived']);
+}
+/** Opens sign-ups again on a closed event. Like publishing, it puts your name behind the event. */
+export async function reopenEventAction(formData: FormData) {
+  const slug = String(formData.get('slug'));
+  await requirePublicMember(await requireEventAccess(), 'events', `/events/${slug}`);
+  await transition(slug, 'published', ['closed']);
 }

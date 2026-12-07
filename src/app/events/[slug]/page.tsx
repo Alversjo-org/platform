@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AppShell } from '@/components/app-shell';
 import { Backdrop } from '@/components/backdrop';
+import { ConfirmSubmit } from '@/components/events/confirm-submit';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,7 @@ import { listEventAreas } from '@/lib/areas/booking-service';
 import { listAreas } from '@/lib/areas/service';
 import { getEventDetails } from '@/lib/events/details-service';
 import { formatEventSpan } from '@/lib/events/format';
-import { listReinvitable } from '@/lib/events/cancellation';
+import { countActiveSignups, listReinvitable } from '@/lib/events/cancellation';
 import { listSignups } from '@/lib/events/signup-service';
 import { oreToSek } from '@/lib/money';
 import { ALLOWED_TRANSITIONS, getProjectBySlug } from '@/lib/projects/service';
@@ -21,7 +22,8 @@ import { canSeeMember, visibleName } from '@/lib/members/privacy';
 import { requireEventAccess } from '@/lib/session';
 import { cn } from 'cn';
 import {
-  archiveEventAction, cancelEventAction, cancelSignupAction, closeEventAction, duplicateEventAction, publishAction, reinviteAction, signUpAction,
+  archiveEventAction, cancelEventAction, cancelSignupAction, closeEventAction, duplicateEventAction, publishAction, reinviteAction, reopenEventAction,
+  restoreEventAction, signUpAction,
 } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -74,6 +76,8 @@ export default async function EventDetailPage({
   const people = new Map(signupUsers.map((u) => [u.id, u]));
   const showAttendeeList = isOrganiser || details?.showSignupsToParticipants;
   const allowedNext = ALLOWED_TRANSITIONS[project.status];
+  const signupCount = canManage && allowedNext.includes('cancelled') ? await countActiveSignups(db, project.id) : 0;
+  const peopleCount = `${signupCount} ${signupCount === 1 ? 'person' : 'people'}`;
   const areaNames = [...new Set(bookings.map((b) => areas.find((a) => a.id === b.areaId)?.name ?? b.areaId))];
   // Private members show as "A member" with no photo, except to organisers, member-admins and themselves.
   const seeAll = isOrganiser; // member-admins count as organisers here
@@ -162,10 +166,36 @@ export default async function EventDetailPage({
             {isOrganiser && <Button variant="outline" nativeButton={false} render={<Link href={`/events/${slug}/edit`} />}>Edit</Button>}
             {isOrganiser && <form action={duplicateEventAction}><input type="hidden" name="slug" value={slug} /><Button type="submit" variant="outline">Duplicate as new event</Button></form>}
             {isOrganiser && <Button variant="outline" nativeButton={false} render={<a href={`/events/${slug}/signups.csv`} />}>Export sign-ups (CSV)</Button>}
-            {canManage && allowedNext.includes('published') && <form action={publishAction}><input type="hidden" name="slug" value={slug} /><Button type="submit">Publish</Button></form>}
-            {canManage && allowedNext.includes('closed') && <form action={closeEventAction}><input type="hidden" name="slug" value={slug} /><Button type="submit" variant="outline">Close sign-ups</Button></form>}
-            {canManage && allowedNext.includes('cancelled') && <form action={cancelEventAction}><input type="hidden" name="slug" value={slug} /><Button type="submit" variant="destructive">Cancel event</Button></form>}
-            {canManage && allowedNext.includes('archived') && <form action={archiveEventAction}><input type="hidden" name="slug" value={slug} /><Button type="submit" variant="outline">Archive</Button></form>}
+            {canManage && project.status === 'draft' && allowedNext.includes('published') && <form action={publishAction}><input type="hidden" name="slug" value={slug} /><Button type="submit" className="min-h-11">Publish</Button></form>}
+            {canManage && project.status === 'closed' && allowedNext.includes('published') && <form action={reopenEventAction}><input type="hidden" name="slug" value={slug} /><Button type="submit" className="min-h-11">Reopen sign-ups</Button></form>}
+            {canManage && allowedNext.includes('draft') && (
+              <ConfirmSubmit
+                action={restoreEventAction} hidden={{ slug }}
+                label="Restore" title="Restore this event?" confirmLabel="Restore"
+                description="It goes back to draft so you can check it before publishing."
+              />
+            )}
+            {canManage && allowedNext.includes('closed') && (
+              <ConfirmSubmit
+                action={closeEventAction} hidden={{ slug }} variant="outline"
+                label="Close sign-ups" title="Close sign-ups?" confirmLabel="Close sign-ups"
+                description="Sign-ups stop. The event stays listed and in calendars."
+              />
+            )}
+            {canManage && allowedNext.includes('cancelled') && (
+              <ConfirmSubmit
+                action={cancelEventAction} hidden={{ slug }} variant="destructive"
+                label="Cancel event" title="Cancel this event?" confirmLabel="Cancel event"
+                description={`Everyone signed up (${peopleCount}) gets an e-mail that it's cancelled and their sign-up is cleared. You can restore it later.`}
+              />
+            )}
+            {canManage && allowedNext.includes('archived') && (
+              <ConfirmSubmit
+                action={archiveEventAction} hidden={{ slug }} variant="outline"
+                label="Archive" title="Archive this event?" confirmLabel="Archive"
+                description="It disappears from Events. You can restore it from 'Archived and cancelled'."
+              />
+            )}
           </div>
           {canManage && reinvitable.length > 0 && (
             <form action={reinviteAction} className="flex flex-col items-start gap-3 border-t border-white/15 pt-4">
@@ -209,9 +239,11 @@ export default async function EventDetailPage({
             <p className={cn('truncate text-base font-semibold', mySignup && 'text-sun')}>
               {mySignup ? (mySignup.status === 'going' ? 'You have a place' : 'On the waitlist') : `${goingSeats} going`}
             </p>
-            <p className="truncate text-sm text-white/70">{mySignup ? counts : waitlistSeats > 0 ? `${waitlistSeats} on the waitlist` : 'Be one of them'}</p>
+            <p className="truncate text-sm text-white/70">
+              {mySignup ? counts : project.status === 'closed' ? 'Sign-ups closed' : waitlistSeats > 0 ? `${waitlistSeats} on the waitlist` : 'Be one of them'}
+            </p>
           </div>
-          <div className="shrink-0">{signupForm('default')}</div>
+          {project.status === 'published' && <div className="shrink-0">{signupForm('default')}</div>}
         </div>
       )}
     </AppShell>

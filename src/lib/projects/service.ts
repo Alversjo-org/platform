@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import type { EventDetails, Project, ProjectStatus } from '@/db/schema';
 import { bookEventAreas } from '@/lib/areas/booking-service';
 import { logDecision } from '@/lib/decision-log';
 import { upsertEventDetails } from '@/lib/events/details-service';
 import type { EventFormValues } from '@/lib/events/event-form';
+import { isMemberAdmin, type SessionUser } from '@/lib/session';
 import { slugCandidates, slugify } from '@/lib/slug';
 
 export class ProjectNotFoundError extends Error {
@@ -45,6 +46,24 @@ export async function listDraftEventsForUser(db: Db, userId: string): Promise<{ 
       eq(schema.project.status, 'draft'),
       eq(schema.projectMember.userId, userId),
     ))
+    .orderBy(desc(schema.project.updatedAt));
+}
+
+/** Cancelled and archived events the user may restore: those they lead, or all of them for an admin. Newest change first. */
+export async function listHiddenEventsForManager(db: Db, user: SessionUser): Promise<{ project: Project; details: EventDetails | null }[]> {
+  const hidden = and(eq(schema.project.kind, 'event'), inArray(schema.project.status, ['cancelled', 'archived']));
+  if (isMemberAdmin(user)) {
+    return db.select({ project: schema.project, details: schema.eventDetails })
+      .from(schema.project)
+      .leftJoin(schema.eventDetails, eq(schema.eventDetails.projectId, schema.project.id))
+      .where(hidden)
+      .orderBy(desc(schema.project.updatedAt));
+  }
+  return db.select({ project: schema.project, details: schema.eventDetails })
+    .from(schema.project)
+    .innerJoin(schema.projectMember, eq(schema.projectMember.projectId, schema.project.id))
+    .leftJoin(schema.eventDetails, eq(schema.eventDetails.projectId, schema.project.id))
+    .where(and(hidden, eq(schema.projectMember.userId, user.id), eq(schema.projectMember.role, 'lead')))
     .orderBy(desc(schema.project.updatedAt));
 }
 
