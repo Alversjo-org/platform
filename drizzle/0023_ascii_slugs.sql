@@ -1,4 +1,4 @@
--- Rewrite non-ASCII slugs to ASCII; on collision append -2, -3, ...
+-- Mirrors slugify() in src/lib/slug.ts (Latin-1 Supplement + Latin Extended-A). Rewrite non-ASCII slugs to ASCII; on collision append -2, -3, ...
 DO $$
 DECLARE
   r record;
@@ -8,8 +8,8 @@ DECLARE
 BEGIN
   FOR r IN SELECT id, slug FROM project WHERE slug ~ '[^a-z0-9-]' ORDER BY slug, id LOOP
     base := lower(r.slug);
-    base := replace(replace(replace(replace(base, 'æ', 'ae'), 'ß', 'ss'), 'œ', 'oe'), 'ø', 'o');
-    base := translate(base, 'åäöéèêëüúùíìóòáàçđł', 'aaoeeeeuuuiioaacdl');
+    base := replace(replace(replace(replace(replace(base, 'æ', 'ae'), 'ß', 'ss'), 'œ', 'oe'), 'ĳ', 'ij'), 'ø', 'o');
+    base := translate(base, 'đłàáâãäåçèéêëìíîïñòóôõöùúûüýÿāăąćĉċčďēĕėęěĝğġģĥĩīĭįĵķĺļľńņňōŏőŕŗřśŝşšţťũūŭůűųŵŷźżžſ', 'dlaaaaaaceeeeiiiinooooouuuuyyaaaccccdeeeeegggghiiiijklllnnnooorrrssssttuuuuuuwyzzzs');
     base := regexp_replace(base, '[^a-z0-9-]+', '-', 'g');
     base := regexp_replace(base, '-{2,}', '-', 'g');
     base := trim(both '-' from base);
@@ -33,8 +33,8 @@ DECLARE
 BEGIN
   FOR r IN SELECT id, slug FROM wiki_page WHERE slug ~ '[^a-z0-9-]' ORDER BY slug, id LOOP
     base := lower(r.slug);
-    base := replace(replace(replace(replace(base, 'æ', 'ae'), 'ß', 'ss'), 'œ', 'oe'), 'ø', 'o');
-    base := translate(base, 'åäöéèêëüúùíìóòáàçđł', 'aaoeeeeuuuiioaacdl');
+    base := replace(replace(replace(replace(replace(base, 'æ', 'ae'), 'ß', 'ss'), 'œ', 'oe'), 'ĳ', 'ij'), 'ø', 'o');
+    base := translate(base, 'đłàáâãäåçèéêëìíîïñòóôõöùúûüýÿāăąćĉċčďēĕėęěĝğġģĥĩīĭįĵķĺļľńņňōŏőŕŗřśŝşšţťũūŭůűųŵŷźżžſ', 'dlaaaaaaceeeeiiiinooooouuuuyyaaaccccdeeeeegggghiiiijklllnnnooorrrssssttuuuuuuwyzzzs');
     base := regexp_replace(base, '[^a-z0-9-]+', '-', 'g');
     base := regexp_replace(base, '-{2,}', '-', 'g');
     base := trim(both '-' from base);
