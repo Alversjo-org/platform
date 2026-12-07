@@ -90,7 +90,9 @@ export default async function EventDetailPage({
       )}
     </div>
   );
-  const signupForm = (size: 'lg' | 'default') => project.status === 'published' && (
+  const signupForm = (size: 'lg' | 'default') => project.status === 'closed' ? (
+    <p className="text-center text-sm font-semibold text-white/70">Sign-ups closed</p>
+  ) : project.status === 'published' && (
     mySignup ? (
       <form action={cancelSignupAction}>
         <input type="hidden" name="slug" value={slug} />
@@ -189,7 +191,7 @@ export default async function EventDetailPage({
       )}
 
       {/* Phones: Sign up lives in a bar fixed to the bottom, in place of the tab bar. */}
-      {project.status === 'published' && (
+      {(project.status === 'published' || project.status === 'closed') && (
         <div className="glass fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-[32px] p-4 md:hidden">
           {!mySignup && stack.length > 0 && <div className="shrink-0">{avatars}</div>}
           <div className="min-w-0 flex-1">

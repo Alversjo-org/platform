@@ -88,6 +88,29 @@ describe('transitionStatus', () => {
     const p = await createEvent(db, { title: 'Draft only', summary: '', ownerUserId: 'u1' });
     await expect(transitionStatus(db, { projectId: p.id, to: 'cancelled', actorUserId: 'u1' })).rejects.toBeInstanceOf(InvalidTransitionError);
   });
+
+  it('allows the reversible transitions and still rejects archived to published', async () => {
+    const p = await draftEventWithDetailsAndArea(db);
+    const step = (to: 'draft' | 'published' | 'cancelled' | 'closed' | 'archived') => transitionStatus(db, { projectId: p.id, to, actorUserId: 'u1' });
+    await step('published');
+    await step('cancelled');
+    expect((await step('draft')).status).toBe('draft');
+    await step('published');
+    await step('closed');
+    expect((await step('published')).status).toBe('published');
+    await step('closed');
+    await step('archived');
+    await expect(step('published')).rejects.toBeInstanceOf(InvalidTransitionError);
+    expect((await step('draft')).status).toBe('draft');
+  });
+
+  it('keeps the first publishedAt across close and reopen', async () => {
+    const p = await draftEventWithDetailsAndArea(db);
+    const first = await transitionStatus(db, { projectId: p.id, to: 'published', actorUserId: 'u1' });
+    await transitionStatus(db, { projectId: p.id, to: 'closed', actorUserId: 'u1' });
+    const again = await transitionStatus(db, { projectId: p.id, to: 'published', actorUserId: 'u1' });
+    expect(again.publishedAt).toEqual(first.publishedAt);
+  });
 });
 
 describe('duplicateEvent', () => {

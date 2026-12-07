@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import type { ProjectStatus } from '@/db/schema';
+import { VISIBLE_EVENT_STATUSES } from './service';
 import { isMemberAdmin, type SessionUser } from '@/lib/session';
 
 export class NotAuthorizedError extends Error {
@@ -25,7 +26,7 @@ export async function assertEventPermission(
   if (!allowed) throw new NotAuthorizedError(permission);
 }
 
-/** A published event is visible to anyone; any other status only to an organiser (or member-admin/admin). */
+/** A published or closed event is visible to anyone; any other status only to an organiser (or member-admin/admin). */
 export function canViewEvent(status: ProjectStatus, role: 'lead' | 'cocreator' | 'override' | null): boolean {
-  return status === 'published' || role !== null;
+  return VISIBLE_EVENT_STATUSES.includes(status) || role !== null;
 }

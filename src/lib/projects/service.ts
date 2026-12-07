@@ -110,10 +110,13 @@ export async function duplicateEvent(db: Db, input: { sourceProjectId: string; a
 export const ALLOWED_TRANSITIONS: Record<ProjectStatus, ProjectStatus[]> = {
   draft: ['published', 'archived'],
   published: ['cancelled', 'closed'],
-  cancelled: ['archived'],
-  closed: ['archived'],
-  archived: [],
+  cancelled: ['draft', 'archived'],
+  closed: ['published', 'archived'],
+  archived: ['draft'],
 };
+
+/** Statuses an event is publicly listed and viewable in; closed events stay visible with sign-ups shut. */
+export const VISIBLE_EVENT_STATUSES: ProjectStatus[] = ['published', 'closed'];
 
 export async function transitionStatus(db: Db, input: { projectId: string; to: ProjectStatus; actorUserId: string }): Promise<Project> {
   const current = await getProject(db, input.projectId);
@@ -123,7 +126,7 @@ export async function transitionStatus(db: Db, input: { projectId: string; to: P
     if (!details) throw new IncompleteEventError('missing event details');
   }
   const [row] = await db.update(schema.project)
-    .set({ status: input.to, publishedAt: input.to === 'published' ? new Date() : current.publishedAt, updatedAt: new Date() })
+    .set({ status: input.to, publishedAt: input.to === 'published' ? (current.publishedAt ?? new Date()) : current.publishedAt, updatedAt: new Date() })
     .where(eq(schema.project.id, input.projectId))
     .returning();
   await logDecision(db, { entity: 'project', entityId: input.projectId, actorUserId: input.actorUserId, action: 'status_change', diff: { from: current.status, to: input.to } });

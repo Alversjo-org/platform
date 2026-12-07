@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, gt, lt, ne } from 'drizzle-orm';
+import { and, eq, gt, inArray, lt, ne } from 'drizzle-orm';
+import { VISIBLE_EVENT_STATUSES } from '@/lib/projects/service';
 import { schema, type Db } from '@/db';
 import type { EventArea } from '@/db/schema';
 
@@ -56,7 +57,7 @@ export async function listUpcomingAreaBookings(db: Db, now: Date): Promise<Upcom
     from: schema.eventArea.from, to: schema.eventArea.to,
   }).from(schema.eventArea)
     .innerJoin(schema.project, eq(schema.project.id, schema.eventArea.eventProjectId))
-    .where(and(gt(schema.eventArea.to, now), eq(schema.project.status, 'published')))
+    .where(and(gt(schema.eventArea.to, now), inArray(schema.project.status, VISIBLE_EVENT_STATUSES)))
     .orderBy(schema.eventArea.from);
 }
 

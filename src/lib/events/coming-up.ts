@@ -1,4 +1,5 @@
 import { and, asc, eq, gte, inArray } from 'drizzle-orm';
+import { VISIBLE_EVENT_STATUSES } from '@/lib/projects/service';
 import { schema, type Db } from '@/db';
 
 export type EventSummary = {
@@ -49,7 +50,7 @@ export async function listPublishedEvents(db: Db): Promise<EventSummary[]> {
   const events = await db.select(eventColumns)
     .from(schema.project)
     .innerJoin(schema.eventDetails, eq(schema.eventDetails.projectId, schema.project.id))
-    .where(and(eq(schema.project.kind, 'event'), eq(schema.project.status, 'published')))
+    .where(and(eq(schema.project.kind, 'event'), inArray(schema.project.status, VISIBLE_EVENT_STATUSES)))
     .orderBy(asc(schema.eventDetails.startsAt));
   return summarizeEvents(db, events);
 }
@@ -59,7 +60,7 @@ export async function listComingUp(db: Db, now: Date, limit = 3): Promise<EventS
   const events = await db.select(eventColumns)
     .from(schema.project)
     .innerJoin(schema.eventDetails, eq(schema.eventDetails.projectId, schema.project.id))
-    .where(and(eq(schema.project.kind, 'event'), eq(schema.project.status, 'published'), gte(schema.eventDetails.startsAt, now)))
+    .where(and(eq(schema.project.kind, 'event'), inArray(schema.project.status, VISIBLE_EVENT_STATUSES), gte(schema.eventDetails.startsAt, now)))
     .orderBy(asc(schema.eventDetails.startsAt))
     .limit(limit);
   return summarizeEvents(db, events);
