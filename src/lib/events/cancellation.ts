@@ -1,10 +1,17 @@
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, count, eq, inArray, isNull } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import type { Project } from '@/db/schema';
 import { logDecision } from '@/lib/decision-log';
 import { transitionStatus } from '@/lib/projects/service';
 
 export type Member = { userId: string; email: string };
+
+/** How many people cancelling would clear and e-mail: the event's going and waitlist sign-ups. */
+export async function countActiveSignups(db: Db, projectId: string): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(schema.eventSignup)
+    .where(and(eq(schema.eventSignup.eventProjectId, projectId), inArray(schema.eventSignup.status, ['going', 'waitlist'])));
+  return Number(row?.n ?? 0);
+}
 
 /**
  * Cancels an event and clears its going/waitlist sign-ups in one transaction.

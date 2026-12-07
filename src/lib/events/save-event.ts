@@ -1,6 +1,6 @@
 import { type Db } from '@/db';
 import { syncEventAreas, type AreaOverlapWarning } from '@/lib/areas/booking-service';
-import { setProjectGroup, updateProjectMeta } from '@/lib/projects/service';
+import { ALLOWED_TRANSITIONS, getProject, InvalidTransitionError, setProjectGroup, transitionStatus, updateProjectMeta } from '@/lib/projects/service';
 import { getEventDetails, upsertEventDetails } from './details-service';
 import type { EventFormValues } from './event-form';
 
@@ -32,4 +32,20 @@ export async function saveEvent(
       newSpan: { from: values.details.startsAt, to: values.details.endsAt },
     });
   });
+}
+
+/**
+ * "Publish" on the edit form: saves the form, then publishes. The transition is checked before
+ * anything is written, and a failing save throws before the status changes, so a failure never
+ * leaves a published event with the old content. Callers own the permission and consent checks.
+ */
+export async function saveAndPublishEvent(
+  db: Db,
+  input: { projectId: string; values: EventFormValues; actorUserId: string },
+): Promise<{ overlaps: AreaOverlapWarning[] }> {
+  const current = await getProject(db, input.projectId);
+  if (!ALLOWED_TRANSITIONS[current.status].includes('published')) throw new InvalidTransitionError(current.status, 'published');
+  const result = await saveEvent(db, { projectId: input.projectId, values: input.values });
+  await transitionStatus(db, { projectId: input.projectId, to: 'published', actorUserId: input.actorUserId });
+  return result;
 }

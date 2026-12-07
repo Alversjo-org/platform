@@ -5,7 +5,8 @@ import { listEventAreas, syncEventAreas } from '@/lib/areas/booking-service';
 import { InvalidCapacityError } from '@/lib/events/details-service';
 import { combineStockholmDateAndTime } from '@/lib/timezone';
 import type { EventFormValues } from './event-form';
-import { InvalidEventSpanError, saveEvent } from './save-event';
+import { InvalidTransitionError } from '@/lib/projects/service';
+import { InvalidEventSpanError, saveAndPublishEvent, saveEvent } from './save-event';
 
 const oldFrom = combineStockholmDateAndTime('2026-12-07', '19:00');
 const oldTo = combineStockholmDateAndTime('2026-12-07', '20:30');
@@ -129,5 +130,35 @@ describe('saveEvent and syncEventAreas', () => {
     const rows = await listEventAreas(db, 'e1');
     expect(rows.map((b) => b.id)).toEqual(['b-kitchen']);
     expect(rows[0].from).toEqual(oldFrom);
+  });
+
+  const project = async (id: string) => (await db.select().from(schema.project).where(eq(schema.project.id, id)))[0];
+
+  it('saveAndPublishEvent saves the new title, date and areas, then publishes', async () => {
+    await saveAndPublishEvent(db, { projectId: 'e1', values: values({ title: 'New title', areaIds: ['kitchen'] }), actorUserId: 'u1' });
+    const p = await project('e1');
+    expect(p.status).toBe('published');
+    expect(p.title).toBe('New title');
+    const [d] = await db.select().from(schema.eventDetails).where(eq(schema.eventDetails.projectId, 'e1'));
+    expect(d.startsAt).toEqual(newFrom);
+    expect((await listEventAreas(db, 'e1')).map((b) => b.areaId)).toEqual(['kitchen']);
+  });
+
+  it('saveAndPublishEvent publishes nothing when saving fails', async () => {
+    await expect(saveAndPublishEvent(db, {
+      projectId: 'e1', values: values({ title: 'New title' }, { startsAt: newTo, endsAt: newFrom }), actorUserId: 'u1',
+    })).rejects.toBeInstanceOf(InvalidEventSpanError);
+    const p = await project('e1');
+    expect(p.status).toBe('draft');
+    expect(p.title).toBe('Old title');
+  });
+
+  it('saveAndPublishEvent saves nothing when the event cannot be published', async () => {
+    await db.update(schema.project).set({ status: 'archived' }).where(eq(schema.project.id, 'e1'));
+    await expect(saveAndPublishEvent(db, { projectId: 'e1', values: values({ title: 'New title' }), actorUserId: 'u1' }))
+      .rejects.toBeInstanceOf(InvalidTransitionError);
+    const p = await project('e1');
+    expect(p.status).toBe('archived');
+    expect(p.title).toBe('Old title');
   });
 });

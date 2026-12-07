@@ -1,0 +1,202 @@
+'use client';
+
+import { useActionState, useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { AreaBookingList, type AreaBookingRow } from '@/components/events/area-booking-list';
+import { ConfirmSubmit } from '@/components/events/confirm-submit';
+import { EventFields, rawReaders } from '@/components/events/event-fields';
+import { archiveEventAction, cancelEventAction, closeEventAction, publishAction } from '@/app/events/[slug]/actions';
+import { saveEventAction, type EventEditState } from '@/app/events/[slug]/edit/actions';
+import type { Area, ProjectGroup, ProjectStatus } from '@/db/schema';
+import type { EventFormRaw } from '@/lib/events/event-form';
+
+const LEAVE_MESSAGE = 'You have unsaved changes. Leave anyway?';
+
+/** The form's current values as a stable string; empty values are skipped so opening an empty optional section is not a change. */
+function snapshot(form: HTMLFormElement): string {
+  const pairs: string[] = [];
+  for (const [k, v] of new FormData(form)) {
+    if (typeof v !== 'string' || v === '' || k.startsWith('$ACTION')) continue;
+    pairs.push(`${k}=${v}`);
+  }
+  return pairs.sort().join('&');
+}
+
+type Props = {
+  slug: string;
+  status: ProjectStatus;
+  allowedNext: ProjectStatus[];
+  canManage: boolean;
+  /** Going + waitlist sign-ups: the people a cancellation e-mails. */
+  signupCount: number;
+  /** The saved event as raw form input. */
+  initial: EventFormRaw;
+  projectGroups: ProjectGroup[];
+  bookings: AreaBookingRow[];
+  unbookedAreas: Area[];
+};
+
+/**
+ * The edit page: every content field in one form with one Save (and Publish for drafts, which saves
+ * first). Tracks unsaved changes: leaving asks first and the status buttons wait for a save.
+ */
+export function EventEditForm({ slug, status, allowedNext, canManage, signupCount, initial, projectGroups, bookings, unbookedAreas }: Props) {
+  const [state, formAction, pending] = useActionState<EventEditState, FormData>(saveEventAction, {});
+  const formRef = useRef<HTMLFormElement>(null);
+  const baseline = useRef<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [savedShownFor, setSavedShownFor] = useState<number | undefined>(undefined);
+
+  // After an error or a save the server returns the submitted input, so the fields are re-filled from it.
+  const source = state.raw ?? initial;
+  const errors = state.errors ?? {};
+  const hasFieldErrors = Object.keys(errors).some((k) => k !== 'form');
+  const formKey = JSON.stringify([state.raw ?? null, state.errors ?? null, state.savedAt ?? null]);
+  const { list } = rawReaders(source);
+  const wantedAreaIds = list('areaIds');
+  const removedAreaIds = state.raw ? bookings.filter((b) => !wantedAreaIds.includes(b.areaId)).map((b) => b.areaId) : [];
+  const bookingsKey = bookings.map((b) => `${b.id}:${b.spanLabel}`).join('|');
+
+  const recompute = useCallback(() => {
+    // Deferred so React has re-rendered (e.g. a removed area's hidden input is gone) before comparing.
+    setTimeout(() => {
+      const form = formRef.current;
+      if (form && baseline.current !== null) setDirty(snapshot(form) !== baseline.current);
+    }, 0);
+  }, []);
+
+  // A fresh mount or a successful save sets what "unchanged" means; after an error the input stays dirty.
+  useEffect(() => {
+    const form = formRef.current;
+    if (!form) return;
+    if (!state.errors) baseline.current = snapshot(form);
+    recompute();
+    if (state.errors) {
+      const first = form.querySelector<HTMLElement>('[aria-invalid="true"]');
+      if (first) first.focus();
+      else form.scrollIntoView({ block: 'start' });
+    }
+  }, [state, recompute]);
+
+  // A new booking list from the server (after saving) changes the form without an input event.
+  useEffect(() => { recompute(); }, [bookingsKey, recompute]);
+
+  useEffect(() => {
+    if (state.savedAt === undefined) return;
+    const savedAt = state.savedAt;
+    const t = setTimeout(() => setSavedShownFor(savedAt), 3000);
+    return () => clearTimeout(t);
+  }, [state.savedAt]);
+  const showSaved = state.saved && state.savedAt !== savedShownFor;
+
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.('a[href]');
+      if (!(a instanceof HTMLAnchorElement) || a.target === '_blank' || a.hasAttribute('download')) return;
+      if (!window.confirm(LEAVE_MESSAGE)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    document.addEventListener('click', onClick, true); // capture: runs before Next's <Link> handler
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      document.removeEventListener('click', onClick, true);
+    };
+  }, [dirty]);
+
+  const statusLocked = dirty || pending;
+  const people = `${signupCount} ${signupCount === 1 ? 'person' : 'people'}`;
+  const showStatusBar = canManage && (
+    (status === 'closed' && allowedNext.includes('published')) ||
+    allowedNext.includes('closed') || allowedNext.includes('cancelled') || allowedNext.includes('archived')
+  );
+
+  return (
+    <div className="space-y-6">
+      {showStatusBar && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-2">
+            {status === 'closed' && allowedNext.includes('published') && (
+              <form action={publishAction}>
+                <input type="hidden" name="slug" value={slug} />
+                <Button type="submit" className="min-h-11" disabled={statusLocked}>Reopen sign-ups</Button>
+              </form>
+            )}
+            {allowedNext.includes('closed') && (
+              <ConfirmSubmit
+                action={closeEventAction} hidden={{ slug }} variant="outline" disabled={statusLocked}
+                label="Close sign-ups" title="Close sign-ups?" confirmLabel="Close sign-ups"
+                description="Sign-ups stop. The event stays listed and in calendars."
+              />
+            )}
+            {allowedNext.includes('cancelled') && (
+              <ConfirmSubmit
+                action={cancelEventAction} hidden={{ slug }} variant="destructive" disabled={statusLocked}
+                label="Cancel event" title="Cancel this event?" confirmLabel="Cancel event"
+                description={`Everyone signed up (${people}) gets an e-mail that it's cancelled and their sign-up is cleared. You can restore it later.`}
+              />
+            )}
+            {allowedNext.includes('archived') && (
+              <ConfirmSubmit
+                action={archiveEventAction} hidden={{ slug }} variant="outline" disabled={statusLocked}
+                label="Archive" title="Archive this event?" confirmLabel="Archive"
+                description="It disappears from Events. You can restore it from 'Archived and cancelled'."
+              />
+            )}
+          </div>
+          {dirty && <p className="text-sm text-ink-soft">Save your changes first</p>}
+        </div>
+      )}
+
+      <form key={formKey} ref={formRef} action={formAction} onInput={recompute} onChange={recompute} onClick={recompute} className="space-y-6">
+        <input type="hidden" name="slug" value={slug} />
+        {(errors.form || hasFieldErrors) && (
+          <Alert variant="destructive" role="alert">
+            <AlertDescription>
+              {errors.form ?? 'Please fix the highlighted fields. Nothing was saved, and everything you entered is still here.'}
+              {errors.form && hasFieldErrors && <> Please also fix the highlighted fields.</>}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        <EventFields source={source} errors={errors} projectGroups={projectGroups} />
+
+        <Card>
+          <CardHeader><CardTitle>Areas</CardTitle></CardHeader>
+          <CardContent>
+            <AreaBookingList
+              key={bookingsKey}
+              bookings={bookings}
+              unbookedAreas={unbookedAreas}
+              defaultRemovedAreaIds={removedAreaIds}
+              defaultCheckedAreaIds={state.raw ? wantedAreaIds : []}
+            />
+          </CardContent>
+        </Card>
+
+        {state.saved && state.warning && <Alert><AlertDescription>{state.warning}</AlertDescription></Alert>}
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" name="intent" value="save" size="lg" className="min-h-11 w-full sm:w-auto" disabled={pending}>
+            {pending ? 'Saving…' : 'Save'}
+          </Button>
+          {canManage && status === 'draft' && (
+            <Button type="submit" name="intent" value="publish" size="lg" variant="outline" className="min-h-11 w-full sm:w-auto" disabled={pending}>
+              Publish
+            </Button>
+          )}
+          <p role="status" aria-live="polite" className="text-sm font-medium">
+            {showSaved ? (state.published ? 'Saved and published' : 'Saved') : ''}
+          </p>
+        </div>
+      </form>
+    </div>
+  );
+}

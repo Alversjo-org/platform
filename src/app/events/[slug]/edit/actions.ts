@@ -3,81 +3,68 @@
 import { revalidatePath } from 'next/cache';
 import { notFound, redirect } from 'next/navigation';
 import { getDb } from '@/db';
-import { getEventDetails, InvalidCapacityError, upsertEventDetails } from '@/lib/events/details-service';
-import { parseEventDetailsForm } from '@/lib/events/parse-details-form';
-import { bookEventAreas, removeEventArea } from '@/lib/areas/booking-service';
+import { InvalidCapacityError } from '@/lib/events/details-service';
+import { formDataToRaw, parseEventForm, type EventFormState } from '@/lib/events/event-form';
+import { InvalidEventSpanError, saveAndPublishEvent, saveEvent } from '@/lib/events/save-event';
 import { assertEventPermission, NotAuthorizedError } from '@/lib/projects/authorization';
-import { getProjectBySlug, setProjectGroup, updateProjectMeta } from '@/lib/projects/service';
-import { requireEventAccess } from '@/lib/session';
+import { getProjectBySlug, IncompleteEventError, InvalidTransitionError } from '@/lib/projects/service';
+import { requireEventAccess, requirePublicMember } from '@/lib/session';
 
-async function loadEditableProject(slug: string) {
+export type EventEditState = EventFormState & {
+  saved?: boolean;
+  /** Set on each successful save so the client can tell two saves apart. */
+  savedAt?: number;
+  published?: boolean;
+  /** Overlap warnings from booking areas, shown after saving. */
+  warning?: string;
+};
+
+/**
+ * The edit page's one form. `intent=save` saves everything in one transaction; `intent=publish`
+ * (drafts) also needs consent and the manage permission, saves, then publishes — if saving fails
+ * nothing is published and the form keeps the input.
+ */
+export async function saveEventAction(_prev: EventEditState, formData: FormData): Promise<EventEditState> {
+  const slug = String(formData.get('slug'));
+  const publish = formData.get('intent') === 'publish';
   const user = await requireEventAccess();
   const db = await getDb();
   const project = await getProjectBySlug(db, slug);
   if (!project) notFound();
+  if (publish) await requirePublicMember(user, 'events', `/events/${slug}/edit`); // publishing puts your name behind the event
   try {
-    await assertEventPermission(db, project.id, user, 'editDetails');
+    await assertEventPermission(db, project.id, user, publish ? 'manage' : 'editDetails');
   } catch (e) {
-    if (e instanceof NotAuthorizedError) redirect('/events');
+    if (!(e instanceof NotAuthorizedError)) throw e;
+    if (!publish) redirect('/events');
+    return { errors: { form: 'Only the event lead can publish. Your changes are not saved yet.' }, raw: formDataToRaw(formData) };
+  }
+
+  const parsed = parseEventForm(formData);
+  if (!parsed.ok) return { errors: parsed.errors, raw: parsed.raw };
+
+  let overlaps;
+  try {
+    ({ overlaps } = publish
+      ? await saveAndPublishEvent(db, { projectId: project.id, values: parsed.value, actorUserId: user.id })
+      : await saveEvent(db, { projectId: project.id, values: parsed.value }));
+  } catch (e) {
+    const raw = formDataToRaw(formData);
+    if (e instanceof InvalidEventSpanError) return { errors: { endsDate: e.message }, raw };
+    if (e instanceof InvalidCapacityError) return { errors: { capacity: e.message }, raw };
+    if (e instanceof InvalidTransitionError || e instanceof IncompleteEventError) return { errors: { form: e.message }, raw };
     throw e;
   }
-  return { db, project };
-}
 
-export async function updateEventMetaAction(formData: FormData) {
-  const slug = String(formData.get('slug'));
-  const { db, project } = await loadEditableProject(slug);
-  await updateProjectMeta(db, {
-    projectId: project.id,
-    title: String(formData.get('title') ?? '').trim(),
-    summary: String(formData.get('summary') ?? '').trim(),
-    body: String(formData.get('body') ?? '').trim(),
-  });
   revalidatePath(`/events/${slug}/edit`);
-  redirect(`/events/${slug}/edit`);
-}
-
-export async function setProjectGroupAction(formData: FormData) {
-  const slug = String(formData.get('slug'));
-  const { db, project } = await loadEditableProject(slug);
-  const projectGroupIdRaw = String(formData.get('projectGroupId') ?? '').trim();
-  await setProjectGroup(db, { projectId: project.id, projectGroupId: projectGroupIdRaw === '' ? null : projectGroupIdRaw });
-  revalidatePath(`/events/${slug}/edit`);
-  redirect(`/events/${slug}/edit`);
-}
-
-export async function updateEventDetailsAction(formData: FormData) {
-  const slug = String(formData.get('slug'));
-  const { db, project } = await loadEditableProject(slug);
-  try {
-    await upsertEventDetails(db, { projectId: project.id, ...parseEventDetailsForm(formData) });
-  } catch (e) {
-    if (e instanceof InvalidCapacityError) redirect(`/events/${slug}/edit?error=${encodeURIComponent(e.message)}`);
-    throw e;
-  }
-  revalidatePath(`/events/${slug}/edit`);
-  redirect(`/events/${slug}/edit`);
-}
-
-export async function bookAreasAction(formData: FormData) {
-  const slug = String(formData.get('slug'));
-  const { db, project } = await loadEditableProject(slug);
-  const details = await getEventDetails(db, project.id);
-  if (!details) redirect(`/events/${slug}/edit?error=${encodeURIComponent('Save the event details before booking areas.')}`);
-  const areaIds = formData.getAll('areaIds').map(String);
-  const { overlaps } = await bookEventAreas(db, { eventProjectId: project.id, areaIds, from: details.startsAt, to: details.endsAt });
-  revalidatePath(`/events/${slug}/edit`);
-  if (overlaps.length > 0) {
-    const names = [...new Set(overlaps.map((o) => o.eventTitle))].join(', ');
-    redirect(`/events/${slug}/edit?warning=${encodeURIComponent(`Also booked by: ${names}`)}`);
-  }
-  redirect(`/events/${slug}/edit`);
-}
-
-export async function removeAreaAction(formData: FormData) {
-  const slug = String(formData.get('slug'));
-  const { db, project } = await loadEditableProject(slug);
-  await removeEventArea(db, { eventAreaId: String(formData.get('eventAreaId')), eventProjectId: project.id });
-  revalidatePath(`/events/${slug}/edit`);
-  redirect(`/events/${slug}/edit`);
+  revalidatePath(`/events/${slug}`);
+  revalidatePath('/events');
+  const names = [...new Set(overlaps.map((o) => o.eventTitle))];
+  return {
+    saved: true,
+    raw: formDataToRaw(formData), // re-fill the form with what was just saved
+    savedAt: Date.now(),
+    published: publish,
+    warning: names.length > 0 ? `Also booked by: ${names.join(', ')}` : undefined,
+  };
 }

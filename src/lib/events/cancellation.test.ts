@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
 import { InvalidTransitionError, transitionStatus } from '@/lib/projects/service';
-import { cancelEvent, listReinvitable, markReinvited } from './cancellation';
+import { cancelEvent, countActiveSignups, listReinvitable, markReinvited } from './cancellation';
 import { cancelSignup, signUp } from './signup-service';
 import { backOnNotice, cancelledNotice } from './notices';
 
@@ -42,6 +42,12 @@ describe('cancellation', () => {
     expect(await status('a')).toBe('event_cancelled');
     expect(await status('b')).toBe('event_cancelled');
     expect(await status('c')).toBe('cancelled');
+  });
+
+  it('counts the going and waitlist sign-ups a cancel would clear', async () => {
+    expect(await countActiveSignups(db, 'e1')).toBe(2);
+    await cancelEvent(db, { projectId: 'e1', actorUserId: 'owner' });
+    expect(await countActiveSignups(db, 'e1')).toBe(0);
   });
 
   it('a second cancel throws and clears nothing more', async () => {
