@@ -6,11 +6,11 @@ export type EventFormValues = {
   summary: string;
   body: string;
   projectGroupId: string | null;
-  details: Omit<UpsertEventDetailsInput, 'projectId'>;
+  details: Omit<UpsertEventDetailsInput, 'projectId' | 'onlineUrl'> & { onlineUrl: string | null };
   areaIds: string[];
 };
 
-export type EventFormField = 'title' | 'startsDate' | 'endsDate' | 'capacity' | 'signup' | 'form';
+export type EventFormField = 'title' | 'startsDate' | 'endsDate' | 'capacity' | 'signup' | 'onlineUrl' | 'form';
 export type EventFormErrors = Partial<Record<EventFormField, string>>;
 export type EventFormRaw = Record<string, string | string[]>;
 
@@ -22,6 +22,8 @@ export const TITLE_MAX_LENGTH = 200;
 export const END_AFTER_START_MESSAGE = 'The end must be after the start.';
 export const CAPACITY_MESSAGE = "Enter a capacity of 1 or more, or choose 'No limit'.";
 export const SIGNUP_ORDER_MESSAGE = 'Sign-up must open before it closes.';
+export const ONLINE_URL_MAX_LENGTH = 500;
+export const ONLINE_URL_MESSAGE = 'Enter a full link starting with https:// (or http://), or leave it empty.';
 
 /** Fields that may be submitted more than once and are always returned as a list in `raw`. */
 const LIST_FIELDS = new Set(['areaIds']);
@@ -40,6 +42,16 @@ function isCalendarDate(value: string): boolean {
 function isWallClock(value: string): boolean {
   const m = WALL_CLOCK_RE.exec(value);
   return !!m && isCalendarDate(m[1]) && TIME_RE.test(m[2]);
+}
+
+/** A web link a member can open: http(s) only, so a `javascript:` link can never end up on the page. */
+export function isWebLink(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch {
+    return false;
+  }
 }
 
 function text(fd: FormData, name: string): string {
@@ -96,6 +108,10 @@ export function parseEventForm(fd: FormData): ParseEventFormResult {
     errors.form = 'Enter a price of 0 or more.';
   }
 
+  const onlineUrl = text(fd, 'onlineUrl');
+  if (onlineUrl.length > ONLINE_URL_MAX_LENGTH) errors.onlineUrl = `Keep the online link to ${ONLINE_URL_MAX_LENGTH} characters or fewer.`;
+  else if (onlineUrl !== '' && !isWebLink(onlineUrl)) errors.onlineUrl = ONLINE_URL_MESSAGE;
+
   if (!errors.startsDate && !errors.endsDate && !errors.signup) {
     // Inputs are well-formed here, so the existing details parser cannot produce invalid dates.
     const details = parseEventDetailsForm(fd);
@@ -112,7 +128,7 @@ export function parseEventForm(fd: FormData): ParseEventFormResult {
           summary: text(fd, 'summary'),
           body: text(fd, 'body'),
           projectGroupId: projectGroupId === '' ? null : projectGroupId,
-          details,
+          details: { ...details, onlineUrl: onlineUrl === '' ? null : onlineUrl },
           areaIds: [...new Set(fd.getAll('areaIds').filter((v): v is string => typeof v === 'string' && v !== ''))],
         },
       };

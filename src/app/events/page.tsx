@@ -5,6 +5,7 @@ import { DateBlob, weekdayTime } from '@/components/date-blob';
 import { CalendarFeedButton } from '@/components/events/calendar-feed-button';
 import { ConfirmSubmit } from '@/components/events/confirm-submit';
 import { MonthCalendar } from '@/components/events/month-calendar';
+import { OnlineBadge } from '@/components/events/online-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { getDb } from '@/db';
@@ -38,7 +39,10 @@ function EventRow({ event, past = false }: { event: EventSummary; past?: boolean
     >
       <DateBlob date={event.startsAt} variant={past ? 'muted' : 'lantern'} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[17px] font-semibold md:text-lg">{event.title}</p>
+        <div className="flex min-w-0 items-center gap-2">
+          <p className="truncate text-[17px] font-semibold md:text-lg">{event.title}</p>
+          {event.online && <OnlineBadge />}
+        </div>
         <p className="truncate text-sm text-white/70">{meta(event)}</p>
       </div>
       <span aria-hidden className="hidden text-xl text-white/60 md:block">→</span>
@@ -72,7 +76,7 @@ export default async function EventsPage() {
   const events = await listPublishedEvents(db);
   const draftRows = await listDraftEventsForUser(db, user.id);
   const drafts = await summarizeEvents(db, draftRows.flatMap(({ project, details }) => details
-    ? [{ id: project.id, slug: project.slug, title: project.title, startsAt: details.startsAt, endsAt: details.endsAt }]
+    ? [{ id: project.id, slug: project.slug, title: project.title, startsAt: details.startsAt, endsAt: details.endsAt, online: details.onlineUrl !== null }]
     : []));
   const undated = draftRows.filter((r) => !r.details).map((r) => r.project);
   const hidden = await listHiddenEventsForManager(db, user);
@@ -106,7 +110,10 @@ export default async function EventsPage() {
                 <div key={e.slug} className="glass flex items-center gap-4 rounded-[24px] py-3 pr-3 pl-3 md:gap-5 md:rounded-[30px] md:py-3.5 md:pr-6 md:pl-3.5">
                   <DateBlob date={e.startsAt} variant="muted" />
                   <Link href={`/events/${e.slug}`} className="min-w-0 flex-1">
-                    <p className="truncate text-[17px] font-semibold md:text-lg">{e.title}</p>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <p className="truncate text-[17px] font-semibold md:text-lg">{e.title}</p>
+                      {e.online && <OnlineBadge />}
+                    </div>
                     <p className="truncate text-sm text-sun">Draft · only you can see this</p>
                   </Link>
                   <form action={publishAction} className="hidden md:block">

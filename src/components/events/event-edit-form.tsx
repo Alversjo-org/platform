@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AreaBookingList, type AreaBookingRow } from '@/components/events/area-booking-list';
 import { ConfirmSubmit } from '@/components/events/confirm-submit';
-import { EventFields, rawReaders } from '@/components/events/event-fields';
+import { EventFields, OnlineLinkField, rawReaders } from '@/components/events/event-fields';
 import { archiveEventAction, cancelEventAction, closeEventAction, publishAction } from '@/app/events/[slug]/actions';
 import { saveEventAction, type EventEditState } from '@/app/events/[slug]/edit/actions';
 import type { Area, ProjectGroup, ProjectStatus } from '@/db/schema';
@@ -178,6 +178,7 @@ export function EventEditForm({ slug, status, allowedNext, canManage, signupCoun
               defaultRemovedAreaIds={removedAreaIds}
               defaultCheckedAreaIds={state.raw ? wantedAreaIds : []}
             />
+            <div className="mt-6"><OnlineLinkField source={source} errors={errors} /></div>
           </CardContent>
         </Card>
 

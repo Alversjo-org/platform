@@ -45,4 +45,17 @@ describe('GET /events/members.ics', () => {
     expect(byUid.get('cancelled-recent')).toContain('STATUS:CANCELLED');
     expect(byUid.get('pub')).toMatch(/URL:\S+\/events\/pub\r\n/);
   });
+
+  it('says "Online (link on the event page)" for an online-only event and never contains the link', async () => {
+    const startsAt = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+    await db.insert(schema.project).values({ id: 'online', slug: 'online', title: 'Online talk', kind: 'event', status: 'published', ownerUserId: 'paid' });
+    await db.insert(schema.eventDetails).values({
+      projectId: 'online', startsAt, endsAt: new Date(startsAt.getTime() + 3600_000), hasCapacityLimit: false,
+      onlineUrl: 'https://meet.jit.si/alversjo-secret-room',
+    });
+    const body = (await (await feed('paid-token')).text()).replace(/\r\n /g, '');
+    const block = body.split('BEGIN:VEVENT').find((b) => b.includes('UID:online'))!;
+    expect(block).toContain('LOCATION:Online (link on the event page)');
+    expect(body).not.toContain('meet.jit.si');
+  });
 });

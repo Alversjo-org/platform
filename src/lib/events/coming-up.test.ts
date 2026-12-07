@@ -33,4 +33,17 @@ describe('listComingUp', () => {
     expect((await listPublishedEvents(db)).map((e) => e.slug)).toEqual(['pub', 'clo']);
     expect((await listComingUp(db, now)).map((e) => e.slug)).toEqual(['pub', 'clo']);
   });
+
+  it('marks events with an online link as online', async () => {
+    const db = await createDb('pglite://memory');
+    await db.insert(schema.user).values({ id: 'u1', email: 'a@example.org' });
+    await db.insert(schema.project).values(['online', 'onsite'].map((id) => ({ id, slug: id, title: id, kind: 'event' as const, status: 'published' as const, ownerUserId: 'u1' })));
+    await db.insert(schema.eventDetails).values([
+      { projectId: 'online', startsAt: new Date('2026-11-10T09:00:00Z'), endsAt: new Date('2026-11-10T10:00:00Z'), hasCapacityLimit: false, onlineUrl: 'https://meet.jit.si/alversjo' },
+      { projectId: 'onsite', startsAt: new Date('2026-11-11T09:00:00Z'), endsAt: new Date('2026-11-11T10:00:00Z'), hasCapacityLimit: false },
+    ]);
+    const list = await listPublishedEvents(db);
+    expect(list.map((e) => [e.slug, e.online])).toEqual([['online', true], ['onsite', false]]);
+    expect(JSON.stringify(list)).not.toContain('meet.jit.si');
+  });
 });

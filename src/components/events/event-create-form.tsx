@@ -5,7 +5,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { AddSectionToggle } from '@/components/events/add-section-toggle';
 import { AreaCheckboxes } from '@/components/events/area-checkboxes';
-import { EventFields, rawReaders } from '@/components/events/event-fields';
+import { EventFields, OnlineLinkField, rawReaders } from '@/components/events/event-fields';
 import type { Area, ProjectGroup } from '@/db/schema';
 import type { EventFormState } from '@/lib/events/event-form';
 
@@ -57,9 +57,12 @@ export function EventCreateForm({ action, areas, projectGroups, initialAreaId }:
         errors={errors}
         projectGroups={projectGroups}
         whenExtra={(
-          <AddSectionToggle label="+ Add area" defaultOpen={checkedAreaIds.length > 0}>
-            <AreaCheckboxes areas={areas} defaultCheckedAreaIds={checkedAreaIds} />
-          </AddSectionToggle>
+          <>
+            <AddSectionToggle label="+ Add area" defaultOpen={checkedAreaIds.length > 0}>
+              <AreaCheckboxes areas={areas} defaultCheckedAreaIds={checkedAreaIds} />
+            </AddSectionToggle>
+            <OnlineLinkField source={raw} errors={errors} />
+          </>
         )}
       />
 

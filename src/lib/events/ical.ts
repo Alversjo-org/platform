@@ -10,10 +10,19 @@ export type IcsEvent = {
   description: string;
   /** The event page. */
   url: string;
-  /** Area names, e.g. "Downtown, Bison South"; null when no areas are booked. */
+  /** Area names, e.g. "Downtown, Bison South", or ONLINE_LOCATION; null when neither applies. */
   location: string | null;
   status?: 'CONFIRMED' | 'CANCELLED';
 };
+
+/** LOCATION for an event with an online link and no areas. The link itself stays on the event page. */
+export const ONLINE_LOCATION = 'Online (link on the event page)';
+
+/** What a calendar entry says for where: the area names, else "Online (…)" when there is an online link, else nothing. */
+export function calendarLocation(areaNames: string | null, online: boolean): string | null {
+  if (areaNames) return areaNames;
+  return online ? ONLINE_LOCATION : null;
+}
 
 const MAX_OCTETS = 75;
 

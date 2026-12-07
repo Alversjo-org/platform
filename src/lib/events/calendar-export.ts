@@ -1,7 +1,7 @@
 import { asc, eq, inArray } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import type { EventDetails, Project } from '@/db/schema';
-import type { IcsEvent } from '@/lib/events/ical';
+import { calendarLocation, type IcsEvent } from '@/lib/events/ical';
 import { getUserByIcalToken } from '@/lib/members/service';
 import { canSeeEvents, rolesFor, type SessionUser } from '@/lib/session';
 
@@ -47,7 +47,10 @@ export async function areaNamesByEvent(db: Db, eventIds: string[]): Promise<Map<
   return new Map([...names].map(([id, list]) => [id, list.join(', ')]));
 }
 
-/** Title, time, summary, area names and the event page: never the online link. */
+/**
+ * Title, time, summary, area names and the event page: never the online link. Without areas an
+ * event with an online link says ONLINE_LOCATION; only whether a link exists is read here.
+ */
 export function toIcsEvent(project: Project, details: EventDetails, location: string | null): IcsEvent {
   return {
     uid: project.id,
@@ -56,7 +59,7 @@ export function toIcsEvent(project: Project, details: EventDetails, location: st
     endsAt: details.endsAt,
     description: project.summary,
     url: eventPageUrl(project.slug),
-    location,
+    location: calendarLocation(location, details.onlineUrl !== null),
     status: project.status === 'cancelled' ? 'CANCELLED' : 'CONFIRMED',
   };
 }
