@@ -16,7 +16,7 @@ export default async function NewWikiPage({ searchParams }: { searchParams: Prom
   const tree = await getPageTree(await getDb());
   return (
     <div>
-      <h1 className="mb-4 text-xl font-semibold">New wiki page</h1>
+      <h1 className="mb-4 text-xl font-semibold">New Manual page</h1>
       {error && <Alert variant="destructive" className="mb-4"><AlertDescription>{error}</AlertDescription></Alert>}
       <form action={createPageAction} className="max-w-xl space-y-4">
         <div className="space-y-2"><Label htmlFor="title">Title</Label><Input id="title" name="title" required /></div>

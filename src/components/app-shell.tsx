@@ -23,7 +23,7 @@ export async function loadProfile(userId: string) {
 }
 
 /**
- * Desktop nav links. Unpaid members only get the wiki (the first threshold is a paid membership);
+ * Desktop nav links. Unpaid members only get the Manual (the first threshold is a paid membership);
  * staff links are gated by role as before. Budget stands for all three finance pages.
  */
 export function desktopNavItems(user: SessionUser, paid: boolean): NavItem[] {
@@ -31,7 +31,7 @@ export function desktopNavItems(user: SessionUser, paid: boolean): NavItem[] {
     ...(paid ? [{ href: '/events', label: 'Events' }, { href: '/map', label: 'Map' }] : []),
     ...(paid && hasAnyRole(user, PLATFORM_CONTRIBUTOR_ROLES) ? [{ href: '/boxes', label: 'Boxes' }] : []),
     ...(paid ? [{ href: '/expenses', label: 'Outlays' }] : []),
-    { href: '/wiki', label: 'Wiki' },
+    { href: '/wiki', label: 'Manual' },
     ...(paid ? [{ href: '/tasks', label: 'Tasks' }, { href: '/wishlist', label: 'Wishlist' }] : []),
     ...(isMemberAdmin(user) ? [{ href: '/members', label: 'Members' }] : []),
     ...(hasAnyRole(user, ['admin', 'mapper']) ? [{ href: '/areas', label: 'Areas' }] : []),
@@ -50,7 +50,7 @@ const PAID_TABS: NavItem[] = [
 
 const UNPAID_TABS: NavItem[] = [
   { href: '/', label: 'Home' },
-  { href: '/wiki', label: 'Wiki' },
+  { href: '/wiki', label: 'Manual' },
   { href: '/more', label: 'More' },
 ];
 

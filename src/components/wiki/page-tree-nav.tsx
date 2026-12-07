@@ -16,9 +16,9 @@ function Branch({ nodes }: { nodes: WikiPageTreeNode[] }) {
 
 export function PageTreeNav({ tree, canEdit }: { tree: WikiPageTreeNode[]; canEdit: boolean }) {
   return (
-    <nav aria-label="Wiki pages" className="space-y-3">
+    <nav aria-label="Manual pages" className="space-y-3">
       <form action="/wiki/search" method="get" className="flex gap-1">
-        <input name="q" type="search" placeholder="Search the wiki" aria-label="Search the wiki" className="h-8 w-full min-w-0 rounded-md border bg-background px-2 text-sm" />
+        <input name="q" type="search" placeholder="Search the Manual" aria-label="Search the Manual" className="h-8 w-full min-w-0 rounded-md border bg-background px-2 text-sm" />
       </form>
       {canEdit && (
         <div className="space-y-1">
