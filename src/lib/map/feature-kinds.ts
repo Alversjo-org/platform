@@ -14,6 +14,8 @@ export const MAP_LAYERS = [
   { id: 'flood', label: 'Flood-prone spots', defaultOn: false },
   { id: 'neighbours', label: 'Neighbours', defaultOn: false },
   { id: 'sound', label: 'Sound zones', defaultOn: false },
+  // Not a feature layer: task pins (see lib/tasks/map-pins).
+  { id: 'tasks', label: 'Tasks', defaultOn: false },
 ] as const;
 export type MapLayerId = (typeof MAP_LAYERS)[number]['id'];
 

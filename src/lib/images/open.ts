@@ -13,10 +13,23 @@ export function isHeic(data: Buffer): boolean {
  * the HEVC codec), so HEIC photos are decoded to raw pixels first; libheif applies the photo's
  * rotation while decoding. Anything else, AVIF included, goes straight to sharp.
  */
-export async function openImage(data: Buffer): Promise<Sharp> {
+export async function openImage(data: Buffer, opts: { limitInputPixels?: number } = {}): Promise<Sharp> {
+  const limit = opts.limitInputPixels;
   if (isHeic(data)) {
-    const { width, height, data: pixels } = await decodeHeic({ buffer: data });
+    let width: number, height: number, pixels: Uint8ClampedArray;
+    if (limit === undefined) {
+      ({ width, height, data: pixels } = await decodeHeic({ buffer: data }));
+    } else {
+      // Dimensions are known before any pixel buffer is allocated, so check the cap first.
+      const images = await decodeHeic.all({ buffer: data });
+      try {
+        if (images[0].width * images[0].height > limit) throw new Error('Image exceeds the pixel limit');
+        ({ width, height, data: pixels } = await images[0].decode());
+      } finally {
+        images.dispose();
+      }
+    }
     return sharp(Buffer.from(pixels.buffer, pixels.byteOffset, pixels.byteLength), { raw: { width, height, channels: 4 } });
   }
-  return sharp(data);
+  return limit === undefined ? sharp(data) : sharp(data, { limitInputPixels: limit });
 }

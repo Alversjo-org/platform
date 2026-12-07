@@ -11,7 +11,9 @@ import { cn } from 'cn';
 import { DRONE_2026, SITE_ZOOM } from '@/lib/map/constants';
 import { FEATURE_KINDS, MAP_LAYERS, type MapLayerId } from '@/lib/map/feature-kinds';
 import type { MapFeatureData } from '@/lib/map/features';
+import type { MapViewParams } from '@/lib/map/view-params';
 import type { MapAreaData } from '@/lib/map/view-model';
+import type { TaskPin } from '@/lib/tasks/map-pins';
 import type { MapLayersState } from './base-map';
 import { RoundButton, ZoomButtons } from './map-controls';
 
@@ -22,7 +24,8 @@ const MapViewLeaflet = dynamic(() => import('./map-view-leaflet'), {
 });
 
 /** Swatch per layer: the colour of its first kind. */
-const LAYER_COLOR = Object.fromEntries(MAP_LAYERS.map((l) => [l.id, Object.values(FEATURE_KINDS).find((k) => k.layer === l.id)?.color ?? '#999'])) as Record<MapLayerId, string>;
+const TASKS_LAYER_COLOR = '#f59e0b';
+const LAYER_COLOR = Object.fromEntries(MAP_LAYERS.map((l) => [l.id, l.id === 'tasks' ? TASKS_LAYER_COLOR : Object.values(FEATURE_KINDS).find((k) => k.layer === l.id)?.color ?? '#999'])) as Record<MapLayerId, string>;
 const LAYER_LABEL: Partial<Record<MapLayerId, string>> = { places: 'Places', water: 'Lakes & water protection' };
 const ha = (n: number) => `${n.toLocaleString('sv-SE')} ha`;
 
@@ -36,13 +39,19 @@ function LayersIcon() {
   );
 }
 
-export function MapView({ areas, features, canEditFeatures, canEditOutlines, initialSelectedId = null }: {
+export function MapView({ areas, features, canEditFeatures, canEditOutlines, initialSelectedId = null, taskPins = [], initialView = null, initialLayers = [] }: {
   areas: MapAreaData[];
   features: MapFeatureData[];
   canEditFeatures: boolean;
   canEditOutlines: boolean;
   /** `/map?area=<id>`: open with that area's panel (coming back from its outline editor). */
   initialSelectedId?: string | null;
+  /** Open tasks with a place, for the Tasks layer. */
+  taskPins?: TaskPin[];
+  /** `/map?lat=&lon=` (validated): open centred here instead of on the whole land. */
+  initialView?: MapViewParams | null;
+  /** `/map?layers=` (validated ids): switched on in addition to the default layers. */
+  initialLayers?: MapLayerId[];
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(areas.some((a) => a.id === initialSelectedId) ? initialSelectedId : null);
   const [panel, setPanel] = useState<'none' | 'layers'>('none');
@@ -50,7 +59,7 @@ export function MapView({ areas, features, canEditFeatures, canEditOutlines, ini
   const [background, setBackground] = useState<'drone' | 'street'>('drone');
   const [oldMap, setOldMap] = useState(false);
   const [areasOn, setAreasOn] = useState(true);
-  const [on, setOn] = useState<MapLayerId[]>(MAP_LAYERS.filter((l) => l.defaultOn).map((l) => l.id));
+  const [on, setOn] = useState<MapLayerId[]>(() => MAP_LAYERS.filter((l) => l.defaultOn || initialLayers.includes(l.id)).map((l) => l.id));
   const [zoom, setZoom] = useState(SITE_ZOOM);
   const [map, setMap] = useState<LeafletMap | null>(null);
 
@@ -65,9 +74,15 @@ export function MapView({ areas, features, canEditFeatures, canEditOutlines, ini
       paddingBottomRight: wide ? [80, 90] : [0, 100],
     });
   }, [map]);
-  useEffect(() => { home(); }, [home]);
+  useEffect(() => {
+    if (!map) return;
+    if (initialView) map.setView([initialView.lat, initialView.lon], initialView.zoom);
+    else home();
+    // Once per map: `home` changes only with the map, and the view params are fixed for the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map]);
   const layersOnCount = on.length + (oldMap ? 1 : 0);
-  const counts = Object.fromEntries(MAP_LAYERS.map((l) => [l.id, features.filter((f) => FEATURE_KINDS[f.kind].layer === l.id).length])) as Record<MapLayerId, number>;
+  const counts = Object.fromEntries(MAP_LAYERS.map((l) => [l.id, l.id === 'tasks' ? taskPins.length : features.filter((f) => FEATURE_KINDS[f.kind].layer === l.id).length])) as Record<MapLayerId, number>;
   const layers: MapLayersState = { background, oldMap, layers: on, iconSize: zoom >= 18 ? 28 : 22 };
   const toggle = (id: MapLayerId, value: boolean) => setOn((cur) => (value ? [...cur, id] : cur.filter((x) => x !== id)));
   const select = (id: string) => {
@@ -87,7 +102,7 @@ export function MapView({ areas, features, canEditFeatures, canEditOutlines, ini
       <div className="fixed inset-0 z-0">
         <MapViewLeaflet
           areas={areas} features={features} canEditFeatures={canEditFeatures}
-          selectedId={selectedId} onSelect={select} layers={layers} areasOn={areasOn} quietAreas={on.includes('sound')}
+          selectedId={selectedId} onSelect={select} layers={layers} areasOn={areasOn} quietAreas={on.includes('sound')} taskPins={taskPins}
           mapRef={setMap} onZoom={setZoom}
         />
         {/* Readability wash over the tiles, and the gradient behind the nav. */}

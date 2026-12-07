@@ -2,10 +2,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
 
 let currentDb: Db;
+let sessionUserId: string | null = null;
+vi.mock('next/navigation', () => ({ redirect: (url: string) => { throw new Error(url); } }));
+vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
+vi.mock('@/lib/auth', () => ({
+  getAuth: async () => ({ api: { getSession: async () => (sessionUserId ? { user: { id: sessionUserId, email: `${sessionUserId}@example.org` } } : null) } }),
+}));
 vi.mock('@/db', async (orig) => ({ ...(await orig<typeof import('@/db')>()), getDb: async () => currentDb }));
 
 import {
-  ADMIN_ROLES, canEditWiki, canSeeEvents, isPaidMember, hasAnyRole, isMemberAdmin, isTreasurer, MAPPER_ROLES, MEMBER_ADMIN_ROLES, ROLE_ADMIN_ROLES, rolesFor, TREASURER_ROLES,
+  ADMIN_ROLES, canEditWiki, canSeeEvents, isPaidMember, hasAnyRole, isMemberAdmin, isTreasurer, MAPPER_ROLES, MEMBER_ADMIN_ROLES, ROLE_ADMIN_ROLES, requireBoardWriter, rolesFor, TREASURER_ROLES,
 } from './session';
 
 describe('hasAnyRole', () => {
@@ -130,5 +136,42 @@ describe('isPaidMember (the first threshold)', () => {
     expect(await isPaidMember(u('never', ['treasurer', 'wiki-editor']))).toBe(false);
     expect(await isPaidMember(u('boss', ['admin']))).toBe(true);
     expect(await canSeeEvents(u('never'))).toBe(false);
+  });
+});
+
+describe('requireBoardWriter (every board write needs paid AND public)', () => {
+  const day = 86_400_000;
+  const paid = { isActiveMember: true, membershipExpiresAt: new Date(Date.now() + day) };
+  async function setup() {
+    currentDb = await createDb('pglite://memory');
+    await currentDb.insert(schema.user).values([
+      { id: 'priv', email: 'priv@example.org', isPublicMember: false, ...paid },
+      { id: 'pub', email: 'pub@example.org', isPublicMember: true, ...paid },
+      { id: 'unpaid', email: 'unpaid@example.org', isPublicMember: true },
+      { id: 'boss', email: 'boss@example.org', isPublicMember: false },
+    ]);
+    await currentDb.insert(schema.userRole).values({ userId: 'boss', role: 'admin' });
+  }
+  it('sends a private paid member to consent, returning to next', async () => {
+    await setup();
+    sessionUserId = 'priv';
+    await expect(requireBoardWriter('/tasks')).rejects.toThrow(new Error('/consent?for=board&next=%2Ftasks'));
+  });
+  it('passes a public paid member and returns the user', async () => {
+    await setup();
+    sessionUserId = 'pub';
+    expect(await requireBoardWriter('/tasks')).toMatchObject({ id: 'pub', email: 'pub@example.org' });
+  });
+  it('sends an unpaid member home with the pay prompt, not to consent', async () => {
+    await setup();
+    sessionUserId = 'unpaid';
+    const err = await requireBoardWriter('/tasks').catch((e: Error) => e);
+    expect((err as Error).message).toMatch(/^\/\?error=/);
+    expect((err as Error).message).not.toContain('consent');
+  });
+  it('does not exempt admins from consent', async () => {
+    await setup();
+    sessionUserId = 'boss';
+    await expect(requireBoardWriter('/tasks')).rejects.toThrow(new Error('/consent?for=board&next=%2Ftasks'));
   });
 });

@@ -4,7 +4,9 @@ import type { Map as LeafletMap } from 'leaflet';
 import { CircleMarker, GeoJSON, Tooltip, useMapEvents } from 'react-leaflet';
 import type { MapFeatureData } from '@/lib/map/features';
 import type { MapAreaData } from '@/lib/map/view-model';
+import type { TaskPin } from '@/lib/tasks/map-pins';
 import BaseMap, { type MapLayersState } from './base-map';
+import { TaskPinLayer } from './task-pin-layer';
 
 /** Close in, the toilet and water badges grow from 22 to 28 px. */
 function ZoomWatcher({ onZoom }: { onZoom: (zoom: number) => void }) {
@@ -13,7 +15,7 @@ function ZoomWatcher({ onZoom }: { onZoom: (zoom: number) => void }) {
 }
 
 /** The member-facing map: every area with an outline, clickable. Browser-only (see BaseMap). */
-export default function MapViewLeaflet({ areas, features, canEditFeatures, selectedId, onSelect, layers, areasOn, quietAreas, mapRef, onZoom }: {
+export default function MapViewLeaflet({ areas, features, canEditFeatures, selectedId, onSelect, layers, areasOn, quietAreas, taskPins, mapRef, onZoom }: {
   areas: MapAreaData[];
   features: MapFeatureData[];
   canEditFeatures: boolean;
@@ -24,12 +26,15 @@ export default function MapViewLeaflet({ areas, features, canEditFeatures, selec
   areasOn: boolean;
   /** Outlines only, so filled layers under them (sound zones) stay readable. */
   quietAreas: boolean;
+  /** Pins drawn when the Tasks layer is on. */
+  taskPins: TaskPin[];
   mapRef: (map: LeafletMap | null) => void;
   onZoom: (zoom: number) => void;
 }) {
   return (
     <BaseMap className="alv-map h-full w-full" features={features} featureOptions={{ editable: canEditFeatures }} layers={layers} mapRef={mapRef}>
       <ZoomWatcher onZoom={onZoom} />
+      {layers.layers.includes('tasks') && <TaskPinLayer pins={taskPins} />}
       {areasOn && areas.map((area) => {
         const selected = selectedId === area.id;
         return (
