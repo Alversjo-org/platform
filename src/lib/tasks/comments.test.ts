@@ -21,6 +21,8 @@ async function setup() {
 const count = async (db: Awaited<ReturnType<typeof setup>>['db'], id: string) =>
   (await db.select().from(schema.taskComment).where(eq(schema.taskComment.id, id))).length;
 
+const tick = () => new Promise((r) => setTimeout(r, 8));
+
 describe('tasks/comments', () => {
   it('trims bodies and rejects empty ones', async () => {
     const { db, taskId } = await setup();
@@ -37,7 +39,9 @@ describe('tasks/comments', () => {
   it('lists oldest first with author info', async () => {
     const { db, taskId } = await setup();
     await addTaskComment(db, { taskId, authorUserId: 'u1', body: 'first' });
+    await tick();
     await addTaskComment(db, { taskId, authorUserId: 'u2', body: 'second' });
+    await tick();
     await addTaskComment(db, { taskId, authorUserId: 'u1', body: 'third' });
     const list = await listTaskComments(db, taskId);
     expect(list.map((c) => c.body)).toEqual(['first', 'second', 'third']);

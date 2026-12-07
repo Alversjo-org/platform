@@ -15,6 +15,8 @@ async function setup() {
   return { db, id: t.id };
 }
 
+const tick = () => new Promise((r) => setTimeout(r, 8));
+
 describe('tasks/card getCardDetail', () => {
   it('returns null for an unknown id', async () => {
     const { db } = await setup();
@@ -31,6 +33,7 @@ describe('tasks/card getCardDetail', () => {
     await addChecklistItem(db, { taskId: id, text: 'first', actorUserId: 'u1' });
     await addChecklistItem(db, { taskId: id, text: 'second', actorUserId: 'u1' });
     await addTaskComment(db, { taskId: id, authorUserId: 'u1', body: 'one' });
+    await tick();
     await addTaskComment(db, { taskId: id, authorUserId: 'u1', body: 'two' });
     const att = (n: string, at: string) => ({
       id: `att-${n}`, taskId: id, storageKey: `k-${n}`, originalName: `${n}.pdf`, contentType: 'application/pdf',
