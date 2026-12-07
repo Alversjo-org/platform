@@ -162,6 +162,13 @@
       "when": 1796598672328,
       "tag": "0022_task_details_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796652747389,
+      "tag": "0023_ascii_slugs",
+      "breakpoints": true
     }
   ]
 }

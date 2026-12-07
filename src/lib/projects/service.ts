@@ -3,7 +3,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import type { EventDetails, Project, ProjectStatus } from '@/db/schema';
 import { logDecision } from '@/lib/decision-log';
-import { slugify } from '@/lib/slug';
+import { slugCandidates, slugify } from '@/lib/slug';
 
 export class ProjectNotFoundError extends Error {
   constructor(id: string) { super(`No project ${id}`); this.name = 'ProjectNotFoundError'; }
@@ -25,8 +25,11 @@ export async function getProject(db: Db, projectId: string): Promise<Project> {
 }
 
 export async function getProjectBySlug(db: Db, slug: string): Promise<Project | null> {
-  const [row] = await db.select().from(schema.project).where(eq(schema.project.slug, slug));
-  return row ?? null;
+  for (const candidate of slugCandidates(slug)) {
+    const [row] = await db.select().from(schema.project).where(eq(schema.project.slug, candidate));
+    if (row) return row;
+  }
+  return null;
 }
 
 export async function listDraftEventsForUser(db: Db, userId: string): Promise<{ project: Project; details: EventDetails | null }[]> {

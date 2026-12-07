@@ -31,6 +31,13 @@ describe('createEvent', () => {
     expect(member).toMatchObject({ userId: 'u1', role: 'lead' });
   });
 
+  it('gives non-ASCII titles an ASCII slug that opens by any spelling', async () => {
+    const p = await createEvent(db, { title: 'Alversjö talk', summary: '', ownerUserId: 'u1' });
+    expect(p.slug).toBe('alversjo-talk');
+    expect((await getProjectBySlug(db, 'alversjö-talk'))?.id).toBe(p.id);
+    expect((await getProjectBySlug(db, 'alversj%C3%B6-talk'))?.id).toBe(p.id);
+  });
+
   it('accepts an optional body at creation time', async () => {
     const p = await createEvent(db, { title: 'With body', summary: '', body: 'Full details here', ownerUserId: 'u1' });
     expect(p.body).toBe('Full details here');

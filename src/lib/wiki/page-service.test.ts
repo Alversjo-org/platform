@@ -15,6 +15,15 @@ describe('createPage / getPageBySlug', () => {
     expect(revisions).toHaveLength(1);
   });
 
+  it('gives non-ASCII titles an ASCII slug that opens by any spelling', async () => {
+    const db = await createDb('pglite://memory');
+    await db.insert(schema.user).values({ id: 'u1', email: 'u1@example.org' });
+    const page = await createPage(db, { title: 'Alversjö talk', content: [], createdByUserId: 'u1' });
+    expect(page.slug).toBe('alversjo-talk');
+    expect((await getPageBySlug(db, 'alversjö-talk'))?.id).toBe(page.id);
+    expect((await getPageBySlug(db, 'alversj%C3%B6-talk'))?.id).toBe(page.id);
+  });
+
   it('getPageBySlug returns null for a missing or deleted page', async () => {
     const db = await createDb('pglite://memory');
     expect(await getPageBySlug(db, 'nope')).toBeNull();
