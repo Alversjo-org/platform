@@ -12,6 +12,7 @@ import { listEventAreas } from '@/lib/areas/booking-service';
 import { listAreas } from '@/lib/areas/service';
 import { getEventDetails } from '@/lib/events/details-service';
 import { formatEventSpan } from '@/lib/events/format';
+import { listReinvitable } from '@/lib/events/cancellation';
 import { listSignups } from '@/lib/events/signup-service';
 import { oreToSek } from '@/lib/money';
 import { ALLOWED_TRANSITIONS, getProjectBySlug } from '@/lib/projects/service';
@@ -20,7 +21,7 @@ import { canSeeMember, visibleName } from '@/lib/members/privacy';
 import { requireEventAccess } from '@/lib/session';
 import { cn } from 'cn';
 import {
-  archiveEventAction, cancelEventAction, cancelSignupAction, closeEventAction, duplicateEventAction, publishAction, signUpAction,
+  archiveEventAction, cancelEventAction, cancelSignupAction, closeEventAction, duplicateEventAction, publishAction, reinviteAction, signUpAction,
 } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -60,7 +61,8 @@ export default async function EventDetailPage({
   const isOrganiser = role !== null;
   const canManage = role === 'lead' || role === 'override';
   const allSignups = await listSignups(db, project.id);
-  const mySignup = allSignups.find((s) => s.userId === user.id && s.status !== 'cancelled');
+  const reinvitable = canManage ? await listReinvitable(db, project.id) : [];
+  const mySignup = allSignups.find((s) => s.userId === user.id && s.status !== 'cancelled' && s.status !== 'event_cancelled');
   const going = allSignups.filter((s) => s.status === 'going');
   const waitlisted = allSignups.filter((s) => s.status === 'waitlist');
   const goingSeats = going.reduce((n, s) => n + s.seats, 0);
@@ -165,16 +167,25 @@ export default async function EventDetailPage({
             {canManage && allowedNext.includes('cancelled') && <form action={cancelEventAction}><input type="hidden" name="slug" value={slug} /><Button type="submit" variant="destructive">Cancel event</Button></form>}
             {canManage && allowedNext.includes('archived') && <form action={archiveEventAction}><input type="hidden" name="slug" value={slug} /><Button type="submit" variant="outline">Archive</Button></form>}
           </div>
+          {canManage && reinvitable.length > 0 && (
+            <form action={reinviteAction} className="flex flex-col items-start gap-3 border-t border-white/15 pt-4">
+              <input type="hidden" name="slug" value={slug} />
+              <p className="text-[15px] text-white/85">
+                {reinvitable.length} {reinvitable.length === 1 ? 'person was' : 'people were'} signed up before it was cancelled. Let them know it’s back on
+              </p>
+              <Button type="submit">Let them know it’s back on</Button>
+            </form>
+          )}
         </section>
       )}
 
-      {showAttendeeList && allSignups.some((s) => s.status !== 'cancelled') && (
+      {showAttendeeList && allSignups.some((s) => s.status !== 'cancelled' && s.status !== 'event_cancelled') && (
         <section className="glass mt-6 flex flex-col gap-3 rounded-[28px] p-6 md:mx-10 md:p-8">
           <h2 className="font-serif text-xl font-bold">Who’s coming</h2>
             <Table>
               <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Status</TableHead><TableHead>Seats</TableHead>{isOrganiser && <TableHead>Note</TableHead>}</TableRow></TableHeader>
               <TableBody>
-                {allSignups.filter((s) => s.status !== 'cancelled').map((s) => {
+                {allSignups.filter((s) => s.status !== 'cancelled' && s.status !== 'event_cancelled').map((s) => {
                   const u = people.get(s.userId);
                   return (
                     <TableRow key={s.userId}>

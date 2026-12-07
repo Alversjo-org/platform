@@ -169,6 +169,13 @@
       "when": 1796652747389,
       "tag": "0023_ascii_slugs",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796654832570,
+      "tag": "0024_signup_reinvite",
+      "breakpoints": true
     }
   ]
 }

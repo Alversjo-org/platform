@@ -4,7 +4,11 @@ import { eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { notFound, redirect } from 'next/navigation';
 import { getDb, schema } from '@/db';
-import { sendSignupPromotedEmail } from '@/lib/email';
+import { sendNoticeEmail, sendSignupPromotedEmail } from '@/lib/email';
+import { cancelEvent, listReinvitable, markReinvited } from '@/lib/events/cancellation';
+import { getEventDetails } from '@/lib/events/details-service';
+import { formatEventSpan } from '@/lib/events/format';
+import { backOnNotice, cancelledNotice } from '@/lib/events/notices';
 import { cancelSignup, signUp, SignupNotOpenError } from '@/lib/events/signup-service';
 import { assertEventPermission, NotAuthorizedError } from '@/lib/projects/authorization';
 import {
@@ -91,8 +95,63 @@ export async function publishAction(formData: FormData) {
   await requirePublicMember(await requireEventAccess(), 'events', `/events/${slug}`); // publishing puts your name behind the event
   await transition(slug, 'published');
 }
+async function eventNoticeInput(db: Awaited<ReturnType<typeof getDb>>, project: { id: string; title: string }, slug: string) {
+  const details = await getEventDetails(db, project.id);
+  return {
+    title: project.title,
+    when: details ? formatEventSpan(details.startsAt, details.endsAt) : 'the planned date',
+    eventUrl: `${process.env.PLATFORM_URL ?? 'http://localhost:3000'}/events/${slug}`,
+  };
+}
+
+async function mailAll(members: { email: string }[], notice: { subject: string; text: string }) {
+  for (const m of members) {
+    try {
+      await sendNoticeEmail({ to: m.email, ...notice });
+    } catch (err) {
+      console.error('[events] notice e-mail failed', err); // never undo the cancellation / re-invite over a mail failure
+    }
+  }
+}
+
 export async function cancelEventAction(formData: FormData) {
-  await transition(String(formData.get('slug')), 'cancelled');
+  const slug = String(formData.get('slug'));
+  const user = await requireEventAccess();
+  const db = await getDb();
+  const project = await getProjectBySlug(db, slug);
+  if (!project) notFound();
+  let cleared;
+  try {
+    await assertEventPermission(db, project.id, user, 'manage');
+    ({ cleared } = await cancelEvent(db, { projectId: project.id, actorUserId: user.id }));
+  } catch (e) {
+    if (e instanceof NotAuthorizedError || e instanceof InvalidTransitionError) redirect(`/events/${slug}?error=${encodeURIComponent(e.message)}`);
+    throw e;
+  }
+  await mailAll(cleared, cancelledNotice(await eventNoticeInput(db, project, slug)));
+  revalidatePath(`/events/${slug}`);
+  revalidatePath('/events');
+  redirect(`/events/${slug}`);
+}
+
+export async function reinviteAction(formData: FormData) {
+  const slug = String(formData.get('slug'));
+  const user = await requireEventAccess();
+  const db = await getDb();
+  const project = await getProjectBySlug(db, slug);
+  if (!project) notFound();
+  try {
+    await assertEventPermission(db, project.id, user, 'manage');
+  } catch (e) {
+    if (e instanceof NotAuthorizedError) redirect(`/events/${slug}?error=${encodeURIComponent(e.message)}`);
+    throw e;
+  }
+  const candidates = await listReinvitable(db, project.id);
+  // Only rows this call actually flips are mailed, so a double press sends nothing twice.
+  const invited = await markReinvited(db, { projectId: project.id, userIds: candidates.map((c) => c.userId) });
+  await mailAll(invited, backOnNotice(await eventNoticeInput(db, project, slug)));
+  revalidatePath(`/events/${slug}`);
+  redirect(`/events/${slug}`);
 }
 export async function closeEventAction(formData: FormData) {
   await transition(String(formData.get('slug')), 'closed');

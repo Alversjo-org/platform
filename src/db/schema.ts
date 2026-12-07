@@ -13,7 +13,7 @@ export type ProjectKind = 'event' | 'ongoing' | 'build' | 'purchase';
 export type ProjectStatus = 'draft' | 'published' | 'cancelled' | 'closed' | 'archived';
 export type ProjectVisibility = 'members' | 'public';
 export type ProjectMemberRole = 'lead' | 'cocreator';
-export type SignupStatus = 'going' | 'waitlist' | 'cancelled';
+export type SignupStatus = 'going' | 'waitlist' | 'cancelled' | 'event_cancelled';
 export type AnnualBudgetStatus = 'draft' | 'approved' | 'superseded';
 export type BudgetLineKind = 'cost' | 'income' | 'allocation'; // allocation: a plan for the year's surplus (loan repayment, reserves, ...) — not a cost or income line, excluded from the Result computation
 
@@ -209,10 +209,12 @@ export const eventArea = pgTable('event_area', {
 export const eventSignup = pgTable('event_signup', {
   eventProjectId: text('event_project_id').notNull().references(() => project.id, { onDelete: 'cascade' }),
   userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
-  status: text('status', { enum: ['going', 'waitlist', 'cancelled'] }).$type<SignupStatus>().notNull(),
+  status: text('status', { enum: ['going', 'waitlist', 'cancelled', 'event_cancelled'] }).$type<SignupStatus>().notNull(),
   seats: integer('seats').notNull().default(1),
   note: text('note'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
+  // Set when an event_cancelled member has been mailed "it's back on"; stops a second mail.
+  reinvitedAt: timestamp('reinvited_at'),
 }, (t) => [primaryKey({ columns: [t.eventProjectId, t.userId] })]);
 
 export const decisionLog = pgTable('decision_log', {
