@@ -50,6 +50,13 @@ describe('tasks/place', () => {
     await expect(setPlacePoint(db, { taskId, name: 'x', lon: Number.NaN, lat: 57.6, actorUserId: 'u1' })).rejects.toBeInstanceOf(InvalidGeometryError);
   });
 
+  it('setPlacePoint caps the name at 80 characters (after trimming)', async () => {
+    const { db, taskId } = await setup();
+    await expect(setPlacePoint(db, { taskId, name: 'x'.repeat(81), lon: 14.9, lat: 57.6, actorUserId: 'u1' }))
+      .rejects.toThrow(new InvalidPlaceError('A place name can be at most 80 characters'));
+    expect((await setPlacePoint(db, { taskId, name: ` ${'y'.repeat(80)} `, lon: 14.9, lat: 57.6, actorUserId: 'u1' })).placeName).toBe('y'.repeat(80));
+  });
+
   it('switching between feature and point clears the other fields', async () => {
     const { db, taskId, featureId } = await setup();
     await setPlacePoint(db, { taskId, name: 'Gate', lon: 14.9, lat: 57.6, actorUserId: 'u1' });

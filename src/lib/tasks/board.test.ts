@@ -77,6 +77,17 @@ describe('getBoard', () => {
     expect(b.labels.map((x) => x.id)).toEqual([l.id]);
   });
 
+  it('flags cards that have details without carrying the text', async () => {
+    const db = await setup();
+    const a = await mk(db, 'A');
+    await mk(db, 'B');
+    await db.update(schema.task).set({ details: 'secret long text' }).where(eq(schema.task.id, a.id));
+    const cards = (await getBoard(db, F, 'u1', NOW)).cards;
+    expect(cards.map((c) => [c.description, c.hasDetails]).sort()).toEqual([['A', true], ['B', false]]);
+    expect(JSON.stringify(cards)).not.toContain('secret long text');
+    expect(cards.every((c) => !('details' in c))).toBe(true);
+  });
+
   it('mine and unassigned', async () => {
     const db = await setup();
     await mk(db, 'mine', { assigneeUserId: 'u1' });

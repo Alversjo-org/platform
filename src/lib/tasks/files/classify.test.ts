@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyUpload, safeDownloadName } from './classify'
+import { classifyUpload, safeDownloadName, servedDownloadName } from './classify'
 
 const ATT = { disposition: 'attachment', isImage: false } as const
 const OCT = { storedType: 'application/octet-stream', ...ATT }
@@ -114,5 +114,30 @@ describe('safeDownloadName', () => {
   it('never empty', () => {
     expect(safeDownloadName('')).toBe('file')
     expect(safeDownloadName('//"\n')).toBe('file')
+  })
+})
+
+describe('servedDownloadName', () => {
+  it('gives converted images a .webp name', () => {
+    expect(servedDownloadName('IMG_0412.heic', 'image/webp')).toBe('IMG_0412.webp')
+    expect(servedDownloadName('photo.JPG', 'image/webp')).toBe('photo.webp')
+    expect(servedDownloadName('a.b.png', 'image/webp')).toBe('a.b.webp')
+    expect(servedDownloadName('already.webp', 'image/webp')).toBe('already.webp')
+  })
+  it('appends .webp when there is no extension', () => {
+    expect(servedDownloadName('scan', 'image/webp')).toBe('scan.webp')
+    expect(servedDownloadName('', 'image/webp')).toBe('file.webp')
+    expect(servedDownloadName('.heic', 'image/webp')).toBe('.heic.webp')
+  })
+  it('stays sanitised and within 120 code points', () => {
+    const r = servedDownloadName('a'.repeat(200) + '.heic', 'image/webp')
+    expect(Array.from(r).length).toBeLessThanOrEqual(120)
+    expect(r.endsWith('.webp')).toBe(true)
+    expect(servedDownloadName('../x"y\n.jpg', 'image/webp')).toBe('..xy.webp')
+  })
+  it('leaves non-image names unchanged', () => {
+    expect(servedDownloadName('plan.pdf', 'application/pdf')).toBe('plan.pdf')
+    expect(servedDownloadName('notes', 'application/octet-stream')).toBe('notes')
+    expect(servedDownloadName('../a"b.pdf', 'application/pdf')).toBe(safeDownloadName('../a"b.pdf'))
   })
 })

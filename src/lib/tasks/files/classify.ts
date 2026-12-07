@@ -75,3 +75,15 @@ export function safeDownloadName(name: string): string {
   const capped = Array.from(cleaned).slice(0, 120).join('').trim()
   return capped === '' ? 'file' : capped
 }
+
+/**
+ * The download name for a stored file. Images are re-encoded to WebP (R3), so their name gets a `.webp` extension
+ * (replacing the original one, or appended when there is none); other files keep their sanitised original name.
+ */
+export function servedDownloadName(originalName: string, storedType: string): string {
+  const safe = safeDownloadName(originalName)
+  if (storedType !== 'image/webp') return safe
+  const dot = safe.lastIndexOf('.')
+  const base = dot > 0 ? safe.slice(0, dot) : safe
+  return `${Array.from(base).slice(0, 115).join('').trim() || 'file'}.webp`
+}

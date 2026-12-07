@@ -42,7 +42,9 @@ describe('tasks/comments', () => {
     const list = await listTaskComments(db, taskId);
     expect(list.map((c) => c.body)).toEqual(['first', 'second', 'third']);
     expect(list[0].authorName).toBe('One');
-    expect(list[1].authorEmail).toBe('u2@example.org');
+    // No email in the shape: names go through visibleName, which never needs it.
+    expect(list.every((c) => !('authorEmail' in c))).toBe(true);
+    expect(JSON.stringify(list)).not.toContain('@example.org');
   });
 
   it('records comment_added', async () => {

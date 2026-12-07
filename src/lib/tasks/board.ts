@@ -17,7 +17,9 @@ export type BoardFilters = {
   showAllDone?: boolean;
 };
 
-export type BoardCard = Task & {
+/** A card as the board shows it: the task without its `details` text (only whether it has some). */
+export type BoardCard = Omit<Task, 'details'> & {
+  hasDetails: boolean;
   labels: TaskLabel[];
   checklistDone: number;
   checklistTotal: number;
@@ -158,14 +160,15 @@ export async function getBoard(
     .where(and(...baseWhere(fl, viewerId, now, false)));
   const places = placeRows.map((r) => r.label).filter((l): l is string => !!l).sort((a, b) => a.localeCompare(b));
 
-  const cards: BoardCard[] = rows.map((r) => ({
-    ...r.task,
-    labels: labelsByTask.get(r.task.id) ?? [],
+  const cards: BoardCard[] = rows.map(({ task: { details, ...task }, ...r }) => ({
+    ...task,
+    hasDetails: details !== null,
+    labels: labelsByTask.get(task.id) ?? [],
     checklistDone: r.checklistDone,
     checklistTotal: r.checklistTotal,
     commentCount: r.commentCount,
     attachmentCount: r.attachmentCount,
-    dueState: r.task.status === 'done' ? 'none' : dueState(r.task.dueDate, now),
+    dueState: task.status === 'done' ? 'none' : dueState(task.dueDate, now),
     placeLabel: r.placeLabel,
   }));
 

@@ -237,7 +237,7 @@ describe('tasks/files/attachments', () => {
     expect(disp.bytes.length).toBeLessThan(full.bytes.length);
     expect((await sharp(disp.bytes).metadata()).width).toBe(1600);
     expect(full.storedType).toBe('image/webp');
-    expect(full.fileName).toBe('big.jpg');
+    expect(full.fileName).toBe('big.webp'); // stored as WebP, so it downloads as .webp
     expect(await getAttachmentForServing(db, storage, 'nope')).toBeNull();
     await storage.delete(a.storageKey);
     expect(await getAttachmentForServing(db, storage, a.id)).toBeNull();
