@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import type { WikiPage } from '@/db/schema';
-import { slugify } from '@/lib/slug';
+import { slugCandidates, slugify } from '@/lib/slug';
 import { uniqueWikiSlug } from './slug';
 import { extractPlainText } from './text';
 
@@ -48,9 +48,12 @@ export async function createPage(
 }
 
 export async function getPageBySlug(db: Db, slug: string): Promise<WikiPage | null> {
-  const [row] = await db.select().from(schema.wikiPage)
-    .where(and(eq(schema.wikiPage.slug, slug), eq(schema.wikiPage.status, 'published')));
-  return row ?? null;
+  for (const candidate of slugCandidates(slug)) {
+    const [row] = await db.select().from(schema.wikiPage)
+      .where(and(eq(schema.wikiPage.slug, candidate), eq(schema.wikiPage.status, 'published')));
+    if (row) return row;
+  }
+  return null;
 }
 
 export async function getPageTree(db: Db): Promise<WikiPageTreeNode[]> {

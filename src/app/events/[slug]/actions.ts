@@ -4,7 +4,12 @@ import { eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { notFound, redirect } from 'next/navigation';
 import { getDb, schema } from '@/db';
-import { sendSignupPromotedEmail } from '@/lib/email';
+import { sendNoticeEmail, sendSignupPromotedEmail } from '@/lib/email';
+import { cancelEvent, listReinvitable, markReinvited } from '@/lib/events/cancellation';
+import { getEventDetails } from '@/lib/events/details-service';
+import { formatEventSpan } from '@/lib/events/format';
+import { loadEventOrNotFound } from '@/lib/events/load-event';
+import { backOnNotice, cancelledNotice } from '@/lib/events/notices';
 import { cancelSignup, signUp, SignupNotOpenError } from '@/lib/events/signup-service';
 import { assertEventPermission, NotAuthorizedError } from '@/lib/projects/authorization';
 import {
@@ -17,8 +22,7 @@ export async function duplicateEventAction(formData: FormData) {
   const user = await requireEventAccess();
   const slug = String(formData.get('slug'));
   const db = await getDb();
-  const source = await getProjectBySlug(db, slug);
-  if (!source) notFound();
+  const source = await loadEventOrNotFound(db, slug);
   let dup;
   try {
     await assertEventPermission(db, source.id, user, 'editDetails');
@@ -67,13 +71,13 @@ export async function cancelSignupAction(formData: FormData) {
   redirect(`/events/${slug}`);
 }
 
-async function transition(slug: string, to: ProjectStatus) {
+async function transition(slug: string, to: ProjectStatus, onlyFrom?: ProjectStatus[]) {
   const user = await requireEventAccess();
   const db = await getDb();
-  const project = await getProjectBySlug(db, slug);
-  if (!project) notFound();
+  const project = await loadEventOrNotFound(db, slug);
   try {
     await assertEventPermission(db, project.id, user, 'manage');
+    if (onlyFrom && !onlyFrom.includes(project.status)) throw new InvalidTransitionError(project.status, to);
     await transitionStatus(db, { projectId: project.id, to, actorUserId: user.id });
   } catch (e) {
     if (e instanceof NotAuthorizedError || e instanceof InvalidTransitionError || e instanceof IncompleteEventError) {
@@ -91,12 +95,80 @@ export async function publishAction(formData: FormData) {
   await requirePublicMember(await requireEventAccess(), 'events', `/events/${slug}`); // publishing puts your name behind the event
   await transition(slug, 'published');
 }
+async function eventNoticeInput(db: Awaited<ReturnType<typeof getDb>>, project: { id: string; title: string }, slug: string) {
+  const details = await getEventDetails(db, project.id);
+  return {
+    title: project.title,
+    when: details ? formatEventSpan(details.startsAt, details.endsAt) : 'the planned date',
+    eventUrl: `${process.env.PLATFORM_URL ?? 'http://localhost:3000'}/events/${slug}`,
+  };
+}
+
+async function mailAll(members: { email: string }[], notice: { subject: string; text: string }) {
+  for (const m of members) {
+    try {
+      await sendNoticeEmail({ to: m.email, ...notice });
+    } catch (err) {
+      console.error('[events] notice e-mail failed', err); // never undo the cancellation / re-invite over a mail failure
+    }
+  }
+}
+
 export async function cancelEventAction(formData: FormData) {
-  await transition(String(formData.get('slug')), 'cancelled');
+  const slug = String(formData.get('slug'));
+  const user = await requireEventAccess();
+  const db = await getDb();
+  const project = await loadEventOrNotFound(db, slug);
+  let cleared;
+  let notice;
+  try {
+    await assertEventPermission(db, project.id, user, 'manage');
+    // Built before the state change: if this read throws, nothing is cancelled yet and the press can be retried.
+    notice = cancelledNotice(await eventNoticeInput(db, project, slug));
+    ({ cleared } = await cancelEvent(db, { projectId: project.id, actorUserId: user.id }));
+  } catch (e) {
+    if (e instanceof NotAuthorizedError || e instanceof InvalidTransitionError) redirect(`/events/${slug}?error=${encodeURIComponent(e.message)}`);
+    throw e;
+  }
+  await mailAll(cleared, notice);
+  revalidatePath(`/events/${slug}`);
+  revalidatePath('/events');
+  redirect(`/events/${slug}`);
+}
+
+export async function reinviteAction(formData: FormData) {
+  const slug = String(formData.get('slug'));
+  const user = await requireEventAccess();
+  const db = await getDb();
+  const project = await loadEventOrNotFound(db, slug);
+  try {
+    await assertEventPermission(db, project.id, user, 'manage');
+  } catch (e) {
+    if (e instanceof NotAuthorizedError) redirect(`/events/${slug}?error=${encodeURIComponent(e.message)}`);
+    throw e;
+  }
+  // Built before the state change: if this read throws, nobody is marked invited yet and the press can be retried.
+  const notice = backOnNotice(await eventNoticeInput(db, project, slug));
+  const candidates = await listReinvitable(db, project.id);
+  // Only rows this call actually flips are mailed, so a double press sends nothing twice.
+  const invited = await markReinvited(db, { projectId: project.id, userIds: candidates.map((c) => c.userId) });
+  await mailAll(invited, notice);
+  revalidatePath(`/events/${slug}`);
+  redirect(`/events/${slug}`);
 }
 export async function closeEventAction(formData: FormData) {
   await transition(String(formData.get('slug')), 'closed');
 }
 export async function archiveEventAction(formData: FormData) {
   await transition(String(formData.get('slug')), 'archived');
+}
+/** Brings a cancelled or archived event back as a draft, so the organiser checks it before publishing again. */
+export async function restoreEventAction(formData: FormData) {
+  await transition(String(formData.get('slug')), 'draft', ['cancelled', 'archived']);
+}
+/** Opens sign-ups again on a closed event. Like publishing, it puts your name behind the event. */
+export async function reopenEventAction(formData: FormData) {
+  const slug = String(formData.get('slug'));
+  await requirePublicMember(await requireEventAccess(), 'events', `/events/${slug}`);
+  await transition(slug, 'published', ['closed']);
 }

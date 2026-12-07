@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import type { EventDetails, Project, ProjectStatus } from '@/db/schema';
+import { bookEventAreas } from '@/lib/areas/booking-service';
 import { logDecision } from '@/lib/decision-log';
-import { slugify } from '@/lib/slug';
+import { upsertEventDetails } from '@/lib/events/details-service';
+import type { EventFormValues } from '@/lib/events/event-form';
+import { isMemberAdmin, type SessionUser } from '@/lib/session';
+import { slugCandidates, slugify } from '@/lib/slug';
 
 export class ProjectNotFoundError extends Error {
   constructor(id: string) { super(`No project ${id}`); this.name = 'ProjectNotFoundError'; }
@@ -25,8 +29,11 @@ export async function getProject(db: Db, projectId: string): Promise<Project> {
 }
 
 export async function getProjectBySlug(db: Db, slug: string): Promise<Project | null> {
-  const [row] = await db.select().from(schema.project).where(eq(schema.project.slug, slug));
-  return row ?? null;
+  for (const candidate of slugCandidates(slug)) {
+    const [row] = await db.select().from(schema.project).where(eq(schema.project.slug, candidate));
+    if (row) return row;
+  }
+  return null;
 }
 
 export async function listDraftEventsForUser(db: Db, userId: string): Promise<{ project: Project; details: EventDetails | null }[]> {
@@ -39,6 +46,24 @@ export async function listDraftEventsForUser(db: Db, userId: string): Promise<{ 
       eq(schema.project.status, 'draft'),
       eq(schema.projectMember.userId, userId),
     ))
+    .orderBy(desc(schema.project.updatedAt));
+}
+
+/** Cancelled and archived events the user may restore: those they lead, or all of them for an admin. Newest change first. */
+export async function listHiddenEventsForManager(db: Db, user: SessionUser): Promise<{ project: Project; details: EventDetails | null }[]> {
+  const hidden = and(eq(schema.project.kind, 'event'), inArray(schema.project.status, ['cancelled', 'archived']));
+  if (isMemberAdmin(user)) {
+    return db.select({ project: schema.project, details: schema.eventDetails })
+      .from(schema.project)
+      .leftJoin(schema.eventDetails, eq(schema.eventDetails.projectId, schema.project.id))
+      .where(hidden)
+      .orderBy(desc(schema.project.updatedAt));
+  }
+  return db.select({ project: schema.project, details: schema.eventDetails })
+    .from(schema.project)
+    .innerJoin(schema.projectMember, eq(schema.projectMember.projectId, schema.project.id))
+    .leftJoin(schema.eventDetails, eq(schema.eventDetails.projectId, schema.project.id))
+    .where(and(hidden, eq(schema.projectMember.userId, user.id), eq(schema.projectMember.role, 'lead')))
     .orderBy(desc(schema.project.updatedAt));
 }
 
@@ -65,6 +90,34 @@ export async function createEvent(db: Db, input: { title: string; summary: strin
     await tx.insert(schema.projectMember).values({ projectId: id, userId: input.ownerUserId, role: 'lead' });
     return row;
   });
+}
+
+/**
+ * Writes one draft event (project, lead membership, details, area bookings) inside an existing
+ * transaction. Callers own the transaction and the permission check; any failure here must
+ * propagate so the whole transaction rolls back. Reusable for creating several events in one go.
+ */
+export async function insertEventWithDetails(tx: Db, input: { ownerUserId: string; values: EventFormValues }): Promise<Project> {
+  const { values } = input;
+  const id = randomUUID();
+  const slug = await uniqueSlug(tx, slugify(values.title));
+  const [row] = await tx.insert(schema.project).values({
+    id, slug, title: values.title, summary: values.summary, body: values.body, kind: 'event', status: 'draft', visibility: 'members',
+    ownerUserId: input.ownerUserId, projectGroupId: values.projectGroupId,
+  }).returning();
+  await tx.insert(schema.projectMember).values({ projectId: id, userId: input.ownerUserId, role: 'lead' });
+  await upsertEventDetails(tx, { projectId: id, ...values.details });
+  if (values.areaIds.length > 0) {
+    await bookEventAreas(tx, { eventProjectId: id, areaIds: values.areaIds, from: values.details.startsAt, to: values.details.endsAt });
+  }
+  return row;
+}
+
+/** Creates a draft event with its details and area bookings all or nothing. */
+export async function createEventWithDetails(db: Db, input: { ownerUserId: string; values: EventFormValues }): Promise<Project> {
+  const [owner] = await db.select().from(schema.user).where(eq(schema.user.id, input.ownerUserId));
+  if (!owner?.canCreateEvents) throw new EventCreationBlockedError(input.ownerUserId);
+  return db.transaction((tx) => insertEventWithDetails(tx, input));
 }
 
 export async function updateProjectMeta(db: Db, input: { projectId: string; title: string; summary: string; body: string }): Promise<Project> {
@@ -107,20 +160,23 @@ export async function duplicateEvent(db: Db, input: { sourceProjectId: string; a
 export const ALLOWED_TRANSITIONS: Record<ProjectStatus, ProjectStatus[]> = {
   draft: ['published', 'archived'],
   published: ['cancelled', 'closed'],
-  cancelled: ['archived'],
-  closed: ['archived'],
-  archived: [],
+  cancelled: ['draft', 'archived'],
+  closed: ['published', 'archived'],
+  archived: ['draft'],
 };
+
+/** Statuses an event is publicly listed and viewable in; closed events stay visible with sign-ups shut. */
+export const VISIBLE_EVENT_STATUSES: ProjectStatus[] = ['published', 'closed'];
 
 export async function transitionStatus(db: Db, input: { projectId: string; to: ProjectStatus; actorUserId: string }): Promise<Project> {
   const current = await getProject(db, input.projectId);
   if (!ALLOWED_TRANSITIONS[current.status].includes(input.to)) throw new InvalidTransitionError(current.status, input.to);
-  if (input.to === 'published') {
+  if (input.to === 'published' && current.kind === 'event') {
     const [details] = await db.select().from(schema.eventDetails).where(eq(schema.eventDetails.projectId, input.projectId));
     if (!details) throw new IncompleteEventError('missing event details');
   }
   const [row] = await db.update(schema.project)
-    .set({ status: input.to, publishedAt: input.to === 'published' ? new Date() : current.publishedAt, updatedAt: new Date() })
+    .set({ status: input.to, publishedAt: input.to === 'published' ? (current.publishedAt ?? new Date()) : current.publishedAt, updatedAt: new Date() })
     .where(eq(schema.project.id, input.projectId))
     .returning();
   await logDecision(db, { entity: 'project', entityId: input.projectId, actorUserId: input.actorUserId, action: 'status_change', diff: { from: current.status, to: input.to } });

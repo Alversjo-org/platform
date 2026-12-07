@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import { parseEventForm } from './event-form';
+
+function form(fields: Record<string, string | string[]>): FormData {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(fields)) {
+    for (const item of Array.isArray(v) ? v : [v]) fd.append(k, item);
+  }
+  return fd;
+}
+
+const base = { title: 'Sauna evening', startsDate: '2027-06-20', endsDate: '2027-06-21', capacityMode: 'unlimited' };
+
+describe('parseEventForm', () => {
+  it('parses a valid form into title, details and areas', () => {
+    const result = parseEventForm(form({
+      ...base, summary: ' Warm ', body: 'Bring a towel', projectGroupId: 'g1',
+      startsTime: '18:00', endsTime: '21:00', priceKr: '50', areaIds: ['a1', 'a2'],
+    }));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value).toMatchObject({ title: 'Sauna evening', summary: 'Warm', body: 'Bring a towel', projectGroupId: 'g1', areaIds: ['a1', 'a2'] });
+    expect(result.value.details.startsAt.toISOString()).toBe('2027-06-20T16:00:00.000Z');
+    expect(result.value.details.endsAt.toISOString()).toBe('2027-06-21T19:00:00.000Z');
+    expect(result.value.details.priceSek).toBe(5000);
+    expect(result.value.details.hasCapacityLimit).toBe(false);
+  });
+
+  it('maps an empty project group to null', () => {
+    const result = parseEventForm(form({ ...base, projectGroupId: '' }));
+    expect(result.ok && result.value.projectGroupId).toBeNull();
+  });
+
+  it('rejects an end before the start', () => {
+    const result = parseEventForm(form({ ...base, startsDate: '2027-06-21', endsDate: '2027-06-20' }));
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors.endsDate).toBe('The end must be after the start.');
+  });
+
+  it('rejects an end equal to the start (date-only, same day)', () => {
+    const result = parseEventForm(form({ ...base, endsDate: base.startsDate }));
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors.endsDate).toBe('The end must be after the start.');
+  });
+
+  it('accepts a same-day event when the end time is after the start time', () => {
+    const result = parseEventForm(form({ ...base, endsDate: base.startsDate, startsTime: '18:00', endsTime: '20:00' }));
+    expect(result.ok).toBe(true);
+  });
+
+  it('rejects an invalid date string without throwing', () => {
+    expect(() => parseEventForm(form({ ...base, startsDate: 'not-a-date' }))).not.toThrow();
+    const result = parseEventForm(form({ ...base, startsDate: 'not-a-date', endsDate: '2027-02-30' }));
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors.startsDate).toBeTruthy();
+    expect(result.errors.endsDate).toBeTruthy();
+  });
+
+  it('rejects missing dates and an invalid time', () => {
+    const missing = parseEventForm(form({ title: 'X', capacityMode: 'unlimited' }));
+    expect(!missing.ok && missing.errors.startsDate && missing.errors.endsDate).toBeTruthy();
+    const badTime = parseEventForm(form({ ...base, startsTime: '25:99' }));
+    expect(!badTime.ok && badTime.errors.startsDate).toBeTruthy();
+  });
+
+  it('rejects an empty or over-long title', () => {
+    const empty = parseEventForm(form({ ...base, title: '   ' }));
+    expect(!empty.ok && empty.errors.title).toBeTruthy();
+    const long = parseEventForm(form({ ...base, title: 'x'.repeat(201) }));
+    expect(!long.ok && long.errors.title).toBeTruthy();
+    expect(parseEventForm(form({ ...base, title: 'x'.repeat(200) })).ok).toBe(true);
+  });
+
+  it('applies the capacity rule: limited needs a whole number of 1 or more', () => {
+    for (const capacity of ['', '0', '-3', '2.5', 'abc']) {
+      const result = parseEventForm(form({ ...base, capacityMode: 'limited', capacity }));
+      expect(!result.ok && result.errors.capacity).toBe("Enter a capacity of 1 or more, or choose 'No limit'.");
+    }
+    const ok = parseEventForm(form({ ...base, capacityMode: 'limited', capacity: '12' }));
+    expect(ok.ok && ok.value.details.capacity).toBe(12);
+  });
+
+  it('rejects a sign-up window that does not open before it closes', () => {
+    const result = parseEventForm(form({ ...base, signupOpensAt: '2027-06-10T12:00', signupClosesAt: '2027-06-01T12:00' }));
+    expect(!result.ok && result.errors.signup).toBe('Sign-up must open before it closes.');
+    const invalid = parseEventForm(form({ ...base, signupOpensAt: 'soon' }));
+    expect(!invalid.ok && invalid.errors.signup).toBeTruthy();
+    const onlyOne = parseEventForm(form({ ...base, signupClosesAt: '2027-06-19T12:00' }));
+    expect(onlyOne.ok).toBe(true);
+  });
+
+  it('rejects a negative or non-numeric price as a form error', () => {
+    const result = parseEventForm(form({ ...base, priceKr: '-5' }));
+    expect(!result.ok && result.errors.form).toBeTruthy();
+  });
+
+  it('returns raw with every submitted field on error (areas as a list)', () => {
+    const fields = {
+      ...base, endsDate: '2027-06-19', summary: 'S', body: 'Long body\nwith lines', projectGroupId: 'g1',
+      startsTime: '10:00', endsTime: '12:00', capacity: '', signupOpensAt: '2027-06-01T10:00', signupClosesAt: '',
+      priceKr: '10', priceNote: 'cash', contactNote: 'ask', showSignupsToParticipants: 'on', areaIds: ['a1'],
+    };
+    const result = parseEventForm(form(fields));
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.raw).toEqual(fields);
+  });
+});

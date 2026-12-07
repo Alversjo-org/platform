@@ -2,18 +2,21 @@ import Link from 'next/link';
 import { AppShell } from '@/components/app-shell';
 import { Backdrop } from '@/components/backdrop';
 import { DateBlob, weekdayTime } from '@/components/date-blob';
+import { CalendarFeedButton } from '@/components/events/calendar-feed-button';
+import { ConfirmSubmit } from '@/components/events/confirm-submit';
 import { MonthCalendar } from '@/components/events/month-calendar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { getDb } from '@/db';
 import { toCalendarDays } from '@/lib/events/calendar-days';
+import { platformUrl } from '@/lib/events/calendar-export';
+import { formatEventSpan } from '@/lib/events/format';
 import { listPublishedEvents, summarizeEvents, type EventSummary } from '@/lib/events/coming-up';
 import { getOrCreateIcalToken } from '@/lib/members/service';
-import { listDraftEventsForUser } from '@/lib/projects/service';
+import { listDraftEventsForUser, listHiddenEventsForManager } from '@/lib/projects/service';
 import { canSeeEvents, requireUser } from '@/lib/session';
 import { utcToStockholmWallClock } from '@/lib/timezone';
-import { publishAction } from './[slug]/actions';
+import { publishAction, restoreEventAction } from './[slug]/actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,12 +68,14 @@ export default async function EventsPage() {
   }
   const db = await getDb();
   const icalToken = await getOrCreateIcalToken(db, user.id);
+  const feedUrl = `${platformUrl()}/events/members.ics?token=${encodeURIComponent(icalToken)}`;
   const events = await listPublishedEvents(db);
   const draftRows = await listDraftEventsForUser(db, user.id);
   const drafts = await summarizeEvents(db, draftRows.flatMap(({ project, details }) => details
     ? [{ id: project.id, slug: project.slug, title: project.title, startsAt: details.startsAt, endsAt: details.endsAt }]
     : []));
   const undated = draftRows.filter((r) => !r.details).map((r) => r.project);
+  const hidden = await listHiddenEventsForManager(db, user);
 
   const now = new Date();
   const upcoming = events.filter((e) => e.startsAt >= now);
@@ -86,12 +91,7 @@ export default async function EventsPage() {
         </div>
         <div className="flex gap-3 md:mt-3.5">
           <div className="hidden md:block">
-            <Tooltip>
-              <TooltipTrigger render={<Button variant="outline" size="lg" nativeButton={false} render={<a href={`/events/members.ics?token=${icalToken}`} />} />}>
-                Add to my calendar
-              </TooltipTrigger>
-              <TooltipContent>Adds every published event to your calendar app, kept up to date automatically.</TooltipContent>
-            </Tooltip>
+            <CalendarFeedButton httpsUrl={feedUrl} variant="desktop" />
           </div>
           <Button size="lg" nativeButton={false} render={<Link href="/events/new" />}>New event</Button>
         </div>
@@ -129,9 +129,7 @@ export default async function EventsPage() {
           <Label>Upcoming</Label>
           {upcoming.length === 0 && <p className="text-white/70">Nothing planned yet.</p>}
           {upcoming.map((e) => <EventRow key={e.slug} event={e} />)}
-          <Button variant="outline" className="mt-2 md:hidden" nativeButton={false} render={<a href={`/events/members.ics?token=${icalToken}`} />}>
-            Add to my calendar
-          </Button>
+          <CalendarFeedButton httpsUrl={feedUrl} variant="phone" />
           {past.length > 0 && (
             <details className="group mt-3">
               <summary className="cursor-pointer list-none py-2 text-xs font-semibold tracking-[0.08em] text-white/70 uppercase">
@@ -139,6 +137,30 @@ export default async function EventsPage() {
               </summary>
               <div className="mt-2 flex flex-col gap-3">
                 {past.map((e) => <EventRow key={e.slug} event={e} past />)}
+              </div>
+            </details>
+          )}
+          {hidden.length > 0 && (
+            <details className="group mt-3">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-xs font-semibold tracking-[0.08em] text-white/70 uppercase">
+                Archived and cancelled ({hidden.length}) <span className="group-open:hidden">↓</span><span className="hidden group-open:inline">↑</span>
+              </summary>
+              <div className="mt-2 flex flex-col gap-3">
+                {hidden.map(({ project, details }) => (
+                  <div key={project.id} className="glass flex flex-wrap items-center gap-3 rounded-[24px] p-3 pl-5 md:rounded-[30px]">
+                    <Link href={`/events/${project.slug}`} className="min-w-0 flex-1 basis-40">
+                      <p className="truncate text-[17px] font-semibold">{project.title}</p>
+                      <p className="text-sm text-white/70">
+                        {[project.status === 'cancelled' ? 'Cancelled' : 'Archived', details && formatEventSpan(details.startsAt, details.endsAt)].filter(Boolean).join(' · ')}
+                      </p>
+                    </Link>
+                    <ConfirmSubmit
+                      action={restoreEventAction} hidden={{ slug: project.slug }} variant="outline"
+                      label="Restore" title="Restore this event?" confirmLabel="Restore"
+                      description="It goes back to draft so you can check it before publishing."
+                    />
+                  </div>
+                ))}
               </div>
             </details>
           )}

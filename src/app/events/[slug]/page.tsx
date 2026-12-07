@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AppShell } from '@/components/app-shell';
 import { Backdrop } from '@/components/backdrop';
+import { ConfirmSubmit } from '@/components/events/confirm-submit';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -10,17 +11,22 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { getDb, schema } from '@/db';
 import { listEventAreas } from '@/lib/areas/booking-service';
 import { listAreas } from '@/lib/areas/service';
+import { eventCalendarFilePath, eventPageUrl } from '@/lib/events/calendar-export';
 import { getEventDetails } from '@/lib/events/details-service';
+import { googleCalendarUrl } from '@/lib/events/google-calendar';
 import { formatEventSpan } from '@/lib/events/format';
+import { countActiveSignups, listReinvitable } from '@/lib/events/cancellation';
 import { listSignups } from '@/lib/events/signup-service';
 import { oreToSek } from '@/lib/money';
 import { ALLOWED_TRANSITIONS, getProjectBySlug } from '@/lib/projects/service';
 import { canViewEvent, getEventRole } from '@/lib/projects/authorization';
 import { canSeeMember, visibleName } from '@/lib/members/privacy';
+import { getOrCreateIcalToken } from '@/lib/members/service';
 import { requireEventAccess } from '@/lib/session';
 import { cn } from 'cn';
 import {
-  archiveEventAction, cancelEventAction, cancelSignupAction, closeEventAction, duplicateEventAction, publishAction, signUpAction,
+  archiveEventAction, cancelEventAction, cancelSignupAction, closeEventAction, duplicateEventAction, publishAction, reinviteAction, reopenEventAction,
+  restoreEventAction, signUpAction,
 } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -34,6 +40,16 @@ function Fact({ label, value }: { label: string; value: string }) {
     <div className="glass flex flex-col gap-1 rounded-[22px] px-5 py-4">
       <span className="text-xs font-semibold tracking-[0.08em] text-white/65 uppercase">{label}</span>
       <span className="text-base font-semibold">{value}</span>
+    </div>
+  );
+}
+
+/** "Add to my calendar" (a file download) and "Add to Google Calendar", side by side, wrapping on narrow phones. */
+function AddToCalendar({ icsHref, googleHref, className }: { icsHref: string; googleHref: string; className?: string }) {
+  return (
+    <div className={cn('flex flex-wrap gap-2', className)}>
+      <Button variant="outline" nativeButton={false} render={<a href={icsHref} download />}>Add to my calendar</Button>
+      <Button variant="outline" nativeButton={false} render={<a href={googleHref} target="_blank" rel="noopener noreferrer" />}>Add to Google Calendar</Button>
     </div>
   );
 }
@@ -60,7 +76,8 @@ export default async function EventDetailPage({
   const isOrganiser = role !== null;
   const canManage = role === 'lead' || role === 'override';
   const allSignups = await listSignups(db, project.id);
-  const mySignup = allSignups.find((s) => s.userId === user.id && s.status !== 'cancelled');
+  const reinvitable = canManage ? await listReinvitable(db, project.id) : [];
+  const mySignup = allSignups.find((s) => s.userId === user.id && s.status !== 'cancelled' && s.status !== 'event_cancelled');
   const going = allSignups.filter((s) => s.status === 'going');
   const waitlisted = allSignups.filter((s) => s.status === 'waitlist');
   const goingSeats = going.reduce((n, s) => n + s.seats, 0);
@@ -72,7 +89,19 @@ export default async function EventDetailPage({
   const people = new Map(signupUsers.map((u) => [u.id, u]));
   const showAttendeeList = isOrganiser || details?.showSignupsToParticipants;
   const allowedNext = ALLOWED_TRANSITIONS[project.status];
+  const signupCount = canManage && allowedNext.includes('cancelled') ? await countActiveSignups(db, project.id) : 0;
+  const peopleCount = `${signupCount} ${signupCount === 1 ? 'person' : 'people'}`;
   const areaNames = [...new Set(bookings.map((b) => areas.find((a) => a.id === b.areaId)?.name ?? b.areaId))];
+  // Calendar links carry only title, time, areas and the event page (never an online link).
+  const calendarLinks = details && (
+    <AddToCalendar
+      icsHref={eventCalendarFilePath(project.slug, await getOrCreateIcalToken(db, user.id))}
+      googleHref={googleCalendarUrl({
+        title: project.title, startsAt: details.startsAt, endsAt: details.endsAt,
+        eventUrl: eventPageUrl(project.slug), location: areaNames.length > 0 ? areaNames.join(', ') : null,
+      })}
+    />
+  );
   // Private members show as "A member" with no photo, except to organisers, member-admins and themselves.
   const seeAll = isOrganiser; // member-admins count as organisers here
   const shown = (u: { id: string; name: string; nickname: string | null; email: string; image: string | null; isPublicMember: boolean } | undefined) =>
@@ -90,7 +119,9 @@ export default async function EventDetailPage({
       )}
     </div>
   );
-  const signupForm = (size: 'lg' | 'default') => project.status === 'published' && (
+  const signupForm = (size: 'lg' | 'default') => project.status === 'closed' ? (
+    <p className="text-center text-sm font-semibold text-white/70">Sign-ups closed</p>
+  ) : project.status === 'published' && (
     mySignup ? (
       <form action={cancelSignupAction}>
         <input type="hidden" name="slug" value={slug} />
@@ -131,7 +162,7 @@ export default async function EventDetailPage({
               {areaNames.length > 0 && <Fact label={areaNames.length > 1 ? 'Areas' : 'Area'} value={areaNames.join(', ')} />}
             </div>
           )}
-          <a href={`/events/${slug}/ics`} className="text-[15px] text-white/85 underline underline-offset-4 md:hidden">Add this event to my calendar</a>
+          {calendarLinks && <div className="md:hidden">{calendarLinks}</div>}
         </div>
 
         <aside className="glass hidden w-[380px] shrink-0 flex-col gap-4 rounded-[28px] p-8 md:flex">
@@ -140,7 +171,7 @@ export default async function EventDetailPage({
           <p className="text-[15px] text-white/80">{counts}</p>
           {mySignup && <p className="text-[15px] font-semibold text-sun">{mySignup.status === 'going' ? 'You have a place.' : 'You’re on the waitlist.'}</p>}
           {signupForm('lg')}
-          <a href={`/events/${slug}/ics`} className="pt-2 text-sm text-white/85 underline underline-offset-4">Add this event to my calendar</a>
+          {calendarLinks && <div className="pt-2">{calendarLinks}</div>}
         </aside>
       </div>
 
@@ -158,21 +189,56 @@ export default async function EventDetailPage({
             {isOrganiser && <Button variant="outline" nativeButton={false} render={<Link href={`/events/${slug}/edit`} />}>Edit</Button>}
             {isOrganiser && <form action={duplicateEventAction}><input type="hidden" name="slug" value={slug} /><Button type="submit" variant="outline">Duplicate as new event</Button></form>}
             {isOrganiser && <Button variant="outline" nativeButton={false} render={<a href={`/events/${slug}/signups.csv`} />}>Export sign-ups (CSV)</Button>}
-            {canManage && allowedNext.includes('published') && <form action={publishAction}><input type="hidden" name="slug" value={slug} /><Button type="submit">Publish</Button></form>}
-            {canManage && allowedNext.includes('closed') && <form action={closeEventAction}><input type="hidden" name="slug" value={slug} /><Button type="submit" variant="outline">Close sign-ups</Button></form>}
-            {canManage && allowedNext.includes('cancelled') && <form action={cancelEventAction}><input type="hidden" name="slug" value={slug} /><Button type="submit" variant="destructive">Cancel event</Button></form>}
-            {canManage && allowedNext.includes('archived') && <form action={archiveEventAction}><input type="hidden" name="slug" value={slug} /><Button type="submit" variant="outline">Archive</Button></form>}
+            {canManage && project.status === 'draft' && allowedNext.includes('published') && <form action={publishAction}><input type="hidden" name="slug" value={slug} /><Button type="submit" className="min-h-11">Publish</Button></form>}
+            {canManage && project.status === 'closed' && allowedNext.includes('published') && <form action={reopenEventAction}><input type="hidden" name="slug" value={slug} /><Button type="submit" className="min-h-11">Reopen sign-ups</Button></form>}
+            {canManage && allowedNext.includes('draft') && (
+              <ConfirmSubmit
+                action={restoreEventAction} hidden={{ slug }}
+                label="Restore" title="Restore this event?" confirmLabel="Restore"
+                description="It goes back to draft so you can check it before publishing."
+              />
+            )}
+            {canManage && allowedNext.includes('closed') && (
+              <ConfirmSubmit
+                action={closeEventAction} hidden={{ slug }} variant="outline"
+                label="Close sign-ups" title="Close sign-ups?" confirmLabel="Close sign-ups"
+                description="Sign-ups stop. The event stays listed and in calendars."
+              />
+            )}
+            {canManage && allowedNext.includes('cancelled') && (
+              <ConfirmSubmit
+                action={cancelEventAction} hidden={{ slug }} variant="destructive"
+                label="Cancel event" title="Cancel this event?" confirmLabel="Cancel event"
+                description={`Everyone signed up (${peopleCount}) gets an e-mail that it's cancelled and their sign-up is cleared. You can restore it later.`}
+              />
+            )}
+            {canManage && allowedNext.includes('archived') && (
+              <ConfirmSubmit
+                action={archiveEventAction} hidden={{ slug }} variant="outline"
+                label="Archive" title="Archive this event?" confirmLabel="Archive"
+                description="It disappears from Events. You can restore it from 'Archived and cancelled'."
+              />
+            )}
           </div>
+          {canManage && reinvitable.length > 0 && (
+            <form action={reinviteAction} className="flex flex-col items-start gap-3 border-t border-white/15 pt-4">
+              <input type="hidden" name="slug" value={slug} />
+              <p className="text-[15px] text-white/85">
+                {reinvitable.length} {reinvitable.length === 1 ? 'person was' : 'people were'} signed up before it was cancelled. Let them know it’s back on
+              </p>
+              <Button type="submit">Let them know it’s back on</Button>
+            </form>
+          )}
         </section>
       )}
 
-      {showAttendeeList && allSignups.some((s) => s.status !== 'cancelled') && (
+      {showAttendeeList && allSignups.some((s) => s.status !== 'cancelled' && s.status !== 'event_cancelled') && (
         <section className="glass mt-6 flex flex-col gap-3 rounded-[28px] p-6 md:mx-10 md:p-8">
           <h2 className="font-serif text-xl font-bold">Who’s coming</h2>
             <Table>
               <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Status</TableHead><TableHead>Seats</TableHead>{isOrganiser && <TableHead>Note</TableHead>}</TableRow></TableHeader>
               <TableBody>
-                {allSignups.filter((s) => s.status !== 'cancelled').map((s) => {
+                {allSignups.filter((s) => s.status !== 'cancelled' && s.status !== 'event_cancelled').map((s) => {
                   const u = people.get(s.userId);
                   return (
                     <TableRow key={s.userId}>
@@ -189,16 +255,18 @@ export default async function EventDetailPage({
       )}
 
       {/* Phones: Sign up lives in a bar fixed to the bottom, in place of the tab bar. */}
-      {project.status === 'published' && (
+      {(project.status === 'published' || project.status === 'closed') && (
         <div className="glass fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-[32px] p-4 md:hidden">
           {!mySignup && stack.length > 0 && <div className="shrink-0">{avatars}</div>}
           <div className="min-w-0 flex-1">
             <p className={cn('truncate text-base font-semibold', mySignup && 'text-sun')}>
               {mySignup ? (mySignup.status === 'going' ? 'You have a place' : 'On the waitlist') : `${goingSeats} going`}
             </p>
-            <p className="truncate text-sm text-white/70">{mySignup ? counts : waitlistSeats > 0 ? `${waitlistSeats} on the waitlist` : 'Be one of them'}</p>
+            <p className="truncate text-sm text-white/70">
+              {mySignup ? counts : project.status === 'closed' ? 'Sign-ups closed' : waitlistSeats > 0 ? `${waitlistSeats} on the waitlist` : 'Be one of them'}
+            </p>
           </div>
-          <div className="shrink-0">{signupForm('default')}</div>
+          {project.status === 'published' && <div className="shrink-0">{signupForm('default')}</div>}
         </div>
       )}
     </AppShell>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDb, schema } from '@/db';
-import { listComingUp } from './coming-up';
+import { listComingUp, listPublishedEvents } from './coming-up';
 
 describe('listComingUp', () => {
   it('lists the next published events with their areas and going seats, soonest first', async () => {
@@ -21,5 +21,16 @@ describe('listComingUp', () => {
     expect(list.map((e) => e.slug)).toEqual(['soon', 'later']);
     expect(list[0]).toMatchObject({ areas: ['Gate-Keepers'], going: 2 });
     expect(list[1]).toMatchObject({ areas: [], going: 0 });
+  });
+
+  it('keeps closed events listed and hides cancelled and archived ones', async () => {
+    const db = await createDb('pglite://memory');
+    const now = new Date('2026-11-03T12:00:00Z');
+    await db.insert(schema.user).values({ id: 'u1', email: 'a@example.org' });
+    const rows = [['pub', 'published', '2026-11-10T09:00:00Z'], ['clo', 'closed', '2026-11-11T09:00:00Z'], ['can', 'cancelled', '2026-11-12T09:00:00Z'], ['arc', 'archived', '2026-11-13T09:00:00Z']] as const;
+    await db.insert(schema.project).values(rows.map(([id, status]) => ({ id, slug: id, title: id, summary: '', body: '', kind: 'event' as const, status, visibility: 'members' as const, ownerUserId: 'u1' })));
+    await db.insert(schema.eventDetails).values(rows.map(([id, , startsAt]) => ({ projectId: id, startsAt: new Date(startsAt), endsAt: new Date(new Date(startsAt).getTime() + 3600_000), hasCapacityLimit: false })));
+    expect((await listPublishedEvents(db)).map((e) => e.slug)).toEqual(['pub', 'clo']);
+    expect((await listComingUp(db, now)).map((e) => e.slug)).toEqual(['pub', 'clo']);
   });
 });

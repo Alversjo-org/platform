@@ -51,8 +51,12 @@ describe('canViewEvent', () => {
     expect(canViewEvent('published', 'lead')).toBe(true);
   });
 
-  it('a draft, cancelled, closed, or archived event is visible only to an organiser or override', () => {
-    for (const status of ['draft', 'cancelled', 'closed', 'archived'] as const) {
+  it('a closed event is visible to anyone', () => {
+    expect(canViewEvent('closed', null)).toBe(true);
+  });
+
+  it('a draft, cancelled, or archived event is visible only to an organiser or override', () => {
+    for (const status of ['draft', 'cancelled', 'archived'] as const) {
       expect(canViewEvent(status, null)).toBe(false);
       expect(canViewEvent(status, 'lead')).toBe(true);
       expect(canViewEvent(status, 'cocreator')).toBe(true);
