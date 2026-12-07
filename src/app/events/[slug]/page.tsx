@@ -11,7 +11,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { getDb, schema } from '@/db';
 import { listEventAreas } from '@/lib/areas/booking-service';
 import { listAreas } from '@/lib/areas/service';
+import { eventCalendarFilePath, eventPageUrl } from '@/lib/events/calendar-export';
 import { getEventDetails } from '@/lib/events/details-service';
+import { googleCalendarUrl } from '@/lib/events/google-calendar';
 import { formatEventSpan } from '@/lib/events/format';
 import { countActiveSignups, listReinvitable } from '@/lib/events/cancellation';
 import { listSignups } from '@/lib/events/signup-service';
@@ -19,6 +21,7 @@ import { oreToSek } from '@/lib/money';
 import { ALLOWED_TRANSITIONS, getProjectBySlug } from '@/lib/projects/service';
 import { canViewEvent, getEventRole } from '@/lib/projects/authorization';
 import { canSeeMember, visibleName } from '@/lib/members/privacy';
+import { getOrCreateIcalToken } from '@/lib/members/service';
 import { requireEventAccess } from '@/lib/session';
 import { cn } from 'cn';
 import {
@@ -37,6 +40,16 @@ function Fact({ label, value }: { label: string; value: string }) {
     <div className="glass flex flex-col gap-1 rounded-[22px] px-5 py-4">
       <span className="text-xs font-semibold tracking-[0.08em] text-white/65 uppercase">{label}</span>
       <span className="text-base font-semibold">{value}</span>
+    </div>
+  );
+}
+
+/** "Add to my calendar" (a file download) and "Add to Google Calendar", side by side, wrapping on narrow phones. */
+function AddToCalendar({ icsHref, googleHref, className }: { icsHref: string; googleHref: string; className?: string }) {
+  return (
+    <div className={cn('flex flex-wrap gap-2', className)}>
+      <Button variant="outline" nativeButton={false} render={<a href={icsHref} download />}>Add to my calendar</Button>
+      <Button variant="outline" nativeButton={false} render={<a href={googleHref} target="_blank" rel="noopener noreferrer" />}>Add to Google Calendar</Button>
     </div>
   );
 }
@@ -79,6 +92,16 @@ export default async function EventDetailPage({
   const signupCount = canManage && allowedNext.includes('cancelled') ? await countActiveSignups(db, project.id) : 0;
   const peopleCount = `${signupCount} ${signupCount === 1 ? 'person' : 'people'}`;
   const areaNames = [...new Set(bookings.map((b) => areas.find((a) => a.id === b.areaId)?.name ?? b.areaId))];
+  // Calendar links carry only title, time, areas and the event page (never an online link).
+  const calendarLinks = details && (
+    <AddToCalendar
+      icsHref={eventCalendarFilePath(project.slug, await getOrCreateIcalToken(db, user.id))}
+      googleHref={googleCalendarUrl({
+        title: project.title, startsAt: details.startsAt, endsAt: details.endsAt,
+        eventUrl: eventPageUrl(project.slug), location: areaNames.length > 0 ? areaNames.join(', ') : null,
+      })}
+    />
+  );
   // Private members show as "A member" with no photo, except to organisers, member-admins and themselves.
   const seeAll = isOrganiser; // member-admins count as organisers here
   const shown = (u: { id: string; name: string; nickname: string | null; email: string; image: string | null; isPublicMember: boolean } | undefined) =>
@@ -139,7 +162,7 @@ export default async function EventDetailPage({
               {areaNames.length > 0 && <Fact label={areaNames.length > 1 ? 'Areas' : 'Area'} value={areaNames.join(', ')} />}
             </div>
           )}
-          <a href={`/events/${slug}/ics`} className="text-[15px] text-white/85 underline underline-offset-4 md:hidden">Add this event to my calendar</a>
+          {calendarLinks && <div className="md:hidden">{calendarLinks}</div>}
         </div>
 
         <aside className="glass hidden w-[380px] shrink-0 flex-col gap-4 rounded-[28px] p-8 md:flex">
@@ -148,7 +171,7 @@ export default async function EventDetailPage({
           <p className="text-[15px] text-white/80">{counts}</p>
           {mySignup && <p className="text-[15px] font-semibold text-sun">{mySignup.status === 'going' ? 'You have a place.' : 'You’re on the waitlist.'}</p>}
           {signupForm('lg')}
-          <a href={`/events/${slug}/ics`} className="pt-2 text-sm text-white/85 underline underline-offset-4">Add this event to my calendar</a>
+          {calendarLinks && <div className="pt-2">{calendarLinks}</div>}
         </aside>
       </div>
 
