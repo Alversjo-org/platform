@@ -188,7 +188,7 @@ Calls made while writing this (reviewable):
   under the wishlist with the date it was fulfilled and an **Undo** button.
 
 ### 5.6 Add to calendar
-- Per-event route becomes `/events/<slug>.ics?token=<member calendar token>` (keep
+- Per-event route becomes `/events/<slug>/calendar.ics?token=<member calendar token>` (keep
   `/events/<slug>/ics` as a redirect for logged-in members), with
   `Content-Type: text/calendar; charset=utf-8` and
   `Content-Disposition: attachment; filename="<slug>.ics"`. Same access rule as the feed: valid
@@ -269,5 +269,4 @@ Edit page:
 - Component structure, dialog component (use the existing UI kit in `src/components/ui`).
 - How validation errors come back to the form (`useActionState` or equivalent).
 - Exact copy beyond what is quoted here.
-- Whether `/events/<slug>.ics` is a route segment or a rewrite.
 - Test split between unit (services) and the existing screenshot/e2e tooling.
