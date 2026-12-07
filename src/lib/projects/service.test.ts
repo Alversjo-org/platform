@@ -1,9 +1,10 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
 import { createProjectGroup } from '@/lib/project-groups/service';
+import type { EventFormValues } from '@/lib/events/event-form';
 import {
-  createEvent, duplicateEvent, EventCreationBlockedError, getProjectBySlug, IncompleteEventError, InvalidTransitionError,
+  createEvent, createEventWithDetails, duplicateEvent, EventCreationBlockedError, getProjectBySlug, IncompleteEventError, InvalidTransitionError,
   listDraftEventsForUser, setProjectGroup, transitionStatus,
 } from './service';
 
@@ -53,6 +54,64 @@ describe('createEvent', () => {
 
   it('rejects creation for a user with canCreateEvents=false', async () => {
     await expect(createEvent(db, { title: 'X', summary: '', ownerUserId: 'blocked' })).rejects.toBeInstanceOf(EventCreationBlockedError);
+  });
+});
+
+describe('createEventWithDetails', () => {
+  let db: Db;
+  beforeAll(async () => {
+    db = await createDb('pglite://memory');
+    await db.insert(schema.user).values([
+      { id: 'u1', email: 'u1@example.org' }, { id: 'blocked', email: 'blocked@example.org', canCreateEvents: false },
+    ]);
+    await db.insert(schema.area).values({ id: 'a1', name: 'Kitchen' });
+  });
+
+  function values(overrides: Partial<EventFormValues> = {}): EventFormValues {
+    return {
+      title: 'Bread baking', summary: 'Sourdough', body: 'Bring flour', projectGroupId: null, areaIds: [],
+      details: {
+        startsAt: new Date('2027-06-20T08:00:00Z'), endsAt: new Date('2027-06-20T12:00:00Z'),
+        hasCapacityLimit: true, capacity: 8, signupOpensAt: null, signupClosesAt: null,
+        priceSek: 0, priceNote: null, contactNote: null, showSignupsToParticipants: false,
+      },
+      ...overrides,
+    };
+  }
+
+  async function counts() {
+    return {
+      projects: (await db.select().from(schema.project)).length,
+      members: (await db.select().from(schema.projectMember)).length,
+      details: (await db.select().from(schema.eventDetails)).length,
+      areas: (await db.select().from(schema.eventArea)).length,
+    };
+  }
+
+  it('creates the draft, lead membership, details, group and area bookings together', async () => {
+    const group = await createProjectGroup(db, { name: 'Kitchen crew', costCentreCode: null, parentId: null });
+    const p = await createEventWithDetails(db, { ownerUserId: 'u1', values: values({ projectGroupId: group.id, areaIds: ['a1'] }) });
+    expect(p).toMatchObject({ title: 'Bread baking', summary: 'Sourdough', body: 'Bring flour', kind: 'event', status: 'draft', projectGroupId: group.id, slug: 'bread-baking' });
+    const [member] = await db.select().from(schema.projectMember).where(eq(schema.projectMember.projectId, p.id));
+    expect(member).toMatchObject({ userId: 'u1', role: 'lead' });
+    const [details] = await db.select().from(schema.eventDetails).where(eq(schema.eventDetails.projectId, p.id));
+    expect(details).toMatchObject({ capacity: 8, hasCapacityLimit: true });
+    const bookings = await db.select().from(schema.eventArea).where(eq(schema.eventArea.eventProjectId, p.id));
+    expect(bookings).toHaveLength(1);
+    expect(bookings[0]).toMatchObject({ areaId: 'a1', from: new Date('2027-06-20T08:00:00Z'), to: new Date('2027-06-20T12:00:00Z') });
+  });
+
+  it('writes nothing when an area booking fails (unknown area, FK violation)', async () => {
+    const before = await counts();
+    await expect(createEventWithDetails(db, { ownerUserId: 'u1', values: values({ title: 'Rolled back', areaIds: ['a1', 'no-such-area'] }) })).rejects.toThrow();
+    expect(await counts()).toEqual(before);
+    expect(await getProjectBySlug(db, 'rolled-back')).toBeNull();
+  });
+
+  it('writes nothing for a user who may not create events', async () => {
+    const before = await counts();
+    await expect(createEventWithDetails(db, { ownerUserId: 'blocked', values: values() })).rejects.toBeInstanceOf(EventCreationBlockedError);
+    expect(await counts()).toEqual(before);
   });
 });
 

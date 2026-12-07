@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import type { EventDetails, Project, ProjectStatus } from '@/db/schema';
+import { bookEventAreas } from '@/lib/areas/booking-service';
 import { logDecision } from '@/lib/decision-log';
+import { upsertEventDetails } from '@/lib/events/details-service';
+import type { EventFormValues } from '@/lib/events/event-form';
 import { slugCandidates, slugify } from '@/lib/slug';
 
 export class ProjectNotFoundError extends Error {
@@ -68,6 +71,34 @@ export async function createEvent(db: Db, input: { title: string; summary: strin
     await tx.insert(schema.projectMember).values({ projectId: id, userId: input.ownerUserId, role: 'lead' });
     return row;
   });
+}
+
+/**
+ * Writes one draft event (project, lead membership, details, area bookings) inside an existing
+ * transaction. Callers own the transaction and the permission check; any failure here must
+ * propagate so the whole transaction rolls back. Reusable for creating several events in one go.
+ */
+export async function insertEventWithDetails(tx: Db, input: { ownerUserId: string; values: EventFormValues }): Promise<Project> {
+  const { values } = input;
+  const id = randomUUID();
+  const slug = await uniqueSlug(tx, slugify(values.title));
+  const [row] = await tx.insert(schema.project).values({
+    id, slug, title: values.title, summary: values.summary, body: values.body, kind: 'event', status: 'draft', visibility: 'members',
+    ownerUserId: input.ownerUserId, projectGroupId: values.projectGroupId,
+  }).returning();
+  await tx.insert(schema.projectMember).values({ projectId: id, userId: input.ownerUserId, role: 'lead' });
+  await upsertEventDetails(tx, { projectId: id, ...values.details });
+  if (values.areaIds.length > 0) {
+    await bookEventAreas(tx, { eventProjectId: id, areaIds: values.areaIds, from: values.details.startsAt, to: values.details.endsAt });
+  }
+  return row;
+}
+
+/** Creates a draft event with its details and area bookings all or nothing. */
+export async function createEventWithDetails(db: Db, input: { ownerUserId: string; values: EventFormValues }): Promise<Project> {
+  const [owner] = await db.select().from(schema.user).where(eq(schema.user.id, input.ownerUserId));
+  if (!owner?.canCreateEvents) throw new EventCreationBlockedError(input.ownerUserId);
+  return db.transaction((tx) => insertEventWithDetails(tx, input));
 }
 
 export async function updateProjectMeta(db: Db, input: { projectId: string; title: string; summary: string; body: string }): Promise<Project> {
