@@ -25,7 +25,8 @@ vi.mock('@/lib/tasks/labels', async (o) => mockFns(await o<Record<string, unknow
 vi.mock('@/lib/tasks/due', async (o) => mockFns(await o<Record<string, unknown>>(), ['setDueDate']));
 vi.mock('@/lib/tasks/place', async (o) => mockFns(await o<Record<string, unknown>>(), ['setPlaceFeature', 'setPlacePoint', 'clearPlace']));
 vi.mock('@/lib/tasks/files/attachments', async (o) => mockFns(await o<Record<string, unknown>>(), ['addAttachment', 'removeAttachment']));
-vi.mock('@/lib/tasks/service', async (o) => mockFns(await o<Record<string, unknown>>(), ['moveTask', 'updateTaskText', 'clearTaskImage']));
+vi.mock('@/lib/tasks/service', async (o) => mockFns(await o<Record<string, unknown>>(), ['moveTask', 'updateTaskText', 'updateTaskDetails', 'clearTaskImage']));
+vi.mock('@/lib/tasks/guard', () => ({ assertLiveStandaloneTask: vi.fn(async () => ({ id: 't1' })) }));
 
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -37,6 +38,8 @@ import * as due from '@/lib/tasks/due';
 import * as place from '@/lib/tasks/place';
 import * as attachments from '@/lib/tasks/files/attachments';
 import * as service from '@/lib/tasks/service';
+import { assertLiveStandaloneTask } from '@/lib/tasks/guard';
+import { MAX_FILE_BYTES } from '@/lib/tasks/files/attachments';
 import * as A from './card-actions';
 
 const fd = (o: Record<string, string | File>) => {
@@ -68,13 +71,15 @@ const cases: Case[] = [
   ['moveTaskAction', A.moveTaskAction, { taskId: 't1', status: 'doing', afterTaskId: 't0' }, service.moveTask],
   ['removeLegacyImageAction', A.removeLegacyImageAction, { taskId: 't1' }, service.clearTaskImage],
   ['updateTaskTextAction', A.updateTaskTextAction, { taskId: 't1', description: 'New' }, service.updateTaskText],
+  ['updateTaskDetailsAction', A.updateTaskDetailsAction, { taskId: 't1', details: 'More' }, service.updateTaskDetails],
 ];
 
 const allServiceFns = () => [
   checklist.addChecklistItem, checklist.setChecklistItemDone, checklist.renameChecklistItem, checklist.moveChecklistItem,
   checklist.deleteChecklistItem, comments.addTaskComment, comments.deleteTaskComment, labels.createLabel, labels.updateLabel,
   labels.deleteLabel, labels.addLabelToTask, labels.removeLabelFromTask, due.setDueDate, place.setPlaceFeature,
-  place.setPlacePoint, place.clearPlace, attachments.addAttachment, attachments.removeAttachment, service.moveTask, service.updateTaskText, service.clearTaskImage,
+  place.setPlacePoint, place.clearPlace, attachments.addAttachment, attachments.removeAttachment, service.moveTask, service.updateTaskText,
+  service.updateTaskDetails, service.clearTaskImage,
 ];
 
 beforeEach(() => {
@@ -91,6 +96,7 @@ describe('private user (gate throws)', () => {
     for (const fn of allServiceFns()) expect(fn).not.toHaveBeenCalled();
     expect(getDb).not.toHaveBeenCalled();
     expect(getImageStorage).not.toHaveBeenCalled();
+    expect(assertLiveStandaloneTask).not.toHaveBeenCalled();
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
@@ -224,5 +230,56 @@ describe('public user', () => {
     const boom = new Error('boom');
     vi.mocked(comments.addTaskComment).mockRejectedValueOnce(boom);
     await expect(A.addCommentAction(fd({ taskId: 't1', body: 'x' }))).rejects.toBe(boom);
+  });
+
+  it('passes the details to updateTaskDetails', async () => {
+    await done(A.updateTaskDetailsAction(fd({ taskId: 't1', details: 'line 1\nline 2' })));
+    expect(service.updateTaskDetails).toHaveBeenCalledWith({ db: true }, { taskId: 't1', details: 'line 1\nline 2', actorUserId: 'u1' });
+  });
+
+  it.each(cases)('%s checks the task is a live standalone one after the gate (R17)', async (_n, action, data) => {
+    await done(action(fd(data)));
+    expect(assertLiveStandaloneTask).toHaveBeenCalledWith({ db: true }, 't1');
+    expect(vi.mocked(requireBoardWriter).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(assertLiveStandaloneTask).mock.invocationCallOrder[0]);
+  });
+
+  it.each(cases)('%s with a deleted / sub-task / unknown taskId redirects with "Task not found" and writes nothing', async (_n, action, data) => {
+    vi.mocked(assertLiveStandaloneTask).mockRejectedValueOnce(new service.TaskNotFoundError());
+    await expect(action(fd({ ...data, back: '/tasks?view=list&card=t1' }))).rejects.toBe(REDIRECT);
+    expect(REDIRECT.message).toBe(`/tasks?view=list&card=t1&error=${encodeURIComponent('Task not found')}`);
+    for (const fn of allServiceFns()) expect(fn).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['addChecklistItemAction', A.addChecklistItemAction, { text: 'x' }],
+    ['addCommentAction', A.addCommentAction, { body: 'x' }],
+    ['setDueDateAction', A.setDueDateAction, { date: '' }],
+    ['updateTaskDetailsAction', A.updateTaskDetailsAction, { details: 'x' }],
+    ['moveTaskAction', A.moveTaskAction, { status: 'doing' }],
+  ] as const)('%s without a taskId fails as "Task not found"', async (_n, action, data) => {
+    await expect(action(fd(data))).rejects.toBe(REDIRECT);
+    expect(REDIRECT.message).toBe(`/tasks?error=${encodeURIComponent('Task not found')}`);
+    for (const fn of allServiceFns()) expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('label and item actions without a taskId still work (they need no task)', async () => {
+    await expect(A.createLabelAction(fd({ name: 'x', color: '#ff0000' }))).rejects.toBe(REDIRECT);
+    await expect(A.deleteCommentAction(fd({ commentId: 'c1' }))).rejects.toBe(REDIRECT);
+    expect(labels.createLabel).toHaveBeenCalledTimes(1);
+    expect(comments.deleteTaskComment).toHaveBeenCalledTimes(1);
+    expect(assertLiveStandaloneTask).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['too large', new File([new Uint8Array(1)], 'big.bin'), MAX_FILE_BYTES + 1, 'File is too large (max 25 MB)'],
+    ['empty', new File([], 'empty.txt'), 0, null],
+  ] as const)('rejects a %s upload before reading its bytes', async (_n, f, size, msg) => {
+    Object.defineProperty(f, 'size', { value: size });
+    const arrayBuffer = vi.spyOn(f, 'arrayBuffer');
+    await expect(A.uploadAttachmentAction(fd({ taskId: 't1', file: f }))).rejects.toBe(REDIRECT);
+    expect(arrayBuffer).not.toHaveBeenCalled();
+    expect(attachments.addAttachment).not.toHaveBeenCalled();
+    expect(REDIRECT.message).toBe(`/tasks?card=t1&error=${encodeURIComponent(msg ?? new attachments.EmptyFileError().message)}`);
   });
 });

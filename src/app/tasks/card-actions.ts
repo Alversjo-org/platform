@@ -5,47 +5,35 @@ import { redirect } from 'next/navigation';
 import { getDb } from '@/db';
 import type { TaskStatus } from '@/db/schema';
 import { getImageStorage } from '@/lib/images/storage';
-import { InvalidGeometryError } from '@/lib/map/geometry';
-import { MapFeatureNotFoundError } from '@/lib/map/features';
 import { requireBoardWriter } from '@/lib/session';
-import {
-  addChecklistItem, ChecklistItemNotFoundError, ChecklistTextError, deleteChecklistItem, moveChecklistItem,
-  renameChecklistItem, setChecklistItemDone,
-} from '@/lib/tasks/checklist';
-import { addTaskComment, deleteTaskComment, TaskCommentBodyError, TaskCommentForbiddenError, TaskCommentNotFoundError } from '@/lib/tasks/comments';
-import { InvalidDueDateError, setDueDate } from '@/lib/tasks/due';
-import {
-  AttachmentNotFoundError, addAttachment, EmptyFileError, FileTooLargeError, removeAttachment, TooManyFilesError,
-  UnreadableImageError,
-} from '@/lib/tasks/files/attachments';
-import {
-  addLabelToTask, createLabel, deleteLabel, InvalidLabelError, LabelForbiddenError, LabelNameTakenError,
-  LabelNotFoundError, removeLabelFromTask, updateLabel,
-} from '@/lib/tasks/labels';
-import { clearPlace, InvalidPlaceError, setPlaceFeature, setPlacePoint } from '@/lib/tasks/place';
+import { typedErrorMessage } from '@/lib/tasks/action-errors';
 import { safeBack, withError } from '@/lib/tasks/card-nav';
-import { clearTaskImage, moveTask, TaskNotFoundError, TaskTextError, updateTaskText } from '@/lib/tasks/service';
+import {
+  addChecklistItem, deleteChecklistItem, moveChecklistItem, renameChecklistItem, setChecklistItemDone,
+} from '@/lib/tasks/checklist';
+import { addTaskComment, deleteTaskComment } from '@/lib/tasks/comments';
+import { setDueDate } from '@/lib/tasks/due';
+import { addAttachment, EmptyFileError, FileTooLargeError, MAX_FILE_BYTES, removeAttachment } from '@/lib/tasks/files/attachments';
+import { assertLiveStandaloneTask } from '@/lib/tasks/guard';
+import { addLabelToTask, createLabel, deleteLabel, removeLabelFromTask, updateLabel } from '@/lib/tasks/labels';
+import { clearPlace, InvalidPlaceError, setPlaceFeature, setPlacePoint } from '@/lib/tasks/place';
+import { clearTaskImage, moveTask, TaskNotFoundError, updateTaskDetails, updateTaskText } from '@/lib/tasks/service';
 
 const STATUSES: TaskStatus[] = ['backlog', 'doing', 'done'];
 
-const TYPED_ERRORS: Array<new (...a: never[]) => Error> = [
-  ChecklistItemNotFoundError, ChecklistTextError, TaskCommentNotFoundError, TaskCommentForbiddenError, TaskCommentBodyError,
-  LabelNotFoundError, LabelForbiddenError, LabelNameTakenError, InvalidLabelError, InvalidDueDateError, InvalidPlaceError,
-  InvalidGeometryError, MapFeatureNotFoundError, TaskNotFoundError, FileTooLargeError, TooManyFilesError, EmptyFileError,
-  UnreadableImageError, AttachmentNotFoundError, TaskTextError,
-];
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '');
 
 /**
  * Runs one card action. The gate is the first thing that happens (only `taskId` is read, to build its `next`);
- * the gate's redirect throws and is deliberately outside any try/catch. Typed service errors become a redirect
- * (called outside the try as well, so Next's redirect signal is never swallowed); unknown errors rethrow.
+ * the gate's redirect throws and is deliberately outside any try/catch. Then (R17) a given `taskId` must be a live,
+ * standalone task — actions keyed by something else (`taskOptional`) may come without one. Typed service errors
+ * become a redirect (called outside the try as well, so Next's redirect signal is never swallowed); unknown errors rethrow.
  */
 async function run(
   formData: FormData,
   work: (ctx: { user: Awaited<ReturnType<typeof requireBoardWriter>>; taskId: string }) => Promise<void>,
-  opts: { redirectOnSuccess?: boolean } = {},
+  opts: { redirectOnSuccess?: boolean; taskOptional?: boolean } = {},
 ): Promise<void> {
   const rawTaskId = formData.get('taskId');
   const taskId = typeof rawTaskId === 'string' ? rawTaskId : '';
@@ -53,10 +41,12 @@ async function run(
 
   let failure: string | null = null;
   try {
+    if (taskId) await assertLiveStandaloneTask(await getDb(), taskId);
+    else if (!opts.taskOptional) throw new TaskNotFoundError();
     await work({ user, taskId });
   } catch (e) {
-    if (e instanceof Error && TYPED_ERRORS.some((C) => e instanceof C)) failure = e.message;
-    else throw e;
+    failure = typedErrorMessage(e);
+    if (failure === null) throw e;
   }
   // Panel forms carry `back` (the board URL with the card open and the current view/filters); it is validated.
   const back = safeBack(formData.get('back'), taskId);
@@ -76,25 +66,25 @@ export async function addChecklistItemAction(formData: FormData) {
 export async function toggleChecklistItemAction(formData: FormData) {
   await run(formData, async ({ user }) => {
     await setChecklistItemDone(await getDb(), { itemId: str(formData, 'itemId'), done: str(formData, 'done') === 'true', actorUserId: user.id });
-  });
+  }, { taskOptional: true });
 }
 
 export async function renameChecklistItemAction(formData: FormData) {
   await run(formData, async () => {
     await renameChecklistItem(await getDb(), { itemId: str(formData, 'itemId'), text: str(formData, 'text') });
-  });
+  }, { taskOptional: true });
 }
 
 export async function moveChecklistItemAction(formData: FormData) {
   await run(formData, async () => {
     await moveChecklistItem(await getDb(), { itemId: str(formData, 'itemId'), toPosition: Number(str(formData, 'toPosition')) });
-  });
+  }, { taskOptional: true });
 }
 
 export async function deleteChecklistItemAction(formData: FormData) {
   await run(formData, async () => {
     await deleteChecklistItem(await getDb(), str(formData, 'itemId'));
-  });
+  }, { taskOptional: true });
 }
 
 export async function addCommentAction(formData: FormData) {
@@ -106,13 +96,13 @@ export async function addCommentAction(formData: FormData) {
 export async function deleteCommentAction(formData: FormData) {
   await run(formData, async ({ user }) => {
     await deleteTaskComment(await getDb(), { commentId: str(formData, 'commentId'), actor: { id: user.id, roles: user.roles } });
-  });
+  }, { taskOptional: true });
 }
 
 export async function createLabelAction(formData: FormData) {
   await run(formData, async ({ user }) => {
     await createLabel(await getDb(), { name: str(formData, 'name'), color: str(formData, 'color'), createdByUserId: user.id });
-  });
+  }, { taskOptional: true });
 }
 
 export async function updateLabelAction(formData: FormData) {
@@ -124,13 +114,13 @@ export async function updateLabelAction(formData: FormData) {
       ...(typeof name === 'string' ? { name } : {}),
       ...(typeof color === 'string' ? { color } : {}),
     });
-  });
+  }, { taskOptional: true });
 }
 
 export async function deleteLabelAction(formData: FormData) {
   await run(formData, async ({ user }) => {
     await deleteLabel(await getDb(), { labelId: str(formData, 'labelId'), actor: { id: user.id, roles: user.roles } });
-  });
+  }, { taskOptional: true });
 }
 
 export async function toggleLabelOnTaskAction(formData: FormData) {
@@ -172,7 +162,9 @@ export async function setPlaceAction(formData: FormData) {
 export async function uploadAttachmentAction(formData: FormData) {
   await run(formData, async ({ user, taskId }) => {
     const file = formData.get('file');
-    if (!(file instanceof File)) throw new EmptyFileError();
+    if (!(file instanceof File) || file.size === 0) throw new EmptyFileError();
+    // Checked before the bytes are read, so an oversized upload is never buffered here.
+    if (file.size > MAX_FILE_BYTES) throw new FileTooLargeError();
     const bytes = Buffer.from(await file.arrayBuffer());
     await addAttachment(await getDb(), getImageStorage(), {
       taskId,
@@ -185,7 +177,7 @@ export async function uploadAttachmentAction(formData: FormData) {
 export async function removeAttachmentAction(formData: FormData) {
   await run(formData, async ({ user }) => {
     await removeAttachment(await getDb(), getImageStorage(), { attachmentId: str(formData, 'attachmentId'), actorUserId: user.id });
-  });
+  }, { taskOptional: true });
 }
 
 export async function moveTaskAction(formData: FormData) {
@@ -200,6 +192,12 @@ export async function moveTaskAction(formData: FormData) {
 export async function updateTaskTextAction(formData: FormData) {
   await run(formData, async ({ user, taskId }) => {
     await updateTaskText(await getDb(), { taskId, description: str(formData, 'description'), actorUserId: user.id });
+  });
+}
+
+export async function updateTaskDetailsAction(formData: FormData) {
+  await run(formData, async ({ user, taskId }) => {
+    await updateTaskDetails(await getDb(), { taskId, details: str(formData, 'details'), actorUserId: user.id });
   });
 }
 
