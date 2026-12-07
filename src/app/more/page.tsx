@@ -50,7 +50,7 @@ export default async function MorePage() {
           ...(paid && hasAnyRole(user, PLATFORM_CONTRIBUTOR_ROLES) ? [{ href: '/boxes', label: 'Boxes', hint: 'Your cloud dev boxes' }] : []),
         ]} />
         <Group title="Together" rows={[
-          { href: '/wiki', label: 'Wiki', hint: 'The land manual' },
+          { href: '/wiki', label: 'Manual', hint: 'How things work on the land' },
           ...(paid ? [
             { href: '/tasks', label: 'Tasks', hint: 'What needs doing' },
             { href: '/wishlist', label: 'Wishlist', hint: 'Stuff we want to buy' },

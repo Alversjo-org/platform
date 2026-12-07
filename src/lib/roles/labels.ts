@@ -15,6 +15,6 @@ export const ROLE_LABELS: Record<Role, string> = {
   'member-admin': 'Member-Manager',
   mapper: 'Mapper',
   treasurer: 'Treasurer',
-  'wiki-editor': 'Wiki editor',
+  'wiki-editor': 'Manual editor',
   'platform-contributor': 'Platform development contributor',
 };

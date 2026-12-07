@@ -19,7 +19,7 @@ const ROLE_HINTS: Record<Role, string> = {
   'member-admin': 'Sees and edits members, like this page.',
   mapper: 'Draws and edits areas on the map.',
   treasurer: 'Keeps the budget, project groups and Fortnox link.',
-  'wiki-editor': 'Edits the Land Manual.',
+  'wiki-editor': 'Edits the Manual.',
   'platform-contributor': 'Works on the platform; uses the cloud dev boxes shared with them.',
 };
 

@@ -9,5 +9,5 @@ export default async function WikiIndex() {
   await requireUser();
   const tree = await getPageTree(await getDb());
   if (tree.length > 0) redirect(`/wiki/${tree[0].slug}`);
-  return <p className="text-sm text-muted-foreground">The wiki has no pages yet.</p>;
+  return <p className="text-sm text-muted-foreground">The Manual has no pages yet.</p>;
 }

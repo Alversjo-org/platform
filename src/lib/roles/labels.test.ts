@@ -9,7 +9,7 @@ describe('ROLE_LABELS', () => {
       'member-admin': 'Member-Manager',
       mapper: 'Mapper',
       treasurer: 'Treasurer',
-      'wiki-editor': 'Wiki editor',
+      'wiki-editor': 'Manual editor',
       'platform-contributor': 'Platform development contributor',
     });
     const labels = Object.values(ROLE_LABELS);
@@ -18,7 +18,7 @@ describe('ROLE_LABELS', () => {
 
   it('wiki-editor is grantable, labeled, and self-requestable', () => {
     expect(GRANTABLE_ROLES).toContain('wiki-editor');
-    expect(ROLE_LABELS['wiki-editor']).toBe('Wiki editor');
+    expect(ROLE_LABELS['wiki-editor']).toBe('Manual editor');
     expect(SELF_REQUESTABLE_ROLES).toEqual(['wiki-editor']);
   });
 });

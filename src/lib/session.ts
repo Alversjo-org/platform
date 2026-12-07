@@ -72,7 +72,7 @@ export async function isPublicMember(userId: string): Promise<boolean> {
 }
 
 /**
- * Acting visibly (editing the wiki, taking a task, submitting an outlay, adding a wishlist item,
+ * Acting visibly (editing the Manual, taking a task, submitting an outlay, adding a wishlist item,
  * publishing an event) puts your name on the result. Private members are asked first, on the
  * consent page; once they say yes they are public members and carry on. `next` is where to
  * go afterwards.
@@ -82,14 +82,14 @@ export async function requirePublicMember(user: { id: string }, reason: ConsentR
 }
 
 /**
- * Editing the wiki puts your name on the page history, so it needs the wiki-editor (or admin)
+ * Editing the Manual puts your name on the page history, so it needs the wiki-editor (or admin)
  * role AND being a public member. A private member can't edit, whatever their role.
  */
 export async function canEditWiki(user: SessionUser): Promise<boolean> {
   return hasAnyRole(user, WIKI_EDITOR_ROLES) && (await isPublicMember(user.id));
 }
 
-/** For wiki edit pages and actions: no role goes home, a private editor is asked for consent first. */
+/** For Manual edit pages and actions: no role goes home, a private editor is asked for consent first. */
 export async function requireWikiEditor(next = '/wiki'): Promise<SessionUser> {
   const u = await requireAnyRole(WIKI_EDITOR_ROLES);
   await requirePublicMember(u, 'wiki', next);
@@ -120,7 +120,7 @@ export async function requireOutlaysAccess(): Promise<SessionUser> {
 }
 
 /**
- * The first threshold: everything on the platform except the wiki, the profile and the home
+ * The first threshold: everything on the platform except the Manual, the profile and the home
  * page is for paying members. Admins pass whatever their own membership says.
  */
 export async function isPaidMember(user: SessionUser): Promise<boolean> {
