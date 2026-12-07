@@ -6,6 +6,10 @@ import { listActivity } from './activity';
 
 const project = (id: string) => ({ id, slug: id, title: id.toUpperCase(), kind: 'build' as const, status: 'draft' as const, ownerUserId: 'u1' });
 
+// Activity is ordered by created_at desc with a random-id tiebreak; PGlite timestamps are
+// millisecond-resolution, so back-to-back mutations can tie. Pause where order is asserted.
+const tick = () => new Promise((r) => setTimeout(r, 8));
+
 describe('tasks/service', () => {
   it('createTask defaults to backlog status and no assignee', async () => {
     const db = await createDb('pglite://memory');
@@ -153,11 +157,17 @@ describe('tasks/service', () => {
   it('existing mutations record their activity kind', async () => {
     const { db, ids } = await seed(1);
     await db.insert(schema.user).values({ id: 'u2', email: 'u2@example.org' });
+    await tick();
     await updateTaskStatus(db, { taskId: ids[0], status: 'doing', actorUserId: 'u1' });
+    await tick();
     await claimTask(db, { taskId: ids[0], userId: 'u2' });
+    await tick();
     await releaseTask(db, { taskId: ids[0], userId: 'u2' });
+    await tick();
     await deleteTask(db, { taskId: ids[0], userId: 'u1' });
+    await tick();
     await restoreTask(db, ids[0], 'u2');
+    await tick();
     const kinds = (await listActivity(db, ids[0])).map((a) => a.kind).reverse();
     expect(kinds).toEqual(['created', 'moved', 'assigned', 'unassigned', 'deleted', 'restored']);
   });
