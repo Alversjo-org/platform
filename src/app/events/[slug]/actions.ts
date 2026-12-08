@@ -178,7 +178,7 @@ export async function cancelRestOfSeriesAction(formData: FormData) {
     // Built before the state change: if this read throws, nothing is cancelled yet. The per-member
     // date lists come back from cancelRestOfSeries, formatted before its first status change.
     const base = await eventNoticeInput(db, project, slug);
-    noticeFor = (dates: string[]) => cancelledNotice({ ...base, when: joinEventDates(dates) });
+    noticeFor = (dates: string[]) => cancelledNotice({ ...base, when: joinEventDates(dates), dates });
     result = await cancelRestOfSeries(db, { projectId: project.id, actorUserId: user.id });
   } catch (e) {
     if (e instanceof NotAuthorizedError || e instanceof InvalidTransitionError || e instanceof NotInSeriesError) {

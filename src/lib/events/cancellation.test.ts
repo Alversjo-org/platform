@@ -213,9 +213,14 @@ describe('cancelRestOfSeries', () => {
     expect(await signupOf(d[1].id, 'a')).toBe('going');
   });
 
-  it('builds one readable notice per member from their dates', () => {
-    const when = joinEventDates(['Thu 10 Dec 19:00–20:30', 'Thu 17 Dec 19:00–20:30']);
-    expect(cancelledNotice({ title: 'Knitting', when, eventUrl: 'https://example.org/events/k' }).subject)
-      .toBe('Knitting on Thu 10 Dec 19:00–20:30, Thu 17 Dec 19:00–20:30 has been cancelled');
+  it('builds one readable notice per member from their dates', async () => {
+    const { cleared } = await cancelRestOfSeries(db, { projectId: d[1].id, actorUserId: 'owner' });
+    const a = cleared.find((m) => m.userId === 'a')!;
+    const notice = cancelledNotice({ title: 'Knitting', when: joinEventDates(a.dates), dates: a.dates, eventUrl: 'https://example.org/events/k' });
+    expect(notice.subject).toBe('Knitting: 2 dates cancelled');
+    for (const date of a.dates) expect(notice.text).toContain(date);
+    const b = cleared.find((m) => m.userId === 'b')!;
+    expect(cancelledNotice({ title: 'Knitting', when: joinEventDates(b.dates), dates: b.dates, eventUrl: 'https://example.org/events/k' }).subject)
+      .toBe(`Knitting on ${b.dates[0]} has been cancelled`);
   });
 });

@@ -149,6 +149,17 @@ describe('transitionStatus', () => {
     await expect(transitionStatus(db, { projectId: p.id, to: 'cancelled', actorUserId: 'u1' })).rejects.toBeInstanceOf(InvalidTransitionError);
   });
 
+  it('allows closed to cancelled (R12) and still refuses draft to cancelled and archived to published', async () => {
+    const p = await draftEventWithDetailsAndArea(db);
+    const step = (to: 'draft' | 'published' | 'cancelled' | 'closed' | 'archived') => transitionStatus(db, { projectId: p.id, to, actorUserId: 'u1' });
+    await expect(step('cancelled')).rejects.toBeInstanceOf(InvalidTransitionError); // draft → cancelled
+    await step('published');
+    await step('closed');
+    expect((await step('cancelled')).status).toBe('cancelled'); // closed → cancelled
+    await step('archived');
+    await expect(step('published')).rejects.toBeInstanceOf(InvalidTransitionError); // archived → published
+  });
+
   it('allows the reversible transitions and still rejects archived to published', async () => {
     const p = await draftEventWithDetailsAndArea(db);
     const step = (to: 'draft' | 'published' | 'cancelled' | 'closed' | 'archived') => transitionStatus(db, { projectId: p.id, to, actorUserId: 'u1' });
