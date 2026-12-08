@@ -3,15 +3,16 @@
 import { unstable_rethrow } from 'next/navigation';
 import { useCallback, useOptimistic, useRef, useState, useTransition } from 'react';
 import {
-  closestCorners, DndContext, KeyboardSensor, PointerSensor, TouchSensor, useDroppable, useSensor, useSensors,
-  type DragEndEvent,
+  closestCorners, DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDroppable, useSensor, useSensors,
+  type DragEndEvent, type DragMoveEvent, type DragStartEvent,
 } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
+import { CSS, getEventCoordinates } from '@dnd-kit/utilities';
 import { moveTaskAction } from '@/app/tasks/card-actions';
 import type { TaskStatus } from '@/db/schema';
 import type { BoardCard } from '@/lib/tasks/board';
 import { computeDrop, STATUS_COLUMNS } from '@/lib/tasks/board-view-model';
+import { createEdgePager } from '@/lib/tasks/edge-pager';
 import { listIndexAt } from '@/lib/tasks/list-index';
 import { KanbanCard } from './kanban-card';
 
@@ -38,31 +39,24 @@ function SortableCard({ card, href, assignee, justDragged }: {
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: card.id });
   return (
+    // The whole card is the handle: hold it (touch), drag it (mouse), or focus it and press Space.
+    // It is also the activator node, so Enter on the title link opens the card instead of picking it up.
     <li
-      ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 }}
-      className="flex items-start gap-1"
+      ref={(el) => { setNodeRef(el); setActivatorNodeRef(el); }}
+      {...attributes}
+      {...listeners}
+      aria-label={`${card.description}. Hold to move, or press space and use the arrow keys.`}
+      style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1 }}
+      // touch-action: manipulation lets a quick swipe scroll the board; a hold picks the card up.
+      // No callout or text selection, so iOS doesn't show a link preview on the hold.
+      className="cursor-grab touch-manipulation select-none rounded-lg [-webkit-touch-callout:none] focus-visible:outline focus-visible:outline-2"
     >
-      {/* Only the handle starts a drag, so Enter on the title link navigates and there is one tab stop per control. */}
-      <button
-        type="button"
-        ref={setActivatorNodeRef}
-        {...attributes}
-        {...listeners}
-        aria-label={`Move: ${card.description}`}
-        title="Drag, or press space and use the arrow keys"
-        className="mt-2 shrink-0 cursor-grab touch-none rounded px-1 text-muted-foreground hover:bg-muted focus-visible:outline focus-visible:outline-2"
-      >
-        ⠿
-      </button>
-      <div className="min-w-0 flex-1">
-        <KanbanCard
-          card={card}
-          href={href}
-          assignee={assignee}
-          onLinkClick={(e) => { if (justDragged.current) e.preventDefault(); }}
-        />
-      </div>
+      <KanbanCard
+        card={card}
+        href={href}
+        assignee={assignee}
+        onLinkClick={(e) => { if (justDragged.current) e.preventDefault(); }}
+      />
     </li>
   );
 }
@@ -101,8 +95,12 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
   const justDragged = useRef(false);
   // Phones: the lists sit side by side in a horizontal scroller that snaps to one list at a time.
   const boardRef = useRef<HTMLDivElement>(null);
-  const [activeList, setActiveList] = useState(0);
+  const [activeList, setActiveListState] = useState(0);
+  const activeListRef = useRef(0);
+  const setActiveList = useCallback((i: number) => { activeListRef.current = i; setActiveListState(i); }, []);
   const [snap, setSnap] = useState(true);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const pager = useRef<ReturnType<typeof createEdgePager> | null>(null);
 
   const scrollToList = useCallback((i: number, smooth = true) => {
     const board = boardRef.current;
@@ -111,7 +109,7 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
     const pad = parseFloat(getComputedStyle(board).scrollPaddingLeft) || 0;
     board.scrollTo({ left: list.offsetLeft - pad, behavior: smooth ? 'smooth' : 'instant' });
     setActiveList(i);
-  }, []);
+  }, [setActiveList]);
 
   function onBoardScroll() {
     const board = boardRef.current;
@@ -122,18 +120,44 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
   }
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+    // Not PointerSensor: it treats touch like a mouse, so a swipe across a card would start a drag.
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  function onDragEnd(e: DragEndEvent) {
+  function onDragStart(e: DragStartEvent) {
+    setActiveId(String(e.active.id));
+    // Snapping would fight the edge paging and the drop; it comes back after the drop.
+    setSnap(false);
+    pager.current?.stop();
+    pager.current = createEdgePager({
+      page: (d) => scrollToList(Math.min(Math.max(activeListRef.current + d, 0), STATUS_COLUMNS.length - 1)),
+    });
+    if (e.activatorEvent.type.startsWith('touch')) navigator.vibrate?.(10);
+  }
+
+  function onDragMove(e: DragMoveEvent) {
+    const start = getEventCoordinates(e.activatorEvent);
+    if (start) pager.current?.update(start.x + e.delta.x, window.innerWidth);
+  }
+
+  /** After a drag: stop paging, settle on `list` (where the card landed), snap again. */
+  function endDrag(list: number) {
+    pager.current?.stop();
+    pager.current = null;
+    setActiveId(null);
     justDragged.current = true;
     setTimeout(() => { justDragged.current = false; }, 0);
-    if (!e.over) return;
-    const overId = String(e.over.id);
+    scrollToList(list, false);
+    requestAnimationFrame(() => setSnap(true));
+  }
+
+  function onDragEnd(e: DragEndEvent) {
+    const overId = e.over ? String(e.over.id) : null;
     const overStatus = STATUS_COLUMNS.find((c) => c.status === overId)?.status ?? null;
-    const drop = computeDrop(optimistic, String(e.active.id), overId, overStatus);
+    const drop = overId ? computeDrop(optimistic, String(e.active.id), overId, overStatus) : null;
+    endDrag(drop ? STATUS_COLUMNS.findIndex((c) => c.status === drop.status) : activeListRef.current);
     if (!drop) return;
     const move: Move = { id: String(e.active.id), ...drop };
     setError(null);
@@ -153,13 +177,24 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
     });
   }
 
+  const activeCard = activeId ? optimistic.find((c) => c.id === activeId) ?? null : null;
+
   return (
     <div>
       {!canWrite && (
         <p className="mb-2 text-sm text-muted-foreground">You&apos;ll be asked to show your name when you first make a change.</p>
       )}
       {error && <p role="alert" className="mb-2 text-sm text-destructive">{error}</p>}
-      <DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={onDragEnd}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCorners}
+        onDragStart={onDragStart}
+        onDragMove={onDragMove}
+        onDragEnd={onDragEnd}
+        onDragCancel={() => endDrag(activeListRef.current)}
+        // Lists auto-scroll up and down near their ends; sideways is the edge pager's job.
+        autoScroll={{ threshold: { x: 0, y: 0.15 } }}
+      >
         <div role="tablist" aria-label="Lists" className="mb-2 flex gap-1 md:hidden">
           {STATUS_COLUMNS.map((c, i) => (
             <button
@@ -191,6 +226,13 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
             />
           ))}
         </div>
+        <DragOverlay>
+          {activeCard && (
+            <div className="rotate-2 cursor-grabbing rounded-lg shadow-lg">
+              <KanbanCard card={activeCard} href={hrefs[activeCard.id] ?? '/tasks'} assignee={assignees[activeCard.id] ?? null} />
+            </div>
+          )}
+        </DragOverlay>
       </DndContext>
     </div>
   );
