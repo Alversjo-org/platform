@@ -13,7 +13,7 @@ export async function POST(request: Request): Promise<Response> {
   }
   const { host, cookie } = (await request.json()) as { host: string; cookie?: string };
   const auth = await getAuth();
-  const session = await auth.api.getSession({ headers: new Headers({ cookie: cookie ?? '' }) });
+  const session = await auth.api.getSession({ headers: new Headers({ cookie: cookie ?? '' }), query: { disableRefresh: true } }); // its cookies never reach the browser
   if (!session) return Response.json({ status: 'unauthenticated' } satisfies BoxSessionResult);
 
   const db = await getDb();

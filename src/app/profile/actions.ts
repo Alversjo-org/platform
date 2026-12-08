@@ -1,7 +1,9 @@
 'use server';
 
 import { eq } from 'drizzle-orm';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { getAuth } from '@/lib/auth';
 import { getDb, schema } from '@/db';
 import { resizeAvatar } from '@/lib/members/avatar';
 import { clearAvatar, InvalidPhoneError, UserNotFoundError, updateOwnProfile } from '@/lib/members/service';
@@ -48,5 +50,16 @@ export async function removeAvatarAction() {
   const [member] = await db.select().from(schema.user).where(eq(schema.user.id, user.id));
   if (!member) throw new UserNotFoundError(user.id);
   await clearAvatar(db, user.id);
+  redirect('/profile');
+}
+
+export async function deletePasskeyAction(formData: FormData) {
+  await requireUser();
+  const id = String(formData.get('id') ?? '');
+  // The plugin's own endpoint checks the passkey belongs to the signed-in member.
+  const auth = await getAuth();
+  await auth.api.deletePasskey({ headers: await headers(), body: { id } }).catch(() => {
+    redirect(`/profile?error=${encodeURIComponent('Could not remove that passkey')}`);
+  });
   redirect('/profile');
 }

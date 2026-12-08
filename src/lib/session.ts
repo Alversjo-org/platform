@@ -36,7 +36,11 @@ export function isTreasurer(user: { roles: Role[] }): boolean {
 
 export async function getSessionUser(): Promise<SessionUser | null> {
   const auth = await getAuth();
-  const s = await auth.api.getSession({ headers: await headers() });
+  // disableRefresh: a server component can't write cookies, so a refresh here would push the
+  // session's end out in the database but leave the browser's cookie on its old expiry (and stop
+  // the client from refreshing it, since the row then looks fresh). <SessionRefresh /> does it
+  // through the API route instead, which updates both.
+  const s = await auth.api.getSession({ headers: await headers(), query: { disableRefresh: true } });
   if (!s) return null;
   const roles = await rolesFor(await getDb(), s.user.id);
   return { id: s.user.id, email: s.user.email, roles };

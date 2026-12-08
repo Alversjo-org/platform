@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter, Newsreader } from "next/font/google";
+import { SessionRefresh } from "@/components/session-refresh";
 import "./globals.css";
 
 const inter = Inter({
@@ -38,6 +39,19 @@ export const metadata: Metadata = {
     title: "Alversjö",
     description,
   },
+  // iPhone home-screen app: open without Safari's bars and label the icon "Alversjö".
+  // The icon itself is app/apple-icon.png (opaque: iOS paints transparent corners black).
+  appleWebApp: {
+    capable: true,
+    title: "Alversjö",
+    statusBarStyle: "default",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#f4f0e6",
+  // Lets env(safe-area-inset-*) report the home indicator, so the bottom bars clear it.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -46,7 +60,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${inter.variable} ${newsreader.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <SessionRefresh />
+        {children}
+      </body>
     </html>
   );
 }
