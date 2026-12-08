@@ -294,4 +294,13 @@ describe('feedback/service withdraw', () => {
     await expect(withdrawFeedback(db, { feedbackId: f.id, userId: 'u1' })).rejects.toBeInstanceOf(FeedbackForbiddenError);
     expect(await row(db, f.id)).toBeDefined();
   });
+
+  it('is forbidden once merged into another item', async () => {
+    const db = await setup();
+    const kept = await create(db);
+    const f = await create(db);
+    await db.update(schema.feedback).set({ mergedIntoId: kept.id }).where(eq(schema.feedback.id, f.id));
+    await expect(withdrawFeedback(db, { feedbackId: f.id, userId: 'u1' })).rejects.toBeInstanceOf(FeedbackForbiddenError);
+    expect(await row(db, f.id)).toBeDefined();
+  });
 });

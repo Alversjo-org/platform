@@ -349,6 +349,7 @@ export async function withdrawFeedback(
     const [item] = await tx.select().from(schema.feedback).where(eq(schema.feedback.id, i.feedbackId)).for('update');
     if (!item || item.reporterUserId !== i.userId) throw new FeedbackNotFoundError();
     if (item.status !== 'new') throw new FeedbackForbiddenError('Only new feedback can be withdrawn');
+    if (item.mergedIntoId) throw new FeedbackForbiddenError('Merged feedback can’t be withdrawn');
     await tx.delete(schema.feedback).where(eq(schema.feedback.id, i.feedbackId));
     return { screenshotKey: item.screenshotKey };
   });

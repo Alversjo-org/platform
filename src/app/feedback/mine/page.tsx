@@ -19,6 +19,12 @@ const STATUS_TONE: Record<FeedbackStatus, 'plain' | 'good' | 'sun' | 'muted'> = 
 };
 
 const firstLine = (body: string) => body.split('\n').find((l) => l.trim() !== '')?.trim() ?? '';
+/** Everything after the first non-empty line, so the first line is not shown twice. */
+const rest = (body: string) => {
+  const lines = body.split('\n');
+  const i = lines.findIndex((l) => l.trim() !== '');
+  return lines.slice(i + 1).join('\n').trim();
+};
 
 /** Any signed-in member: their own feedback and the replies to it. */
 export default async function MyFeedbackPage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
@@ -45,14 +51,12 @@ function MyFeedbackCard({ item }: { item: MyFeedbackItem }) {
       <div className="flex flex-wrap items-center gap-2">
         <Pill tone={STATUS_TONE[item.effectiveStatus]}>{STATUS_LABELS[item.effectiveStatus]}</Pill>
         <span className="text-sm font-medium">{KIND_LABELS[item.kind]}</span>
-        <span className="text-xs text-muted-foreground">
+        <span className="text-xs break-all text-muted-foreground">
           {item.pagePath} · <time dateTime={item.createdAt.toISOString()}>{day(item.createdAt)}</time>
         </span>
       </div>
       <p className="font-medium break-words">{firstLine(item.body)}</p>
-      {item.body.trim() !== firstLine(item.body) && (
-        <p className="text-sm break-words whitespace-pre-wrap text-ink-soft">{item.body}</p>
-      )}
+      {rest(item.body) && <p className="text-sm break-words whitespace-pre-wrap text-ink-soft">{rest(item.body)}</p>}
       {item.merged && <p className="text-sm text-muted-foreground">Merged with a similar report</p>}
       {item.effectiveStatus === 'wont_do' && item.wontDoReason && (
         <p className="text-sm break-words whitespace-pre-wrap"><span className="font-semibold">Why not: </span>{item.wontDoReason}</p>
@@ -74,7 +78,7 @@ function MyFeedbackCard({ item }: { item: MyFeedbackItem }) {
         <Textarea name="body" required maxLength={5000} rows={2} aria-label="Add a comment" placeholder="Add a comment" />
         <Button type="submit" variant="outline" className="min-h-11">Comment</Button>
       </form>
-      {item.status === 'new' && (
+      {item.status === 'new' && !item.merged && (
         <ConfirmSubmit
           action={withdrawFeedbackAction} hidden={{ feedbackId: item.id }} variant="outline"
           label="Withdraw" title="Withdraw this feedback?" confirmLabel="Withdraw"
