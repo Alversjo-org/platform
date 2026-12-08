@@ -3,7 +3,7 @@ import { AppShell } from '@/components/app-shell';
 import { FilterBar } from '@/components/tasks/filter-bar';
 import { KanbanView } from '@/components/tasks/kanban-view';
 import { ListView } from '@/components/tasks/list-view';
-import { ViewSwitcher } from '@/components/tasks/view-switcher';
+import { NewTaskButton } from '@/components/tasks/new-task-button';
 import { Button } from '@/components/ui/button';
 import { getDb, schema } from '@/db';
 import { inArray } from 'drizzle-orm';
@@ -16,7 +16,7 @@ import { getCardDetail } from '@/lib/tasks/card';
 import { FEATURE_KINDS } from '@/lib/map/feature-kinds';
 import { listMapFeatures, toMapFeatureData } from '@/lib/map/features';
 import { listDeletedTasks } from '@/lib/tasks/service';
-import { createTaskAction, restoreTaskAction } from './actions';
+import { restoreTaskAction } from './actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -71,11 +71,9 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
 
   return (
     <AppShell user={user}>
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex flex-wrap items-center justify-between">
         <h1 className="text-xl font-semibold">Tasks</h1>
-        {deletedCount === 0 && (
-          <Button nativeButton={false} size="sm" variant="outline" render={<Link href={withParam(here, 'deleted', DELETED_PAGE)} />}>Deleted tasks</Button>
-        )}
+        <NewTaskButton back={closeHref} />
       </div>
       {!canWrite && filters.view !== 'kanban' && (
         <p className="-mt-2 mb-4 text-sm text-muted-foreground">You&apos;ll be asked to show your name the first time you change something here.</p>
@@ -83,20 +81,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       {!cardId && error && (
         <p role="alert" className="mb-4 rounded-md border border-destructive/50 bg-destructive/10 p-2 text-sm text-destructive">{error}</p>
       )}
-      <form action={createTaskAction} className="mb-6 flex flex-wrap items-end gap-2">
-        <input type="hidden" name="back" value={closeHref} />
-        <label className="flex min-w-60 flex-1 flex-col gap-1 text-sm">
-          New task
-          <input name="description" required maxLength={500} placeholder="What needs doing?" className="h-8 rounded-md border bg-background px-2" />
-        </label>
-        <label className="flex items-center gap-2 pb-1 text-sm">
-          <input type="checkbox" name="assignToMe" /> Assign to me
-        </label>
-        <Button type="submit">Add task</Button>
-      </form>
-      <div className="mb-4 flex flex-col gap-3">
-        <ViewSwitcher filters={filters} />
-        <FilterBar filters={filters} places={places} labels={labels} />
+      <div className="mb-4">
+        <FilterBar filters={filters} places={places} labels={labels} showDeleted={deletedCount > 0} />
       </div>
       {filters.view === 'kanban' ? (
         <KanbanView

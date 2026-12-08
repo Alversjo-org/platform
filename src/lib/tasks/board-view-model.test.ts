@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardCard } from './board';
-import { computeDrop, dueChipLabel, groupCards, parseSort, resolveAssignee, sortCards } from './board-view-model';
+import { activeFilterCount, applyMove, computeDrop, dragOver, dropMove, dueChipLabel, groupCards, parseSort, resolveAssignee, sortCards } from './board-view-model';
 
 function card(o: Partial<BoardCard> & { id: string }): BoardCard {
   return {
@@ -114,5 +114,55 @@ describe('computeDrop', () => {
     expect(computeDrop(cards, 'nope', 'b1', null)).toBeNull();
     expect(computeDrop(cards, 'b1', 'nope', null)).toBeNull();
     expect(computeDrop(cards, 'b1', 'nope', 'doing')).toEqual({ status: 'doing', afterTaskId: 'd2' });
+  });
+});
+
+describe('activeFilterCount', () => {
+  const base = { view: 'kanban', group: 'status' } as const;
+  it('is 0 for the plain board, ignoring search and show-all-done', () => {
+    expect(activeFilterCount({ ...base, q: 'barn', showAllDone: true }, false)).toBe(0);
+  });
+  it('counts each active filter once', () => {
+    expect(activeFilterCount({ ...base, mine: true, place: 'The Barn', label: 'l1', due: 'week' }, false)).toBe(4);
+    expect(activeFilterCount({ ...base, unassigned: true }, false)).toBe(1);
+    expect(activeFilterCount({ ...base, view: 'list' }, true)).toBe(2);
+  });
+});
+
+describe('dragging across lists', () => {
+  // backlog: b1 b2 b3 | doing: d1 d2
+  const cards = [
+    card({ id: 'b1' }), card({ id: 'b2' }), card({ id: 'b3' }),
+    card({ id: 'd1', status: 'doing' }), card({ id: 'd2', status: 'doing' }),
+  ];
+  const at = (cs: BoardCard[], id: string) => cs.find((c) => c.id === id)?.status;
+  it('applyMove inserts after a card, or at the top of the column', () => {
+    expect(ids(applyMove(cards, { id: 'b1', status: 'doing', afterTaskId: 'd1' }))).toEqual(['b2', 'b3', 'd1', 'b1', 'd2']);
+    expect(ids(applyMove(cards, { id: 'b3', status: 'doing', afterTaskId: null }))).toEqual(['b1', 'b2', 'b3', 'd1', 'd2']);
+    expect(at(applyMove(cards, { id: 'b3', status: 'doing', afterTaskId: null }), 'b3')).toBe('doing');
+  });
+  it('dragOver shows the card in the other list it is over, so that list opens a gap', () => {
+    const p = dragOver(cards, 'b2', 'd2', null);
+    expect(at(p, 'b2')).toBe('doing');
+    expect(ids(p.filter((c) => c.status === 'doing'))).toEqual(['d1', 'b2', 'd2']);
+  });
+  it('dragOver leaves the board alone within one list (the sortable list animates that itself)', () => {
+    expect(dragOver(cards, 'b1', 'b3', null)).toBe(cards);
+  });
+  it('dropMove saves where the preview put the card, even when it is over itself', () => {
+    const p = dragOver(cards, 'b2', 'd2', null);
+    expect(dropMove(cards, p, 'b2', 'b2', null)).toEqual({ id: 'b2', status: 'doing', afterTaskId: 'd1' });
+  });
+  it('dropMove applies a final reorder inside the new list', () => {
+    const p = dragOver(cards, 'b2', 'd1', null); // doing: b2 d1 d2
+    expect(dropMove(cards, p, 'b2', 'd2', null)).toEqual({ id: 'b2', status: 'doing', afterTaskId: 'd2' });
+  });
+  it('dropMove is null when the card ends where it started', () => {
+    const p = dragOver(dragOver(cards, 'b2', 'd1', null), 'b2', 'b3', null); // over to doing and back
+    expect(at(p, 'b2')).toBe('backlog');
+    expect(dropMove(cards, cards, 'b2', 'b2', null)).toBeNull();
+  });
+  it('dropMove within one list matches computeDrop', () => {
+    expect(dropMove(cards, cards, 'b1', 'b3', null)).toEqual({ id: 'b1', ...computeDrop(cards, 'b1', 'b3', null)! });
   });
 });
