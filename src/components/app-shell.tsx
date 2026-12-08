@@ -95,7 +95,7 @@ export async function AppShell({ user, children, theme = 'light', backdrop, clas
                 <Avatar image={image} name={name} email={user.email} className="size-10 text-sm" />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{displayName}</p>
-                  <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                  <p className="truncate text-xs text-muted-foreground" data-feedback-private>{user.email}</p>
                 </div>
               </div>
               {user.roles.length > 0 && (

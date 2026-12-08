@@ -28,7 +28,7 @@ export function AddPasskeyButton({ first }: { first: boolean }) {
 
   if (!available) return null; // also during hydration; every current browser supports passkeys
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" data-feedback-private>
       <Button type="button" variant="outline" size="sm" disabled={busy} onClick={add}>
         {busy ? 'Saving…' : first ? 'Add a passkey' : 'Add a passkey on this device'}
       </Button>

@@ -114,7 +114,7 @@ export function LoginForm() {
   const heading = { email: 'Welcome to Alversjö', otp: 'Check your email', 'offer-passkey': 'Sign in faster next time' }[step];
 
   return (
-    <main className="flex min-h-svh flex-col justify-end p-4 pb-[max(4rem,env(safe-area-inset-bottom))] md:justify-center md:px-[120px] md:py-10">
+    <main data-feedback-private className="flex min-h-svh flex-col justify-end p-4 pb-[max(4rem,env(safe-area-inset-bottom))] md:justify-center md:px-[120px] md:py-10">
       <Backdrop photo="winterSun" wash="linear-gradient(180deg, rgb(11 26 51 / 0) 0%, rgb(11 26 51 / 0.15) 100%)" caption />
       <div className="glass w-full rounded-[36px] p-7 md:max-w-[440px] md:rounded-[40px] md:p-11">
         <div className="flex flex-col gap-4 md:gap-5">

@@ -39,7 +39,7 @@ export default async function RolesPage({ searchParams }: { searchParams: Promis
               {pendingRequests.map((req) => (
                 <TableRow key={req.id}>
                   <TableCell>{req.userName || '—'}</TableCell>
-                  <TableCell>{req.userEmail}</TableCell>
+                  <TableCell data-feedback-private>{req.userEmail}</TableCell>
                   <TableCell>{ROLE_LABELS[req.role]}</TableCell>
                   <TableCell>{req.requestedAt.toLocaleDateString()}</TableCell>
                   <TableCell className="flex gap-2">

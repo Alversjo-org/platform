@@ -35,7 +35,7 @@ export default async function ExpenseSettingsPage({ searchParams }: { searchPara
       {error && <Alert variant="destructive" className="mb-4 max-w-2xl"><AlertDescription>{error}</AlertDescription></Alert>}
       {saved && !error && <Alert className="mb-4 max-w-2xl"><AlertDescription>Saved.</AlertDescription></Alert>}
       <form action={saveExpenseSettingsAction} className="max-w-2xl space-y-4">
-        <Card>
+        <Card data-feedback-private>
           <CardHeader><CardTitle>Paying account (payment file)</CardTitle></CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <Field name="debtorName" label="Association name" value={s.debtorName} maxLength={70} />

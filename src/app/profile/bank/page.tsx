@@ -24,7 +24,7 @@ export default async function BankAccountPage({ searchParams }: { searchParams: 
   return (
     <AppShell user={user} className="md:px-20">
       <p className="mb-2 text-sm"><Link href="/profile" className="underline">← Profile</Link></p>
-      <Card className="max-w-md">
+      <Card className="max-w-md" data-feedback-private>
         <CardHeader><CardTitle>Payout bank account</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">

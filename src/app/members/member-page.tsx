@@ -56,7 +56,7 @@ export function MemberPage({ member, roles, canManageRoles, canChangeAdminRoles,
         <Avatar image={member.image} name={member.name} email={member.email} className="size-20 bg-[#f2a37a] text-xl md:size-24" />
         <div className="min-w-0 flex-1">
           <h1 className="font-serif text-[40px] leading-tight font-bold md:text-[56px]">{member.name || member.email}</h1>
-          <p className="text-[15px] text-ink-soft">{contact}</p>
+          <p className="text-[15px] text-ink-soft" data-feedback-private>{contact}</p>
         </div>
         <div className="flex gap-3">
           <Button variant="outline" size="lg" nativeButton={false} render={<Link href="/members" />}>Cancel</Button>
@@ -87,7 +87,7 @@ export function MemberPage({ member, roles, canManageRoles, canChangeAdminRoles,
             </div>
             <div className="flex flex-col gap-2"><Label htmlFor="contactNotes">Notes</Label><Textarea id="contactNotes" name="contactNotes" rows={3} defaultValue={member.contactNotes ?? ''} /></div>
           </section>
-          <section className="glass flex flex-col gap-4 rounded-[32px] p-6 md:p-8">
+          <section className="glass flex flex-col gap-4 rounded-[32px] p-6 md:p-8" data-feedback-private>
             <h2 className={label}>Contact</h2>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-2"><Label htmlFor="name">Name</Label><Input id="name" name="name" defaultValue={member.name} /></div>

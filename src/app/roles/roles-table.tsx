@@ -55,7 +55,7 @@ export function RolesTable({ members, rolesByUserId, roles, canChangeAdminRoles,
             return (
               <TableRow key={m.id}>
                 <TableCell>{m.name || m.nickname || '—'}</TableCell>
-                <TableCell>{m.email}</TableCell>
+                <TableCell data-feedback-private>{m.email}</TableCell>
                 {roles.map(({ role, adminOnly }) => {
                   const held = memberRoles.includes(role);
                   if (adminOnly && !canChangeAdminRoles) {

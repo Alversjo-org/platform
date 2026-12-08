@@ -77,7 +77,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
             </form>
           )}
           {waiting.length > 0 && (
-            <p className="mt-3 text-sm text-muted-foreground">
+            <p className="mt-3 text-sm text-muted-foreground" data-feedback-private>
               Waiting for the member to add a bank account: {waiting.map((w) => `${w.reference} (${w.memberName || w.memberEmail})`).join(', ')}
             </p>
           )}
@@ -91,7 +91,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
           <TableBody>
             {batches.map((b) => (
               <TableRow key={b.id}>
-                <TableCell className="whitespace-nowrap"><a href={`/expenses/payments/${b.id}/file`} className="underline">{b.reference}.xml</a> <span className="text-muted-foreground">({b.count})</span></TableCell>
+                <TableCell className="whitespace-nowrap" data-feedback-private><a href={`/expenses/payments/${b.id}/file`} className="underline">{b.reference}.xml</a> <span className="text-muted-foreground">({b.count})</span></TableCell>
                 <TableCell>{b.executionDate}</TableCell>
                 <TableCell className="text-right whitespace-nowrap">{formatSek(b.totalOre)}</TableCell>
                 <TableCell>
