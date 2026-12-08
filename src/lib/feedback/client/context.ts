@@ -26,3 +26,11 @@ export function shouldOpenOnKey(e: KeyboardEvent): boolean {
 export function isOverlayOpen(doc: Document): boolean {
   return doc.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]') !== null;
 }
+
+/**
+ * Whether pin mode, started on `pinningOn`, has been left by navigating to `pathname`. Pin mode
+ * then ends for good: going Back to that page must not bring it (and its click blocking) back.
+ */
+export function pinModeLeft(pinningOn: string | null, pathname: string): boolean {
+  return pinningOn !== null && pinningOn !== pathname;
+}

@@ -14,7 +14,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
 import type { FeedbackKind } from '@/db/schema';
 import { capturePage } from '@/lib/feedback/client/capture';
-import { collectContext, isOverlayOpen, shouldOpenOnKey } from '@/lib/feedback/client/context';
+import { collectContext, isOverlayOpen, pinModeLeft, shouldOpenOnKey } from '@/lib/feedback/client/context';
 import { flattenMarkup, type MarkupShape } from '@/lib/feedback/client/markup';
 import { FEEDBACK_KINDS } from '@/lib/feedback/labels';
 import { isStaffOnlyPath } from '@/lib/feedback/staff-paths';
@@ -82,9 +82,12 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
   const pageShot = shot && shot.path === pathname && !staffPage ? shot : null;
   const [pin, setPin] = useState<Pin | null>(null);
   const pagePin = pin && pin.path === pathname && !staffPage ? pin : null;
-  // The page pin mode was started on. Leaving that page ends pin mode (PinMode unmounts).
+  // The page pin mode was started on. Leaving that page ends pin mode for good (see below).
   const [pinningOn, setPinningOn] = useState<string | null>(null);
   const pinning = pinningOn === pathname && !staffPage;
+  // Navigating away mid-pin (Back, router.push) ends pin mode: cleared during render so a later
+  // Back/Forward to the original page can't re-mount it without the dialog.
+  if (pinModeLeft(pinningOn, pathname)) setPinningOn(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -95,6 +98,12 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
   const afterClose = useRef<(() => void) | null>(null);
   const ids = useId();
 
+  // A route change ends any step-away (pin mode is cleared above), so the dialog's next close
+  // returns focus to its trigger as usual.
+  useEffect(() => {
+    steppedAway.current = false;
+  }, [pathname]);
+
   // Each screenshot's blob URL lives exactly as long as that screenshot: it is revoked when a new
   // capture or Remove/Send replaces it, or on unmount, but not when only its shapes change.
   const shotUrl = shot?.url;
@@ -102,8 +111,6 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
 
   const openFeedback = useCallback((trigger?: HTMLElement | null) => {
     triggerRef.current = trigger ?? null;
-    // Pin mode ends when its page is left; reopening from elsewhere starts afresh.
-    steppedAway.current = false;
     setPinningOn(null);
     if (sent) setSent(false);
     setError(null);

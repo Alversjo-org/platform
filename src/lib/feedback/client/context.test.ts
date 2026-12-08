@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { collectContext, isOverlayOpen, shouldOpenOnKey } from './context';
+import { collectContext, isOverlayOpen, pinModeLeft, shouldOpenOnKey } from './context';
 
 function fakeWindow(): Window {
   return {
@@ -69,5 +69,16 @@ describe('isOverlayOpen', () => {
     expect(isOverlayOpen(document)).toBe(true);
     document.body.innerHTML = '<div role="menu"></div>';
     expect(isOverlayOpen(document)).toBe(true);
+  });
+});
+
+describe('pinModeLeft', () => {
+  it('is false when pin mode is off or still on its own page', () => {
+    expect(pinModeLeft(null, '/events')).toBe(false);
+    expect(pinModeLeft('/events', '/events')).toBe(false);
+  });
+
+  it('is true once the page pin mode started on is left, so coming Back does not restart it', () => {
+    expect(pinModeLeft('/events', '/map')).toBe(true);
   });
 });
