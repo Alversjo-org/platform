@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { AddSectionToggle } from '@/components/events/add-section-toggle';
 import { AreaCheckboxes } from '@/components/events/area-checkboxes';
 import { EventFields, OnlineLinkField, rawReaders } from '@/components/events/event-fields';
+import { RepeatFields } from '@/components/events/repeat-fields';
 import type { Area, ProjectGroup } from '@/db/schema';
 import type { EventFormState } from '@/lib/events/event-form';
 
@@ -56,6 +57,7 @@ export function EventCreateForm({ action, areas, projectGroups, initialAreaId }:
         source={raw}
         errors={errors}
         projectGroups={projectGroups}
+        afterDates={<RepeatFields source={raw} errors={errors} />}
         whenExtra={(
           <>
             <AddSectionToggle label="+ Add area" defaultOpen={checkedAreaIds.length > 0}>

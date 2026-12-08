@@ -69,7 +69,7 @@ describe('createEventWithDetails', () => {
 
   function values(overrides: Partial<EventFormValues> = {}): EventFormValues {
     return {
-      title: 'Bread baking', summary: 'Sourdough', body: 'Bring flour', projectGroupId: null, areaIds: [],
+      title: 'Bread baking', summary: 'Sourdough', body: 'Bring flour', projectGroupId: null, areaIds: [], repeat: null,
       details: {
         startsAt: new Date('2027-06-20T08:00:00Z'), endsAt: new Date('2027-06-20T12:00:00Z'),
         hasCapacityLimit: true, capacity: 8, signupOpensAt: null, signupClosesAt: null,
@@ -147,6 +147,17 @@ describe('transitionStatus', () => {
   it('rejects a transition not in ALLOWED_TRANSITIONS', async () => {
     const p = await createEvent(db, { title: 'Draft only', summary: '', ownerUserId: 'u1' });
     await expect(transitionStatus(db, { projectId: p.id, to: 'cancelled', actorUserId: 'u1' })).rejects.toBeInstanceOf(InvalidTransitionError);
+  });
+
+  it('allows closed to cancelled (R12) and still refuses draft to cancelled and archived to published', async () => {
+    const p = await draftEventWithDetailsAndArea(db);
+    const step = (to: 'draft' | 'published' | 'cancelled' | 'closed' | 'archived') => transitionStatus(db, { projectId: p.id, to, actorUserId: 'u1' });
+    await expect(step('cancelled')).rejects.toBeInstanceOf(InvalidTransitionError); // draft → cancelled
+    await step('published');
+    await step('closed');
+    expect((await step('cancelled')).status).toBe('cancelled'); // closed → cancelled
+    await step('archived');
+    await expect(step('published')).rejects.toBeInstanceOf(InvalidTransitionError); // archived → published
   });
 
   it('allows the reversible transitions and still rejects archived to published', async () => {

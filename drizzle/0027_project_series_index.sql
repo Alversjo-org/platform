@@ -1,0 +1,1 @@
+CREATE INDEX "project_series_idx" ON "project" USING btree ("series_id");
