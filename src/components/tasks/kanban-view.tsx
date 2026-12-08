@@ -1,38 +1,20 @@
 'use client';
 
 import { unstable_rethrow } from 'next/navigation';
-import { useCallback, useOptimistic, useRef, useState, useTransition } from 'react';
+import { useCallback, useId, useOptimistic, useRef, useState, useTransition } from 'react';
 import {
   closestCorners, DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDroppable, useSensor, useSensors,
-  type DragEndEvent, type DragMoveEvent, type DragStartEvent,
+  type DragEndEvent, type DragOverEvent, type DragStartEvent,
 } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS, getEventCoordinates } from '@dnd-kit/utilities';
 import { moveTaskAction } from '@/app/tasks/card-actions';
 import type { TaskStatus } from '@/db/schema';
 import type { BoardCard } from '@/lib/tasks/board';
-import { computeDrop, STATUS_COLUMNS } from '@/lib/tasks/board-view-model';
+import { applyMove, dragOver, dropMove, STATUS_COLUMNS } from '@/lib/tasks/board-view-model';
 import { createEdgePager } from '@/lib/tasks/edge-pager';
 import { listIndexAt } from '@/lib/tasks/list-index';
 import { KanbanCard } from './kanban-card';
-
-type Move = { id: string; status: TaskStatus; afterTaskId: string | null };
-
-/** Moves one card in the flat, display-ordered list. */
-function applyMove(cards: BoardCard[], m: Move): BoardCard[] {
-  const card = cards.find((c) => c.id === m.id);
-  if (!card) return cards;
-  const rest = cards.filter((c) => c.id !== m.id);
-  const moved = { ...card, status: m.status };
-  const after = m.afterTaskId ? rest.findIndex((c) => c.id === m.afterTaskId) : -1;
-  let at: number;
-  if (after >= 0) at = after + 1;
-  else {
-    const first = rest.findIndex((c) => c.status === m.status);
-    at = first >= 0 ? first : rest.length;
-  }
-  return [...rest.slice(0, at), moved, ...rest.slice(at)];
-}
 
 function SortableCard({ card, href, assignee, justDragged }: {
   card: BoardCard; href: string; assignee: string | null; justDragged: React.RefObject<boolean>;
@@ -71,7 +53,7 @@ function Column({ status, label, cards, hrefs, assignees, justDragged }: {
       <h2 className="mb-2 px-1 font-medium">{label} <span className="text-sm font-normal text-muted-foreground">({cards.length})</span></h2>
       <SortableContext items={cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
         {/* On phones each list scrolls on its own, above the tab bar; on desktop the page scrolls. */}
-        <ul ref={setNodeRef} className={`flex max-h-[calc(100svh-16rem)] min-h-24 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain rounded-lg md:max-h-none md:overflow-visible ${isOver ? 'bg-muted' : ''}`}>
+        <ul ref={setNodeRef} className={`flex max-h-[calc(100svh-21rem-env(safe-area-inset-bottom))] min-h-24 flex-1 flex-col gap-2 overflow-y-auto overscroll-y-contain rounded-lg md:max-h-none md:overflow-visible ${isOver ? 'bg-muted' : ''}`}>
           {cards.map((c) => (
             <SortableCard key={c.id} card={c} href={hrefs[c.id] ?? '/tasks'} assignee={assignees[c.id] ?? null} justDragged={justDragged} />
           ))}
@@ -93,6 +75,7 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const justDragged = useRef(false);
+  const dndId = useId(); // a stable id, so server and client render the same aria-describedby
   // Phones: the lists sit side by side in a horizontal scroller that snaps to one list at a time.
   const boardRef = useRef<HTMLDivElement>(null);
   const [activeList, setActiveListState] = useState(0);
@@ -100,7 +83,11 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
   const setActiveList = useCallback((i: number) => { activeListRef.current = i; setActiveListState(i); }, []);
   const [snap, setSnap] = useState(true);
   const [activeId, setActiveId] = useState<string | null>(null);
+  // While a card is held over another list, the board as it would look with the card there.
+  const [preview, setPreview] = useState<BoardCard[] | null>(null);
+  const shown = preview ?? optimistic;
   const pager = useRef<ReturnType<typeof createEdgePager> | null>(null);
+  const stopFollowing = useRef<(() => void) | null>(null);
 
   const scrollToList = useCallback((i: number, smooth = true) => {
     const board = boardRef.current;
@@ -134,18 +121,28 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
     pager.current = createEdgePager({
       page: (d) => scrollToList(Math.min(Math.max(activeListRef.current + d, 0), STATUS_COLUMNS.length - 1)),
     });
-    if (e.activatorEvent.type.startsWith('touch')) navigator.vibrate?.(10);
-  }
-
-  function onDragMove(e: DragMoveEvent) {
-    const start = getEventCoordinates(e.activatorEvent);
-    if (start) pager.current?.update(start.x + e.delta.x, window.innerWidth);
+    // Follow the finger/mouse on screen. (dnd-kit's drag delta includes how far the board has
+    // scrolled, so after one page it would still look like the edge and keep paging.)
+    // Touch events keep going to the element the touch started on, even after it is unmounted
+    // (the card moves to another list while held), and then no longer bubble to window.
+    const touch = e.activatorEvent.type.startsWith('touch');
+    const target: EventTarget = touch ? e.activatorEvent.target ?? window : window;
+    const type = touch ? 'touchmove' : 'mousemove';
+    const follow = (ev: Event) => {
+      const at = getEventCoordinates(ev);
+      if (at) pager.current?.update(at.x, window.innerWidth);
+    };
+    target.addEventListener(type, follow, { passive: true });
+    stopFollowing.current = () => target.removeEventListener(type, follow);
+    if (touch) navigator.vibrate?.(10);
   }
 
   /** After a drag: stop paging, settle on `list` (where the card landed), snap again. */
   function endDrag(list: number) {
     pager.current?.stop();
     pager.current = null;
+    stopFollowing.current?.();
+    stopFollowing.current = null;
     setActiveId(null);
     justDragged.current = true;
     setTimeout(() => { justDragged.current = false; }, 0);
@@ -153,16 +150,25 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
     requestAnimationFrame(() => setSnap(true));
   }
 
+  const overOf = (over: { id: string | number } | null) => {
+    const overId = over ? String(over.id) : null;
+    return { overId, overStatus: STATUS_COLUMNS.find((c) => c.status === overId)?.status ?? null };
+  };
+
+  function onDragOver(e: DragOverEvent) {
+    const { overId, overStatus } = overOf(e.over);
+    if (overId) setPreview((p) => dragOver(p ?? optimistic, String(e.active.id), overId, overStatus));
+  }
+
   function onDragEnd(e: DragEndEvent) {
-    const overId = e.over ? String(e.over.id) : null;
-    const overStatus = STATUS_COLUMNS.find((c) => c.status === overId)?.status ?? null;
-    const drop = overId ? computeDrop(optimistic, String(e.active.id), overId, overStatus) : null;
-    endDrag(drop ? STATUS_COLUMNS.findIndex((c) => c.status === drop.status) : activeListRef.current);
-    if (!drop) return;
-    const move: Move = { id: String(e.active.id), ...drop };
+    const { overId, overStatus } = overOf(e.over);
+    const move = overId ? dropMove(optimistic, preview ?? optimistic, String(e.active.id), overId, overStatus) : null;
+    endDrag(move ? STATUS_COLUMNS.findIndex((c) => c.status === move.status) : activeListRef.current);
+    if (!move) { setPreview(null); return; }
     setError(null);
     startTransition(async () => {
       applyOptimistic(move);
+      setPreview(null); // in the same transition, so the card doesn't flash back to where it started
       try {
         const fd = new FormData();
         fd.set('taskId', move.id);
@@ -177,7 +183,7 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
     });
   }
 
-  const activeCard = activeId ? optimistic.find((c) => c.id === activeId) ?? null : null;
+  const activeCard = activeId ? shown.find((c) => c.id === activeId) ?? null : null;
 
   return (
     <div>
@@ -186,12 +192,13 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
       )}
       {error && <p role="alert" className="mb-2 text-sm text-destructive">{error}</p>}
       <DndContext
+        id={dndId}
         sensors={sensors}
         collisionDetection={closestCorners}
         onDragStart={onDragStart}
-        onDragMove={onDragMove}
         onDragEnd={onDragEnd}
-        onDragCancel={() => endDrag(activeListRef.current)}
+        onDragOver={onDragOver}
+        onDragCancel={() => { setPreview(null); endDrag(activeListRef.current); }}
         // Lists auto-scroll up and down near their ends; sideways is the edge pager's job.
         autoScroll={{ threshold: { x: 0, y: 0.15 } }}
       >
@@ -205,7 +212,7 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
               onClick={() => scrollToList(i)}
               className={`rounded-full px-3 py-1 text-sm ${activeList === i ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}
             >
-              {c.label} <span className="opacity-70">{optimistic.filter((x) => x.status === c.status).length}</span>
+              {c.label} <span className="opacity-70">{shown.filter((x) => x.status === c.status).length}</span>
             </button>
           ))}
         </div>
@@ -219,7 +226,7 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
               key={c.status}
               status={c.status}
               label={c.label}
-              cards={optimistic.filter((x) => x.status === c.status)}
+              cards={shown.filter((x) => x.status === c.status)}
               hrefs={hrefs}
               assignees={assignees}
               justDragged={justDragged}
