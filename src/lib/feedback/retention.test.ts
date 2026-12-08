@@ -2,10 +2,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
 import type { FeedbackStatus } from '@/db/schema';
-import { LocalImageStorage } from '@/lib/images/storage';
+import { LocalImageStorage, type ImageStorage } from '@/lib/images/storage';
 import { expireFeedbackScreenshots } from './retention';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -54,6 +54,25 @@ describe('expireFeedbackScreenshots', () => {
     expect(await expireFeedbackScreenshots(db, storage, now)).toBe(2);
     expect(await keyOf('wont')).toBeNull();
     expect(await keyOf('merged')).toBeNull();
+  });
+
+  it('a failed storage delete skips that item (kept for the next run) and the run goes on', async () => {
+    const bad = await item('bad', { status: 'done', closedAt: daysAgo(200) });
+    await item('good', { status: 'done', closedAt: daysAgo(200) });
+    const flaky: ImageStorage = {
+      get: (key) => storage.get(key), put: (key, buffer, type) => storage.put(key, buffer, type),
+      delete: async (key: string) => {
+        if (key === bad) throw new Error('storage down');
+        await storage.delete(key);
+      },
+    };
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await expireFeedbackScreenshots(db, flaky, now)).toBe(1);
+    expect(await keyOf('bad')).toBe(bad);
+    expect(await activityKinds('bad')).toEqual([]);
+    expect(await keyOf('good')).toBeNull();
+    expect(log).toHaveBeenCalledWith('Could not expire feedback screenshot', 'bad', expect.any(Error));
+    log.mockRestore();
   });
 
   it('keeps the screenshot of an item closed 179 days ago', async () => {
