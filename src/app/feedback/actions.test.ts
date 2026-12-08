@@ -18,12 +18,12 @@ vi.mock('@/lib/session', () => ({
   requireUser: vi.fn(async () => user),
   requirePublicMember: vi.fn(async () => undefined),
 }));
-vi.mock('@/lib/feedback/access', () => ({ requireFeedbackBoard: vi.fn(async () => user) }));
+vi.mock('@/lib/feedback/access', async (o) => ({ ...(await o<Record<string, unknown>>()), requireFeedbackBoard: vi.fn(async () => user) }));
 vi.mock('@/lib/feedback/screenshots', () => ({ storeFeedbackScreenshot: vi.fn(async () => 'feedback/k1.webp') }));
 vi.mock('@/lib/feedback/notify', () => ({ notifyFollowers: vi.fn(async () => 0) }));
 vi.mock('@/lib/feedback/service', async (o) => ({
   ...(await o<Record<string, unknown>>()),
-  createFeedback: vi.fn(async () => ({ id: 'f9' })),
+  createFeedback: vi.fn(async (_db: unknown, i: { screenshotKey?: string | null }) => ({ id: 'f9', screenshotKey: i.screenshotKey ?? null })),
   addFeedbackComment: vi.fn(async () => ({})),
   withdrawFeedback: vi.fn(async () => ({ screenshotKey: 'feedback/old.webp' })),
 }));
@@ -141,6 +141,24 @@ describe('submitFeedbackAction', () => {
     expect(r).toEqual({ ok: false, error: 'Write something' });
     expect(storeFeedbackScreenshot).toHaveBeenCalled();
     expect(storage.delete).toHaveBeenCalledWith('feedback/k1.webp');
+  });
+
+  it('does not store a screenshot on a staff page', async () => {
+    const staff = { ...context, pagePath: '/members' };
+    expect(await actions.submitFeedbackAction(submitForm({ screenshot: png(), context: JSON.stringify(staff) }))).toEqual({ ok: true, id: 'f9' });
+    expect(storeFeedbackScreenshot).not.toHaveBeenCalled();
+    expect(service.createFeedback).toHaveBeenCalledWith(fakeDb, expect.objectContaining({ screenshotKey: null }));
+  });
+
+  it('deletes the stored screenshot when the saved row does not keep it', async () => {
+    vi.mocked(service.createFeedback).mockResolvedValueOnce({ id: 'f9', screenshotKey: null } as never);
+    expect(await actions.submitFeedbackAction(submitForm({ screenshot: png() }))).toEqual({ ok: true, id: 'f9' });
+    expect(storage.delete).toHaveBeenCalledWith('feedback/k1.webp');
+  });
+
+  it('keeps the screenshot when the row has it', async () => {
+    await actions.submitFeedbackAction(submitForm({ screenshot: png() }));
+    expect(storage.delete).not.toHaveBeenCalled();
   });
 
   it('rejects malformed or wrongly shaped JSON and stores nothing', async () => {

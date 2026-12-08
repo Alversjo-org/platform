@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { getDb, schema } from '@/db';
 import type { FeedbackKind, FeedbackStatus } from '@/db/schema';
-import { requireFeedbackBoard } from '@/lib/feedback/access';
+import { isStaffOnlyPath, requireFeedbackBoard } from '@/lib/feedback/access';
 import {
   addFeedbackLabel, addFeedbackLink, clearNeedsReply, createFeedbackLabel, mergeFeedback, moveFeedback,
   removeFeedbackLabel, setFeedbackStatus,
@@ -82,7 +82,8 @@ export async function submitFeedbackAction(form: FormData): Promise<SubmitFeedba
 
   let screenshotKey: string | null = null;
   try {
-    if (file) screenshotKey = await storeFeedbackScreenshot(getImageStorage(), file);
+    // Staff pages show other members' data: no screenshot is stored for them (createFeedback drops it anyway).
+    if (file && !isStaffOnlyPath(parsed.context.pagePath)) screenshotKey = await storeFeedbackScreenshot(getImageStorage(), file);
     const row = await createFeedback(await getDb(), {
       reporterUserId: user.id,
       kind: text(form, 'kind') as FeedbackKind,
@@ -90,6 +91,8 @@ export async function submitFeedbackAction(form: FormData): Promise<SubmitFeedba
       ...parsed,
       screenshotKey,
     });
+    // The service may drop the key (e.g. a staff page); never leave an orphaned file behind.
+    if (screenshotKey && row.screenshotKey !== screenshotKey) await deleteScreenshot(screenshotKey);
     revalidatePath('/feedback');
     return { ok: true, id: row.id };
   } catch (e) {
