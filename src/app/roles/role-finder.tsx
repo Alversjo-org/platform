@@ -2,39 +2,16 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useTransition, type ReactNode } from 'react';
 import { Input } from '@/components/ui/input';
-import { directoryHref, parseDirectoryState, type DirectoryState } from '@/lib/roles/directory-url';
+import { directoryHref, type DirectoryState } from '@/lib/roles/directory-url';
 import { GRANTABLE_ROLES, ROLE_LABELS } from '@/lib/roles/labels';
+import { useMemberSearch } from './use-member-search';
 
 export function RoleFinder({ state, children }: { state: DirectoryState; children: ReactNode }) {
   const router = useRouter();
-  const [query, setQuery] = useState(state.q);
   const [pending, startTransition] = useTransition();
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  useEffect(() => {
-    function restoreQuery() {
-      clearTimeout(timer.current);
-      setQuery(parseDirectoryState(new URLSearchParams(window.location.search)).q);
-    }
-    window.addEventListener('popstate', restoreQuery);
-    return () => {
-      clearTimeout(timer.current);
-      window.removeEventListener('popstate', restoreQuery);
-    };
-  }, []);
-
-  function search(value: string) {
-    setQuery(value);
-    clearTimeout(timer.current);
-    const href = directoryHref({ mode: 'person', q: value, page: 1 });
-    const navigate = () => startTransition(() => router.replace(href, { scroll: false }));
-    if (value.trim()) timer.current = setTimeout(navigate, 250);
-    else navigate();
-  }
-
-  const updating = pending || (state.mode === 'person' && query.trim() !== state.q);
+  const { query, search, updating } = useMemberSearch(state);
   return (
     <section className="glass space-y-4 rounded-[28px] p-5 md:p-8">
       <nav aria-label="Find members" className="inline-flex max-w-full flex-wrap gap-1 rounded-3xl bg-ink/5 p-1">
@@ -42,8 +19,7 @@ export function RoleFinder({ state, children }: { state: DirectoryState; childre
           <Link key={mode} prefetch={false} scroll={false} href={directoryHref({ mode, q: '', page: 1 })}
             aria-current={mode === state.mode ? 'page' : undefined}
             onNavigate={event => {
-              if (mode === state.mode) { event.preventDefault(); return; }
-              clearTimeout(timer.current);
+              if (mode === state.mode) event.preventDefault();
             }}
             className="rounded-full px-3 py-2 text-sm font-semibold aria-[current=page]:bg-forest aria-[current=page]:text-snow">
             {mode === 'person' ? 'Find a person' : 'Browse by role'}
@@ -70,7 +46,7 @@ export function RoleFinder({ state, children }: { state: DirectoryState; childre
         </div>
       )}
       <div aria-live="polite">
-        {updating ? <p className="text-sm text-ink-soft">Loading results…</p> : children}
+        {pending || updating ? <p className="text-sm text-ink-soft">Loading results…</p> : children}
       </div>
     </section>
   );
