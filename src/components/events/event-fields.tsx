@@ -54,12 +54,14 @@ export function OnlineLinkField({ source, errors }: { source: EventFormRaw | und
 /**
  * The event fields shared by the create and edit forms: details, dates, capacity, sign-up window,
  * price and notes. Defaults come from `source` (raw form input: the submitted values after an error,
- * or the saved event on the edit page); `whenExtra` is rendered at the end of the second card.
+ * or the saved event on the edit page); `afterDates` is rendered right after the dates and times
+ * (the create form's "Repeats"), `whenExtra` at the end of the second card.
  */
-export function EventFields({ source, errors, projectGroups, whenExtra }: {
+export function EventFields({ source, errors, projectGroups, afterDates, whenExtra }: {
   source: EventFormRaw | undefined;
   errors: EventFormErrors;
   projectGroups: ProjectGroup[];
+  afterDates?: ReactNode;
   whenExtra?: ReactNode;
 }) {
   const { text } = rawReaders(source);
@@ -103,6 +105,7 @@ export function EventFields({ source, errors, projectGroups, whenExtra }: {
               <div className="space-y-2"><Label htmlFor="endsTime">Ends at</Label><Input id="endsTime" name="endsTime" type="time" defaultValue={text('endsTime')} /></div>
             </div>
           </AddSectionToggle>
+          {afterDates}
           <CapacityFieldset
             defaultHasLimit={source ? text('capacityMode') === 'limited' : true}
             defaultCapacity={text('capacity')}

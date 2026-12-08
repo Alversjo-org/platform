@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { boolean, customType, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex } from 'drizzle-orm/pg-core';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import type { SeriesRule } from '@/lib/events/series-dates';
 import type { FeatureKind } from '@/lib/map/feature-kinds';
 import type { AreaGeometry, FeatureGeometry } from '@/lib/map/geometry';
 
@@ -136,6 +137,16 @@ export const renewalMessageSetting = pgTable('renewal_message_setting', {
   updatedByUserId: text('updated_by_user_id').references(() => user.id),
 });
 
+// A repeating event: every date is its own draft/published event (project) pointing here via
+// project.series_id, with project.series_index as its 1-based position. `rule` is what was chosen on
+// the create form; the dates themselves live on each event's details.
+export const eventSeries = pgTable('event_series', {
+  id: text('id').primaryKey(),
+  rule: jsonb('rule').$type<SeriesRule>().notNull(),
+  createdByUserId: text('created_by_user_id').notNull().references(() => user.id),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+
 export const project = pgTable('project', {
   id: text('id').primaryKey(),
   slug: text('slug').notNull().unique(),
@@ -148,6 +159,8 @@ export const project = pgTable('project', {
   ownerUserId: text('owner_user_id').notNull().references(() => user.id),
   publishedAt: timestamp('published_at'), // set once, on draft->published; drives the signup-window default (spec §5: "open from publishing until the start")
   projectGroupId: text('project_group_id').references((): AnyPgColumn => projectGroup.id),
+  seriesId: text('series_id').references(() => eventSeries.id, { onDelete: 'set null' }), // null = a one-off event
+  seriesIndex: integer('series_index'), // 1-based position in the series; null iff seriesId is null
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
@@ -588,6 +601,7 @@ export type User = typeof user.$inferSelect;
 export type UserRole = typeof userRole.$inferSelect;
 export type RenewalMessageSetting = typeof renewalMessageSetting.$inferSelect;
 export type Project = typeof project.$inferSelect;
+export type EventSeries = typeof eventSeries.$inferSelect;
 export type ProjectMember = typeof projectMember.$inferSelect;
 export type EventDetails = typeof eventDetails.$inferSelect;
 export type Area = typeof area.$inferSelect;

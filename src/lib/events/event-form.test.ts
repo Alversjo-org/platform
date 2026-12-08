@@ -142,4 +142,54 @@ describe('parseEventForm', () => {
       expect(parseEventForm(form({ ...base, onlineUrl: url })).ok).toBe(true);
     });
   });
+  describe('repeat', () => {
+    // Thursday 10 Dec 2026, 19:00-21:00 Stockholm.
+    const thursday = { ...base, startsDate: '2026-12-10', endsDate: '2026-12-10', startsTime: '19:00', endsTime: '21:00' };
+
+    it('is null when the event does not repeat (or the field is missing)', () => {
+      const none = parseEventForm(form({ ...thursday, repeatFreq: 'none', repeatEnds: 'count', repeatCount: '8' }));
+      expect(none.ok && none.value.repeat).toBeNull();
+      const missing = parseEventForm(form(thursday));
+      expect(missing.ok && missing.value.repeat).toBeNull();
+    });
+
+    it('parses a weekly rule that ends after N times', () => {
+      const result = parseEventForm(form({ ...thursday, repeatFreq: 'weekly', repeatEnds: 'count', repeatCount: '4', repeatUntil: '2027-01-31' }));
+      expect(result.ok && result.value.repeat).toEqual({ freq: 'weekly', count: 4 });
+    });
+
+    it('parses a rule that ends on a date', () => {
+      const result = parseEventForm(form({ ...thursday, repeatFreq: 'biweekly', repeatEnds: 'until', repeatCount: '4', repeatUntil: '2027-01-31' }));
+      expect(result.ok && result.value.repeat).toEqual({ freq: 'biweekly', until: '2027-01-31' });
+    });
+
+    it.each([
+      ['more than 26 dates', { repeatFreq: 'weekly', repeatEnds: 'count', repeatCount: '30' }, 'A series can have at most 26 dates.'],
+      ['monthly from a 5th Thursday', { startsDate: '2026-12-31', endsDate: '2026-12-31', repeatFreq: 'monthly', repeatEnds: 'count', repeatCount: '3' }, "Monthly repeats can't start on a 5th weekday."],
+      ['an end date more than 6 months on', { repeatFreq: 'weekly', repeatEnds: 'until', repeatUntil: '2027-06-11' }, "A series can't end more than 6 months after its first date."],
+      ['a missing count', { repeatFreq: 'weekly', repeatEnds: 'count', repeatCount: '' }, 'Choose how many dates, or an end date.'],
+      ['a non-numeric count', { repeatFreq: 'weekly', repeatEnds: 'count', repeatCount: 'lots' }, 'Choose how many dates, or an end date.'],
+      ['a missing end date', { repeatFreq: 'weekly', repeatEnds: 'until', repeatUntil: '' }, 'Choose how many dates, or an end date.'],
+    ])('refuses %s with errors.repeat and the message, without throwing', (_, fields, message) => {
+      const fd = form({ ...thursday, ...fields });
+      expect(() => parseEventForm(fd)).not.toThrow();
+      const result = parseEventForm(fd);
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.errors.repeat).toBe(message);
+    });
+
+    it('refuses an unknown frequency', () => {
+      const result = parseEventForm(form({ ...thursday, repeatFreq: 'daily', repeatEnds: 'count', repeatCount: '3' }));
+      expect(!result.ok && result.errors.repeat).toBeTruthy();
+    });
+
+    it('keeps the repeat fields in raw on error', () => {
+      const fields = { ...thursday, title: '', repeatFreq: 'weekly', repeatEnds: 'until', repeatCount: '8', repeatUntil: '2027-01-28' };
+      const result = parseEventForm(form(fields));
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.raw).toEqual(fields);
+    });
+  });
 });

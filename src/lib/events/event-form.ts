@@ -1,5 +1,6 @@
 import type { UpsertEventDetailsInput } from './details-service';
 import { parseEventDetailsForm } from './parse-details-form';
+import { buildSeriesDates, InvalidSeriesError, type SeriesRule } from './series-dates';
 
 export type EventFormValues = {
   title: string;
@@ -8,9 +9,11 @@ export type EventFormValues = {
   projectGroupId: string | null;
   details: Omit<UpsertEventDetailsInput, 'projectId' | 'onlineUrl'> & { onlineUrl: string | null };
   areaIds: string[];
+  /** How the event repeats (create form only); null for a one-off event. Already checked with buildSeriesDates. */
+  repeat: SeriesRule | null;
 };
 
-export type EventFormField = 'title' | 'startsDate' | 'endsDate' | 'capacity' | 'signup' | 'onlineUrl' | 'form';
+export type EventFormField = 'title' | 'startsDate' | 'endsDate' | 'capacity' | 'signup' | 'onlineUrl' | 'repeat' | 'form';
 export type EventFormErrors = Partial<Record<EventFormField, string>>;
 export type EventFormRaw = Record<string, string | string[]>;
 
@@ -51,6 +54,35 @@ export function isWebLink(value: string): boolean {
     return url.protocol === 'https:' || url.protocol === 'http:';
   } catch {
     return false;
+  }
+}
+
+const REPEAT_FREQS = ['weekly', 'biweekly', 'monthly'] as const;
+export const REPEAT_ENDS_MESSAGE = 'Choose how many dates, or an end date.';
+
+/**
+ * Reads the "Repeats" / "Ends" fields into a rule (null = does not repeat), or an error message.
+ * The rule's limits are checked later against the start date with buildSeriesDates.
+ */
+export function readRepeatRule(fields: { repeatFreq: string; repeatEnds: string; repeatCount: string; repeatUntil: string }): { rule: SeriesRule | null } | { error: string } {
+  const { repeatFreq, repeatEnds, repeatCount, repeatUntil } = fields;
+  if (repeatFreq === '' || repeatFreq === 'none') return { rule: null };
+  const freq = REPEAT_FREQS.find((f) => f === repeatFreq);
+  if (!freq) return { error: 'Choose how often the event repeats.' };
+  if (repeatEnds === 'until') {
+    return isCalendarDate(repeatUntil) ? { rule: { freq, until: repeatUntil } } : { error: REPEAT_ENDS_MESSAGE };
+  }
+  const count = Number(repeatCount);
+  return repeatCount !== '' && Number.isInteger(count) && count >= 1 ? { rule: { freq, count } } : { error: REPEAT_ENDS_MESSAGE };
+}
+
+/** The dates of a series as buildSeriesDates makes them, or the reason the rule is refused (never throws). */
+export function trySeriesDates(first: { startsAt: Date; endsAt: Date }, rule: SeriesRule): { dates: { startsAt: Date; endsAt: Date }[] } | { error: string } {
+  try {
+    return { dates: buildSeriesDates(first, rule) };
+  } catch (e) {
+    if (e instanceof InvalidSeriesError) return { error: e.message };
+    throw e;
   }
 }
 
@@ -112,12 +144,23 @@ export function parseEventForm(fd: FormData): ParseEventFormResult {
   if (onlineUrl.length > ONLINE_URL_MAX_LENGTH) errors.onlineUrl = `Keep the online link to ${ONLINE_URL_MAX_LENGTH} characters or fewer.`;
   else if (onlineUrl !== '' && !isWebLink(onlineUrl)) errors.onlineUrl = ONLINE_URL_MESSAGE;
 
+  const repeatRead = readRepeatRule({
+    repeatFreq: text(fd, 'repeatFreq'), repeatEnds: text(fd, 'repeatEnds'), repeatCount: text(fd, 'repeatCount'), repeatUntil: text(fd, 'repeatUntil'),
+  });
+  if ('error' in repeatRead) errors.repeat = repeatRead.error;
+  const repeat = 'rule' in repeatRead ? repeatRead.rule : null;
+
   if (!errors.startsDate && !errors.endsDate && !errors.signup) {
     // Inputs are well-formed here, so the existing details parser cannot produce invalid dates.
     const details = parseEventDetailsForm(fd);
     if (details.endsAt.getTime() <= details.startsAt.getTime()) errors.endsDate = END_AFTER_START_MESSAGE;
     if (details.signupOpensAt && details.signupClosesAt && details.signupOpensAt.getTime() >= details.signupClosesAt.getTime()) {
       errors.signup = SIGNUP_ORDER_MESSAGE;
+    }
+    // Refuse a series that breaks a limit before anything is written (the same check the server repeats).
+    if (repeat && !errors.endsDate) {
+      const series = trySeriesDates(details, repeat);
+      if ('error' in series) errors.repeat = series.error;
     }
     if (Object.keys(errors).length === 0) {
       const projectGroupId = text(fd, 'projectGroupId');
@@ -130,6 +173,7 @@ export function parseEventForm(fd: FormData): ParseEventFormResult {
           projectGroupId: projectGroupId === '' ? null : projectGroupId,
           details: { ...details, onlineUrl: onlineUrl === '' ? null : onlineUrl },
           areaIds: [...new Set(fd.getAll('areaIds').filter((v): v is string => typeof v === 'string' && v !== ''))],
+          repeat,
         },
       };
     }

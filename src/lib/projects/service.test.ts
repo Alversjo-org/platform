@@ -69,7 +69,7 @@ describe('createEventWithDetails', () => {
 
   function values(overrides: Partial<EventFormValues> = {}): EventFormValues {
     return {
-      title: 'Bread baking', summary: 'Sourdough', body: 'Bring flour', projectGroupId: null, areaIds: [],
+      title: 'Bread baking', summary: 'Sourdough', body: 'Bring flour', projectGroupId: null, areaIds: [], repeat: null,
       details: {
         startsAt: new Date('2027-06-20T08:00:00Z'), endsAt: new Date('2027-06-20T12:00:00Z'),
         hasCapacityLimit: true, capacity: 8, signupOpensAt: null, signupClosesAt: null,

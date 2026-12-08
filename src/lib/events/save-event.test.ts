@@ -22,6 +22,7 @@ function values(overrides: Partial<EventFormValues> = {}, details: Partial<Event
     body: 'Bring a bowl.',
     projectGroupId: null,
     areaIds: ['kitchen', 'hall'],
+    repeat: null,
     ...overrides,
     details: {
       startsAt: newFrom, endsAt: newTo, hasCapacityLimit: false, capacity: null,

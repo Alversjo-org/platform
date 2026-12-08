@@ -6,8 +6,10 @@ import { bookEventAreas } from '@/lib/areas/booking-service';
 import { logDecision } from '@/lib/decision-log';
 import { upsertEventDetails } from '@/lib/events/details-service';
 import type { EventFormValues } from '@/lib/events/event-form';
+import { buildSeriesDates, type SeriesRule } from '@/lib/events/series-dates';
 import { isMemberAdmin, type SessionUser } from '@/lib/session';
 import { slugCandidates, slugify } from '@/lib/slug';
+import { splitStockholmDateAndTime } from '@/lib/timezone';
 
 export class ProjectNotFoundError extends Error {
   constructor(id: string) { super(`No project ${id}`); this.name = 'ProjectNotFoundError'; }
@@ -97,13 +99,17 @@ export async function createEvent(db: Db, input: { title: string; summary: strin
  * transaction. Callers own the transaction and the permission check; any failure here must
  * propagate so the whole transaction rolls back. Reusable for creating several events in one go.
  */
-export async function insertEventWithDetails(tx: Db, input: { ownerUserId: string; values: EventFormValues }): Promise<Project> {
+export async function insertEventWithDetails(
+  tx: Db,
+  input: { ownerUserId: string; values: EventFormValues; slugBase?: string; series?: { id: string; index: number } },
+): Promise<Project> {
   const { values } = input;
   const id = randomUUID();
-  const slug = await uniqueSlug(tx, slugify(values.title));
+  const slug = await uniqueSlug(tx, input.slugBase ?? slugify(values.title));
   const [row] = await tx.insert(schema.project).values({
     id, slug, title: values.title, summary: values.summary, body: values.body, kind: 'event', status: 'draft', visibility: 'members',
     ownerUserId: input.ownerUserId, projectGroupId: values.projectGroupId,
+    seriesId: input.series?.id ?? null, seriesIndex: input.series?.index ?? null,
   }).returning();
   await tx.insert(schema.projectMember).values({ projectId: id, userId: input.ownerUserId, role: 'lead' });
   await upsertEventDetails(tx, { projectId: id, ...values.details });
@@ -118,6 +124,51 @@ export async function createEventWithDetails(db: Db, input: { ownerUserId: strin
   const [owner] = await db.select().from(schema.user).where(eq(schema.user.id, input.ownerUserId));
   if (!owner?.canCreateEvents) throw new EventCreationBlockedError(input.ownerUserId);
   return db.transaction((tx) => insertEventWithDetails(tx, input));
+}
+
+function shiftBy(date: Date | null, ms: number): Date | null {
+  return date ? new Date(date.getTime() + ms) : null;
+}
+
+/**
+ * Creates a repeating event all or nothing: one `event_series` row and one draft event per date from
+ * buildSeriesDates (an invalid rule throws InvalidSeriesError before anything is written). Every date
+ * gets the same texts, capacity, price, notes, online link, group and areas; its own start/end and area
+ * bookings for its own span; a sign-up window moved along by the same amount as its start; and the slug
+ * `<title-slug>-<yyyy-mm-dd>` (Stockholm date of its start), made unique. Returned in date order.
+ */
+export async function createEventSeries(db: Db, input: { ownerUserId: string; values: EventFormValues; rule: SeriesRule }): Promise<Project[]> {
+  const { values, rule } = input;
+  const dates = buildSeriesDates(values.details, rule);
+  const [owner] = await db.select().from(schema.user).where(eq(schema.user.id, input.ownerUserId));
+  if (!owner?.canCreateEvents) throw new EventCreationBlockedError(input.ownerUserId);
+  const titleSlug = slugify(values.title);
+  const firstStart = values.details.startsAt.getTime();
+  return db.transaction(async (tx) => {
+    const seriesId = randomUUID();
+    await tx.insert(schema.eventSeries).values({ id: seriesId, rule, createdByUserId: input.ownerUserId });
+    const created: Project[] = [];
+    for (const [i, date] of dates.entries()) {
+      const shift = date.startsAt.getTime() - firstStart;
+      const dated: EventFormValues = {
+        ...values,
+        details: {
+          ...values.details,
+          startsAt: date.startsAt,
+          endsAt: date.endsAt,
+          signupOpensAt: shiftBy(values.details.signupOpensAt, shift),
+          signupClosesAt: shiftBy(values.details.signupClosesAt, shift),
+        },
+      };
+      created.push(await insertEventWithDetails(tx, {
+        ownerUserId: input.ownerUserId,
+        values: dated,
+        slugBase: `${titleSlug}-${splitStockholmDateAndTime(date.startsAt).date}`,
+        series: { id: seriesId, index: i + 1 },
+      }));
+    }
+    return created;
+  });
 }
 
 export async function updateProjectMeta(db: Db, input: { projectId: string; title: string; summary: string; body: string }): Promise<Project> {
