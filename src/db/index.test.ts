@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createDb, getDb, schema } from './index';
 
 describe('createDb', () => {
+  // These tests are the ones that exercise the real migrations, so they opt out of the
+  // migrated snapshot the rest of the suite loads (vitest.global-setup.ts).
+  beforeAll(() => { vi.stubEnv('ALVERSJO_PGLITE_TEMPLATE', ''); });
+  afterAll(() => { vi.unstubAllEnvs(); });
+
   it('opens an in-memory PGlite database with migrations applied', async () => {
     const db = await createDb('pglite://memory');
     await db.insert(schema.user).values({ id: 'u1', email: 'a@example.org' });
