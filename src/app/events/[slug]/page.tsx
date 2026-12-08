@@ -21,7 +21,7 @@ import { countActiveSignups, listReinvitable } from '@/lib/events/cancellation';
 import { listSignups } from '@/lib/events/signup-service';
 import { oreToSek } from '@/lib/money';
 import { ALLOWED_TRANSITIONS, getProjectBySlug } from '@/lib/projects/service';
-import { canViewEvent, getEventRole, listVisibleSeriesDates } from '@/lib/projects/authorization';
+import { canViewEvent, getEventRole, listVisibleSeriesDates, seriesPublishChoice } from '@/lib/projects/authorization';
 import { canSeeMember, visibleName } from '@/lib/members/privacy';
 import { getOrCreateIcalToken } from '@/lib/members/service';
 import { requireEventAccess } from '@/lib/session';
@@ -95,10 +95,9 @@ export default async function EventDetailPage({
   const peopleCount = `${signupCount} ${signupCount === 1 ? 'person' : 'people'}`;
   // Only the other dates this viewer may see (drafts to organisers, cancelled/archived to managers).
   const otherDates = await listVisibleSeriesDates(db, project, user);
-  // "Publish all N dates": N counts the series' draft dates, this one included (all are visible to a lead).
-  const seriesDraftCount = canManage && project.status === 'draft'
-    ? otherDates.filter((d) => d.project.status === 'draft').length + 1
-    : 0;
+  // "Publish all N dates" only for someone who may publish them all; otherwise the plain Publish.
+  const choice = await seriesPublishChoice(db, project, user);
+  const seriesDraftCount = choice.canPublishAll ? choice.draftCount : 0;
   const areaNames = [...new Set(bookings.map((b) => areas.find((a) => a.id === b.areaId)?.name ?? b.areaId))];
   // Calendar links carry only title, time, areas and the event page (never an online link).
   const calendarLinks = details && (

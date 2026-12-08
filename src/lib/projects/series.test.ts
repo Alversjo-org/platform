@@ -5,8 +5,10 @@ import type { EventFormValues } from '@/lib/events/event-form';
 import { InvalidSeriesError, type SeriesRule } from '@/lib/events/series-dates';
 import { submitEventForm } from '@/lib/events/save-event';
 import type { SessionUser } from '@/lib/session';
-import { assertCanPublishSeries, listVisibleSeriesDates, NotAuthorizedError } from './authorization';
-import { createEventSeries, EventCreationBlockedError, IncompleteEventError, listSeriesDates, publishSeries, transitionStatus } from './service';
+import { assertCanPublishSeries, assertSeriesPublishable, listVisibleSeriesDates, NotAuthorizedError, seriesPublishChoice } from './authorization';
+import {
+  createEventSeries, EventCreationBlockedError, IncompleteEventError, InvalidTransitionError, listSeriesDates, NotInSeriesError, publishSeries, transitionStatus,
+} from './service';
 
 // Thursday 10 Dec 2026, 19:00-21:00 Stockholm (CET, UTC+1).
 function values(overrides: Partial<EventFormValues> = {}): EventFormValues {
@@ -248,6 +250,59 @@ describe('publishing and listing a series', () => {
     await expect(submitEventForm(db, { projectId: p.id, values: values({ areaIds: [] }), actorUserId: 'u1', intent: 'publishSeries', isPublicMember: true }))
       .rejects.toThrow(/not part of a series/);
     expect(await statusOf('solo')).toMatchObject({ status: 'draft', title: 'Solo' });
+  });
+
+  describe('seriesPublishChoice', () => {
+    it('offers "publish all" with the draft count to a lead of every draft date and to an admin', async () => {
+      const { dates } = await series(3);
+      expect(await seriesPublishChoice(db, dates[1], u1)).toEqual({ canPublishAll: true, draftCount: 3 });
+      expect(await seriesPublishChoice(db, dates[1], admin)).toEqual({ canPublishAll: true, draftCount: 3 });
+    });
+
+    it('does not offer it (and gives no count) to a lead of only this date', async () => {
+      const { dates } = await series(3);
+      await db.insert(schema.projectMember).values({ projectId: dates[0].id, userId: 'u2', role: 'lead' });
+      expect(await seriesPublishChoice(db, dates[0], u2)).toEqual({ canPublishAll: false, draftCount: 0 });
+    });
+
+    it('counts only the draft dates: an archived date is left out', async () => {
+      const { dates } = await series(3);
+      await transitionStatus(db, { projectId: dates[2].id, to: 'archived', actorUserId: 'u1' });
+      expect(await seriesPublishChoice(db, dates[0], u1)).toEqual({ canPublishAll: true, draftCount: 2 });
+    });
+
+    it('does not offer it for a one-off event or a date that is not a draft', async () => {
+      const { dates } = await series(2);
+      const [solo] = await db.insert(schema.project).values({ id: 'solo', slug: 'solo', title: 'Solo', kind: 'event', ownerUserId: 'u1' }).returning();
+      await db.insert(schema.projectMember).values({ projectId: 'solo', userId: 'u1', role: 'lead' });
+      expect(await seriesPublishChoice(db, solo, u1)).toEqual({ canPublishAll: false, draftCount: 0 });
+      const published = await transitionStatus(db, { projectId: dates[0].id, to: 'published', actorUserId: 'u1' });
+      expect(await seriesPublishChoice(db, published, u1)).toEqual({ canPublishAll: false, draftCount: 0 });
+    });
+  });
+
+  describe('assertSeriesPublishable', () => {
+    it('passes for a lead of every draft date on a draft series date', async () => {
+      const { dates } = await series(2);
+      await expect(assertSeriesPublishable(db, dates[0], u1)).resolves.toBe(dates[0].seriesId);
+    });
+
+    it('refuses a closed date and a one-off event', async () => {
+      const { dates } = await series(2);
+      await transitionStatus(db, { projectId: dates[0].id, to: 'published', actorUserId: 'u1' });
+      const closed = await transitionStatus(db, { projectId: dates[0].id, to: 'closed', actorUserId: 'u1' });
+      await expect(assertSeriesPublishable(db, closed, u1)).rejects.toBeInstanceOf(InvalidTransitionError);
+      const [solo] = await db.insert(schema.project).values({ id: 'solo', slug: 'solo', title: 'Solo', kind: 'event', ownerUserId: 'u1' }).returning();
+      await db.insert(schema.projectMember).values({ projectId: 'solo', userId: 'u1', role: 'lead' });
+      await expect(assertSeriesPublishable(db, solo, u1)).rejects.toBeInstanceOf(NotInSeriesError);
+    });
+
+    it('refuses someone without manage on this date or on another draft date', async () => {
+      const { dates } = await series(2);
+      await db.insert(schema.projectMember).values({ projectId: dates[0].id, userId: 'u2', role: 'lead' });
+      await expect(assertSeriesPublishable(db, dates[0], u2)).rejects.toBeInstanceOf(NotAuthorizedError);
+      await expect(assertSeriesPublishable(db, dates[1], stranger)).rejects.toBeInstanceOf(NotAuthorizedError);
+    });
   });
 
   describe('listVisibleSeriesDates', () => {

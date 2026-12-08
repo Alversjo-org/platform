@@ -8,7 +8,7 @@ import { formDataToRaw, parseEventForm, type EventFormState } from '@/lib/events
 import { InvalidEventSpanError, NotInSeriesError, submitEventForm, type EventFormIntent } from '@/lib/events/save-event';
 import { loadEventOrNotFound } from '@/lib/events/load-event';
 import { consentUrl } from '@/lib/members/consent';
-import { assertCanPublishSeries, assertEventPermission, NotAuthorizedError } from '@/lib/projects/authorization';
+import { assertEventPermission, assertSeriesPublishable, NotAuthorizedError } from '@/lib/projects/authorization';
 import { IncompleteEventError, InvalidTransitionError } from '@/lib/projects/service';
 import { isPublicMember, requireEventAccess, requirePublicMember } from '@/lib/session';
 
@@ -52,15 +52,11 @@ export async function saveEventAction(_prev: EventEditState, formData: FormData)
     return { errors: { form: 'Only the event lead can publish. Your changes are not saved yet.' }, raw: formDataToRaw(formData) };
   }
   if (intent === 'publishSeries') {
-    if (!project.seriesId) return { errors: { form: 'This event is not part of a series. Your changes are not saved yet.' }, raw: formDataToRaw(formData) };
     try {
-      await assertCanPublishSeries(db, project.seriesId, user);
+      await assertSeriesPublishable(db, project, user); // series date, exactly a draft, manage on every draft date
     } catch (e) {
-      if (!(e instanceof NotAuthorizedError)) throw e;
-      return {
-        errors: { form: 'You can only publish all dates if you lead every draft date in this series. Nothing was published and your changes are not saved yet; use "Only this date" to publish just this one.' },
-        raw: formDataToRaw(formData),
-      };
+      if (!(e instanceof NotAuthorizedError || e instanceof NotInSeriesError || e instanceof InvalidTransitionError)) throw e;
+      return { errors: { form: `${e.message.replace(/\.?$/, '.')} Your changes are not saved yet.` }, raw: formDataToRaw(formData) };
     }
   }
 

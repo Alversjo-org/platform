@@ -1,7 +1,7 @@
 import { type Db } from '@/db';
 import { syncEventAreas, type AreaOverlapWarning } from '@/lib/areas/booking-service';
 import {
-  ALLOWED_TRANSITIONS, getProject, InvalidTransitionError, publishSeries, setProjectGroup, transitionStatus, updateProjectMeta,
+  ALLOWED_TRANSITIONS, assertSeriesDraft, getProject, InvalidTransitionError, NotInSeriesError, publishSeries, setProjectGroup, transitionStatus, updateProjectMeta,
 } from '@/lib/projects/service';
 import { getEventDetails, upsertEventDetails } from './details-service';
 import type { EventFormValues } from './event-form';
@@ -10,9 +10,7 @@ export class InvalidEventSpanError extends Error {
   constructor(message = 'The end must be after the start.') { super(message); this.name = 'InvalidEventSpanError'; }
 }
 
-export class NotInSeriesError extends Error {
-  constructor() { super('This event is not part of a series.'); this.name = 'NotInSeriesError'; }
-}
+export { NotInSeriesError };
 
 export type EventFormIntent = 'save' | 'publish' | 'publishSeries';
 
@@ -61,7 +59,7 @@ export async function saveAndPublishEvent(
 /**
  * "Publish all N dates" on a series date's edit form: saves this date's form (as Publish does), then
  * publishes every draft date of its series in one transaction (`publishSeries`). Checked before
- * anything is written: the event must be in a series and publishable from its status. If another
+ * anything is written: the event must be a draft series date (`assertSeriesDraft`). If another
  * date cannot be published, this date's save stays but nothing is published. Callers own the
  * permission checks (manage on every draft date, see `assertCanPublishSeries`) and consent.
  */
@@ -69,11 +67,9 @@ export async function saveAndPublishSeries(
   db: Db,
   input: { projectId: string; values: EventFormValues; actorUserId: string },
 ): Promise<{ overlaps: AreaOverlapWarning[]; publishedCount: number }> {
-  const current = await getProject(db, input.projectId);
-  if (!current.seriesId) throw new NotInSeriesError();
-  if (!ALLOWED_TRANSITIONS[current.status].includes('published')) throw new InvalidTransitionError(current.status, 'published');
+  const seriesId = assertSeriesDraft(await getProject(db, input.projectId));
   const result = await saveEvent(db, { projectId: input.projectId, values: input.values });
-  const published = await publishSeries(db, { seriesId: current.seriesId, actorUserId: input.actorUserId });
+  const published = await publishSeries(db, { seriesId, actorUserId: input.actorUserId });
   return { ...result, publishedCount: published.length };
 }
 

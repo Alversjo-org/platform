@@ -24,6 +24,20 @@ export class IncompleteEventError extends Error {
   constructor(reason: string) { super(`Cannot publish: ${reason}`); this.name = 'IncompleteEventError'; }
 }
 
+export class NotInSeriesError extends Error {
+  constructor() { super('This event is not part of a series.'); this.name = 'NotInSeriesError'; }
+}
+
+/**
+ * The non-permission half of "publish all dates": the event must be a series date that is exactly a
+ * draft (not closed/cancelled/archived). Returns its seriesId. See also `assertSeriesPublishable`.
+ */
+export function assertSeriesDraft(project: Project): string {
+  if (!project.seriesId) throw new NotInSeriesError();
+  if (project.status !== 'draft') throw new InvalidTransitionError(project.status, 'published');
+  return project.seriesId;
+}
+
 export async function getProject(db: Db, projectId: string): Promise<Project> {
   const [row] = await db.select().from(schema.project).where(eq(schema.project.id, projectId));
   if (!row) throw new ProjectNotFoundError(projectId);

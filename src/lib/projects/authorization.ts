@@ -1,11 +1,20 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import type { EventDetails, Project, ProjectMemberRole, ProjectStatus } from '@/db/schema';
-import { listSeriesDates, VISIBLE_EVENT_STATUSES } from './service';
+import { assertSeriesDraft, InvalidTransitionError, listSeriesDates, NotInSeriesError, VISIBLE_EVENT_STATUSES } from './service';
 import { isMemberAdmin, type SessionUser } from '@/lib/session';
 
 export class NotAuthorizedError extends Error {
   constructor(action: string) { super(`Not authorized to ${action}`); this.name = 'NotAuthorizedError'; }
+}
+
+/** "Publish all dates" refused because the user does not manage every draft date of the series. */
+export class SeriesPublishNotAllowedError extends NotAuthorizedError {
+  constructor() {
+    super('publish every date in this series');
+    this.name = 'SeriesPublishNotAllowedError';
+    this.message = 'You can only publish all dates if you lead every draft date in this series. Nothing was published; use "Only this date" to publish just this one.';
+  }
 }
 
 export async function getEventRole(db: Db, projectId: string, user: SessionUser): Promise<'lead' | 'cocreator' | 'override' | null> {
@@ -47,14 +56,47 @@ async function eventRoles(db: Db, projectIds: string[], user: SessionUser): Prom
  * on each of them (lead or member-admin); otherwise NotAuthorizedError and nothing should change.
  */
 export async function assertCanPublishSeries(db: Db, seriesId: string, user: SessionUser): Promise<void> {
-  // Straight from project (not listSeriesDates) so a draft without details is checked too.
+  if (!(await canManageEveryDraft(db, seriesId, user)).ok) throw new SeriesPublishNotAllowedError();
+}
+
+/** The series' draft dates (straight from project, so a draft without details counts) and whether `user` may manage all of them. */
+async function canManageEveryDraft(db: Db, seriesId: string, user: SessionUser): Promise<{ ok: boolean; draftCount: number }> {
   const drafts = (await db.select({ id: schema.project.id }).from(schema.project)
     .where(and(eq(schema.project.seriesId, seriesId), eq(schema.project.status, 'draft')))).map((r) => r.id);
   const roles = await eventRoles(db, drafts, user);
-  for (const id of drafts) {
-    const role = roles.get(id) ?? null;
-    if (role !== 'lead' && role !== 'override') throw new NotAuthorizedError('publish every date in this series');
+  const ok = drafts.every((id) => { const role = roles.get(id) ?? null; return role === 'lead' || role === 'override'; });
+  return { ok, draftCount: drafts.length };
+}
+
+/**
+ * Every check "Publish all N dates" needs, in one place for the event page and the edit page:
+ * a series date (NotInSeriesError) that is exactly a draft (InvalidTransitionError), manage on this
+ * date and on every other draft date (NotAuthorizedError / SeriesPublishNotAllowedError).
+ * Returns the seriesId. Consent (`requirePublicMember`) stays with the caller.
+ */
+export async function assertSeriesPublishable(db: Db, project: Project, user: SessionUser): Promise<string> {
+  const seriesId = assertSeriesDraft(project);
+  await assertEventPermission(db, project.id, user, 'manage');
+  await assertCanPublishSeries(db, seriesId, user);
+  return seriesId;
+}
+
+/**
+ * Whether to offer "Publish all N dates" (and N) on a date's page, without throwing: only when
+ * `assertSeriesPublishable` would pass. Otherwise the plain single-date Publish, and no count is
+ * given, so the number of drafts the user cannot see never reaches the page.
+ */
+export async function seriesPublishChoice(db: Db, project: Project, user: SessionUser): Promise<{ canPublishAll: boolean; draftCount: number }> {
+  const no = { canPublishAll: false, draftCount: 0 };
+  try {
+    assertSeriesDraft(project);
+    await assertEventPermission(db, project.id, user, 'manage');
+  } catch (e) {
+    if (e instanceof NotInSeriesError || e instanceof InvalidTransitionError || e instanceof NotAuthorizedError) return no;
+    throw e;
   }
+  const all = await canManageEveryDraft(db, project.seriesId!, user);
+  return all.ok ? { canPublishAll: true, draftCount: all.draftCount } : no;
 }
 
 /**
