@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
 
 let db: Db;
@@ -9,8 +9,10 @@ import { GET } from './route';
 const feed = (token: string) => GET(new Request(`http://localhost/events/members.ics?token=${token}`));
 
 describe('GET /events/members.ics', () => {
+  // One database for the whole file: the tests after the first reuse its users.
+  beforeAll(async () => { db = await createDb('pglite://memory'); });
+
   it('serves the feed to a paid member and nothing once the membership has lapsed', async () => {
-    db = await createDb('pglite://memory');
     const future = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
     await db.insert(schema.user).values([
       { id: 'paid', email: 'paid@example.org', isActiveMember: true, membershipExpiresAt: future, icalToken: 'paid-token' },

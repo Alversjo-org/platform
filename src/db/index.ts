@@ -4,6 +4,7 @@ import { migrate as migratePg } from 'drizzle-orm/node-postgres/migrator';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
 import { migrate as migratePglite } from 'drizzle-orm/pglite/migrator';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Pool } from 'pg';
 import * as schema from './schema';
@@ -12,6 +13,13 @@ export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 export { schema };
 
 const migrationsFolder = path.join(process.cwd(), 'drizzle');
+
+type TestClients = { alversjoTestClients?: Set<PGlite> };
+let cachedTemplate: { file: string; blob: Blob } | undefined;
+function templateBlob(file: string): Blob {
+  if (cachedTemplate?.file !== file) cachedTemplate = { file, blob: new Blob([readFileSync(file)]) };
+  return cachedTemplate.blob;
+}
 
 /** Opens a database for the given URL and applies pending migrations. */
 export async function createDb(url: string | undefined = process.env.DATABASE_URL): Promise<Db> {
@@ -30,6 +38,17 @@ export async function createDb(url: string | undefined = process.env.DATABASE_UR
     return db as unknown as Db;
   }
   const target = url && url.startsWith('pglite://') ? url.slice('pglite://'.length) : '.pglite';
+  const template = target === 'memory' ? process.env.ALVERSJO_PGLITE_TEMPLATE : undefined;
+  if (template) {
+    // Test runs only: vitest.global-setup.ts migrated once and saved the result; loading it
+    // is several times faster than replaying every migration for each test's fresh database.
+    const client = new PGlite({ loadDataDir: templateBlob(template) });
+    // vitest.setup.ts closes these after each test; unclosed instances keep their WASM heap
+    // and used to push whole test runs into the OOM killer.
+    const open = ((globalThis as TestClients).alversjoTestClients ??= new Set());
+    open.add(client);
+    return drizzlePglite({ client, schema }) as unknown as Db;
+  }
   const client = target === 'memory' ? new PGlite() : new PGlite(path.resolve(process.cwd(), target));
   const db = drizzlePglite({ client, schema });
   await migratePglite(db, { migrationsFolder });
