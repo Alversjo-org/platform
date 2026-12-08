@@ -49,7 +49,7 @@ function buildXPath(el: Element): string | null {
   return steps.length ? `/${steps.join('/')}` : null;
 }
 
-function sameTagSiblings(el: Element): Element[] {
+export function sameTagSiblings(el: Element): Element[] {
   const siblings = el.parentElement ? Array.from(el.parentElement.children) : [el];
   return siblings.filter((s) => s.localName === el.localName && s.namespaceURI === el.namespaceURI);
 }
@@ -67,7 +67,7 @@ function buildFingerprint(el: Element): FeedbackAnchor['fingerprint'] {
  * The element's own text plus a little of its parent's text on either side. Text inside masked
  * elements (private areas, form fields, editors, the feedback UI) is left out entirely.
  */
-function buildQuote(el: Element): FeedbackAnchor['quote'] {
+export function buildQuote(el: Element): FeedbackAnchor['quote'] {
   // A form field has no text of its own; anything inside a masked element is private.
   if (isMasked(el)) return null;
   const scope = el.parentElement ?? el;
