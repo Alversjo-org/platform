@@ -1,0 +1,69 @@
+import type { Map as LeafletMap } from 'leaflet';
+
+/**
+ * Maps that pin mode can place a pin on. A map's DOM moves with every pan and zoom, so a pin on
+ * it stores the coordinate under the click (and the clicked map feature) as well as the DOM anchor.
+ * Only types come from Leaflet: it touches `window` on import, and this runs during SSR too.
+ */
+const maps = new Set<LeafletMap>();
+
+export type FeedbackMapPoint = { lon: number; lat: number; featureId: string | null };
+
+/** Called by a map component once its Leaflet map exists; returns the matching unregister. */
+export function registerFeedbackMap(map: LeafletMap): () => void {
+  maps.add(map);
+  return () => {
+    maps.delete(map);
+  };
+}
+
+/** The coordinate under a screen point, or null when the point isn't inside a registered map. */
+export function mapPointAt(clientX: number, clientY: number): { lon: number; lat: number } | null {
+  for (const map of maps) {
+    const r = map.getContainer().getBoundingClientRect();
+    if (clientX >= r.left && clientX < r.right && clientY >= r.top && clientY < r.bottom) return pointOn(map, r, clientX, clientY);
+  }
+  return null;
+}
+
+/**
+ * What a pin on a map stores when `target` (the clicked element) is inside a registered map:
+ * the map's container (its DOM anchor), the coordinate, and the id of the clicked feature layer
+ * (`feature.id`, set on map_feature rows by FeatureLayers) with its name for the label.
+ */
+export function mapPinAt(target: Element, clientX: number, clientY: number):
+  { container: HTMLElement; map: FeedbackMapPoint; featureName: string | null } | null {
+  for (const map of maps) {
+    const container = map.getContainer();
+    if (!container.contains(target)) continue;
+    const point = pointOn(map, container.getBoundingClientRect(), clientX, clientY);
+    const feature = clickedFeature(map, target);
+    const id = feature?.id;
+    return {
+      container,
+      map: { ...point, featureId: typeof id === 'string' || typeof id === 'number' ? String(id) : null },
+      featureName: typeof feature?.properties?.name === 'string' && feature.properties.name ? feature.properties.name : null,
+    };
+  }
+  return null;
+}
+
+function pointOn(map: LeafletMap, r: DOMRect, clientX: number, clientY: number): { lon: number; lat: number } {
+  const ll = map.containerPointToLatLng([clientX - r.left, clientY - r.top]);
+  return { lon: ll.lng, lat: ll.lat };
+}
+
+type FeatureLike = { id?: unknown; properties?: { name?: unknown } | null };
+
+/** The GeoJSON feature of the layer whose element (marker icon or SVG path) holds `target`. */
+function clickedFeature(map: LeafletMap, target: Element): FeatureLike | null {
+  let found: FeatureLike | null = null;
+  map.eachLayer((layer) => {
+    if (found) return;
+    const l = layer as unknown as { feature?: FeatureLike; getElement?: () => Element | undefined };
+    if (!l.feature || typeof l.getElement !== 'function') return;
+    const el = l.getElement();
+    if (el && el.contains(target)) found = l.feature;
+  });
+  return found;
+}

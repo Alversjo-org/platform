@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { submitFeedbackAction } from '@/app/feedback/actions';
+import { PinMode, type PickedPin } from '@/components/feedback/pin-mode';
 import { ScreenshotEditor } from '@/components/feedback/screenshot-editor';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogPopup, DialogTitle } from '@/components/ui/dialog';
@@ -18,16 +19,18 @@ import { flattenMarkup, type MarkupShape } from '@/lib/feedback/client/markup';
 import { FEEDBACK_KINDS } from '@/lib/feedback/labels';
 import { isStaffOnlyPath } from '@/lib/feedback/staff-paths';
 
-/** Pin mode ("Point at something") arrives in Part 2; until then its button is not shown. */
-const PINS_ENABLED = false;
-
 const MAX_BODY = 5000;
 const KINDS = FEEDBACK_KINDS;
 const SEND_FAILED = 'Something went wrong sending your feedback. Please try again.';
 const CAPTURE_FAILED = 'Couldn’t take a screenshot. You can still send without one.';
 
-/** A screenshot belongs to the page it was taken on (`path`); elsewhere it is ignored. */
-type Shot = { raw: Blob; url: string; shapes: MarkupShape[]; path: string };
+/** A pin belongs to the page it was set on (`path`); elsewhere it is ignored. */
+type Pin = PickedPin & { path: string };
+/**
+ * A screenshot belongs to the page it was taken on (`path`); elsewhere it is ignored. `pinMark`
+ * is where `pinOf` (the pin set when it was taken) sat on it, as fractions of the image.
+ */
+type Shot = { raw: Blob; url: string; shapes: MarkupShape[]; path: string; pinOf: Pin | null; pinMark: { x: number; y: number } | null };
 
 const FeedbackDialogContext = createContext<{ openFeedback: (trigger?: HTMLElement | null) => void } | null>(null);
 
@@ -39,12 +42,23 @@ export function useFeedbackDialog() {
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-async function screenshotFile(shot: Shot): Promise<File> {
+/** Where the pin's click point is in the viewport now, as fractions of it; null when off screen. */
+function pinMark(pin: Pin | null): { x: number; y: number } | null {
+  if (!pin || !pin.element.isConnected) return null;
+  const r = pin.element.getBoundingClientRect();
+  const x = (r.left + pin.anchor.offset.x * r.width) / document.documentElement.clientWidth;
+  const y = (r.top + pin.anchor.offset.y * r.height) / window.innerHeight;
+  return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
+}
+
+async function screenshotFile(shot: Shot, pin: Pin | null): Promise<File> {
   let blob = shot.raw;
-  if (shot.shapes.length > 0) {
+  // A pin set (or removed) after the screenshot was taken isn't marked on it.
+  const mark = pin && shot.pinOf === pin ? shot.pinMark : null;
+  if (shot.shapes.length > 0 || mark) {
     const bitmap = await createImageBitmap(shot.raw);
     try {
-      blob = await flattenMarkup(bitmap, shot.shapes);
+      blob = await flattenMarkup(bitmap, shot.shapes, mark);
     } finally {
       bitmap.close();
     }
@@ -55,7 +69,8 @@ async function screenshotFile(shot: Shot): Promise<File> {
 /**
  * Holds the one Feedback dialog for the page and opens it from any `FeedbackTrigger` or the `f`
  * key. The draft lives here, outside the dialog, so it survives the dialog closing while the
- * screenshot is taken (the dialog is masked in screenshots, so it must be off screen then).
+ * screenshot is taken (the dialog is masked in screenshots, so it must be off screen then) or
+ * while the member points at something.
  */
 export function FeedbackDialogProvider({ appVersion, children }: { appVersion: string; children: React.ReactNode }) {
   const pathname = usePathname();
@@ -65,12 +80,18 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
   const [body, setBody] = useState('');
   const [shot, setShot] = useState<Shot | null>(null);
   const pageShot = shot && shot.path === pathname && !staffPage ? shot : null;
+  const [pin, setPin] = useState<Pin | null>(null);
+  const pagePin = pin && pin.path === pathname && !staffPage ? pin : null;
+  // The page pin mode was started on. Leaving that page ends pin mode (PinMode unmounts).
+  const [pinningOn, setPinningOn] = useState<string | null>(null);
+  const pinning = pinningOn === pathname && !staffPage;
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const triggerRef = useRef<HTMLElement | null>(null);
-  const capturing = useRef(false);
+  // True while the dialog is closed for a screenshot or pin mode: focus then stays where it is.
+  const steppedAway = useRef(false);
   const afterClose = useRef<(() => void) | null>(null);
   const ids = useId();
 
@@ -81,6 +102,9 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
 
   const openFeedback = useCallback((trigger?: HTMLElement | null) => {
     triggerRef.current = trigger ?? null;
+    // Pin mode ends when its page is left; reopening from elsewhere starts afresh.
+    steppedAway.current = false;
+    setPinningOn(null);
     if (sent) setSent(false);
     setError(null);
     setOpen(true);
@@ -88,18 +112,18 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (open || e.defaultPrevented || !shouldOpenOnKey(e) || isOverlayOpen(document)) return;
+      if (open || pinning || e.defaultPrevented || !shouldOpenOnKey(e) || isOverlayOpen(document)) return;
       e.preventDefault();
       openFeedback(null);
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, openFeedback]);
+  }, [open, pinning, openFeedback]);
 
-  async function takeScreenshot() {
-    capturing.current = true;
+  /** Closes the dialog and waits until it (and its backdrop) have animated out and left the page. */
+  async function stepAway() {
+    steppedAway.current = true;
     setNotice(null);
-    // Wait until the dialog (and its backdrop) have animated out and left the page.
     await new Promise<void>((resolve) => {
       afterClose.current = resolve;
       setOpen(false);
@@ -108,15 +132,34 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
     afterClose.current = null;
     await nextFrame();
     await nextFrame();
+  }
+
+  function comeBack() {
+    steppedAway.current = false;
+    setOpen(true);
+  }
+
+  async function startPinning() {
+    await stepAway();
+    setPinningOn(pathname);
+  }
+
+  function endPinning(picked: PickedPin | null) {
+    if (picked) setPin({ ...picked, path: pathname });
+    setPinningOn(null);
+    comeBack();
+  }
+
+  async function takeScreenshot() {
+    await stepAway();
     try {
       const raw = await capturePage();
-      setShot({ raw, url: URL.createObjectURL(raw), shapes: [], path: pathname });
+      setShot({ raw, url: URL.createObjectURL(raw), shapes: [], path: pathname, pinOf: pagePin, pinMark: pinMark(pagePin) });
     } catch (e) {
       console.error('Feedback screenshot failed', e);
       setNotice(CAPTURE_FAILED);
     } finally {
-      capturing.current = false;
-      setOpen(true);
+      comeBack();
     }
   }
 
@@ -130,7 +173,11 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
       form.set('kind', kind);
       form.set('body', body);
       form.set('context', JSON.stringify(collectContext(window, appVersion)));
-      if (pageShot) form.set('screenshot', await screenshotFile(pageShot));
+      if (pagePin) {
+        form.set('anchor', JSON.stringify(pagePin.anchor));
+        if (pagePin.map) form.set('map', JSON.stringify(pagePin.map));
+      }
+      if (pageShot) form.set('screenshot', await screenshotFile(pageShot, pagePin));
       const result = await submitFeedbackAction(form);
       if (!result.ok) {
         setError(result.error);
@@ -139,6 +186,7 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
       setKind(null);
       setBody('');
       setShot(null);
+      setPin(null);
       setNotice(null);
       setSent(true);
     } catch (err) {
@@ -155,6 +203,7 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
   return (
     <FeedbackDialogContext.Provider value={ctx}>
       {children}
+      {pinning && <PinMode onPick={endPinning} onCancel={() => endPinning(null)} />}
       <Dialog
         open={open}
         onOpenChange={(next) => {
@@ -166,8 +215,8 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
       >
         <DialogPopup
           data-feedback-ui
-          // Closing for a screenshot leaves focus alone; otherwise it goes back to the trigger.
-          finalFocus={() => (capturing.current ? false : (triggerRef.current ?? true))}
+          // Closing for a screenshot or pin mode leaves focus alone; otherwise it goes back to the trigger.
+          finalFocus={() => (steppedAway.current ? false : (triggerRef.current ?? true))}
         >
           <DialogTitle>Feedback on the app</DialogTitle>
           {sent ? (
@@ -207,7 +256,16 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
                 <p id={`${ids}-count`} className="self-end text-xs text-muted-foreground">{body.length}/{MAX_BODY}</p>
               </div>
 
-              {pageShot ? (
+              {pagePin && (
+                <p className="flex items-start gap-2 text-sm">
+                  <MapPin aria-hidden className="mt-0.5 size-4 shrink-0" />
+                  <span className="min-w-0 flex-1 break-words">Pointing at: {pagePin.anchor.label}</span>
+                  <button type="button" className="shrink-0 underline underline-offset-4 disabled:opacity-50" disabled={sending} onClick={() => setPin(null)}>
+                    Remove
+                  </button>
+                </p>
+              )}
+              {pageShot && (
                 <ScreenshotEditor
                   src={pageShot.url}
                   shapes={pageShot.shapes}
@@ -215,16 +273,19 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
                   onRemove={() => setShot(null)}
                   disabled={sending}
                 />
-              ) : (
+              )}
+              {(!pagePin || !pageShot) && (
                 <div className="flex flex-wrap gap-2">
-                  {PINS_ENABLED && (
-                    <Button type="button" variant="outline" size="sm" disabled={staffPage || sending}>
+                  {!pagePin && !staffPage && (
+                    <Button type="button" variant="outline" size="sm" disabled={sending} onClick={startPinning}>
                       <MapPin aria-hidden /> Point at something
                     </Button>
                   )}
-                  <Button type="button" variant="outline" size="sm" disabled={staffPage || sending} onClick={takeScreenshot}>
-                    <Camera aria-hidden /> Screenshot
-                  </Button>
+                  {!pageShot && (
+                    <Button type="button" variant="outline" size="sm" disabled={staffPage || sending} onClick={takeScreenshot}>
+                      <Camera aria-hidden /> Screenshot
+                    </Button>
+                  )}
                 </div>
               )}
               {staffPage && <p className="text-sm text-muted-foreground">Screenshots and pins are off on staff pages; describe it in words.</p>}

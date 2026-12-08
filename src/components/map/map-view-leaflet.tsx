@@ -1,7 +1,9 @@
 'use client';
 
 import type { Map as LeafletMap } from 'leaflet';
-import { CircleMarker, GeoJSON, Tooltip, useMapEvents } from 'react-leaflet';
+import { useEffect } from 'react';
+import { CircleMarker, GeoJSON, Tooltip, useMap, useMapEvents } from 'react-leaflet';
+import { registerFeedbackMap } from '@/lib/feedback/client/map-registry';
 import type { MapFeatureData } from '@/lib/map/features';
 import type { MapAreaData } from '@/lib/map/view-model';
 import type { TaskPin } from '@/lib/tasks/map-pins';
@@ -11,6 +13,13 @@ import { TaskPinLayer } from './task-pin-layer';
 /** Close in, the toilet and water badges grow from 22 to 28 px. */
 function ZoomWatcher({ onZoom }: { onZoom: (zoom: number) => void }) {
   useMapEvents({ zoomend: (e) => onZoom(e.target.getZoom()) });
+  return null;
+}
+
+/** Lets feedback pin mode store the coordinate (and feature) under a click on this map. */
+function FeedbackMapRegistration() {
+  const map = useMap();
+  useEffect(() => registerFeedbackMap(map), [map]);
   return null;
 }
 
@@ -34,6 +43,7 @@ export default function MapViewLeaflet({ areas, features, canEditFeatures, selec
   return (
     <BaseMap className="alv-map h-full w-full" features={features} featureOptions={{ editable: canEditFeatures }} layers={layers} mapRef={mapRef}>
       <ZoomWatcher onZoom={onZoom} />
+      <FeedbackMapRegistration />
       {layers.layers.includes('tasks') && <TaskPinLayer pins={taskPins} />}
       {areasOn && areas.map((area) => {
         const selected = selectedId === area.id;

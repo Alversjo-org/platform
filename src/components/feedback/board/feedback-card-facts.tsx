@@ -27,7 +27,7 @@ export function Screenshot({ feedbackId }: { feedbackId: string }) {
   );
 }
 
-/** Reporter, when, page, device and app version. */
+/** Reporter, when, page, device, app version, and the pin if one was set. */
 export function FeedbackFacts({ feedback, reporterName, reporterHref }: { feedback: Feedback; reporterName: string; reporterHref: string }) {
   const rows: Array<[string, React.ReactNode]> = [
     ['Reporter', <Link key="r" href={reporterHref} className="underline" title="Show only this member's feedback">{reporterName}</Link>],
@@ -41,6 +41,15 @@ export function FeedbackFacts({ feedback, reporterName, reporterHref }: { feedba
     )],
     ['App version', <code key="v" className="text-xs">{feedback.appVersion}</code>],
   ];
+  if (feedback.anchor) rows.push(['Pointing at', feedback.anchor.label]);
+  if (feedback.mapLat !== null && feedback.mapLon !== null) {
+    rows.push(['On the map', (
+      <span key="m" className="flex flex-col gap-0.5">
+        <span>{feedback.mapLat.toFixed(5)}, {feedback.mapLon.toFixed(5)}</span>
+        {feedback.mapFeatureId && <Link href={`/map/features/${encodeURIComponent(feedback.mapFeatureId)}`} className="underline">Map feature</Link>}
+      </span>
+    )]);
+  }
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
       {rows.map(([k, v]) => (
