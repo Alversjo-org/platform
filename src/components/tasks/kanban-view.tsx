@@ -1,7 +1,7 @@
 'use client';
 
 import { unstable_rethrow } from 'next/navigation';
-import { useCallback, useId, useOptimistic, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useId, useOptimistic, useRef, useState, useTransition } from 'react';
 import {
   closestCorners, DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDroppable, useSensor, useSensors,
   type DragEndEvent, type DragOverEvent, type DragStartEvent,
@@ -21,18 +21,28 @@ function SortableCard({ card, href, assignee, justDragged }: {
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: card.id });
   return (
-    // The whole card is the handle: hold it (touch), drag it (mouse), or focus it and press Space.
-    // It is also the activator node, so Enter on the title link opens the card instead of picking it up.
+    // The whole card is the handle for touch (hold) and mouse (drag). Keyboard and screen-reader
+    // users get a Move button (shown when focused): the card itself stays a plain list item, so its
+    // link and content are read out as usual. The button is the activator node, so Space/Enter
+    // elsewhere in the card (e.g. on the title link) don't pick it up.
     <li
-      ref={(el) => { setNodeRef(el); setActivatorNodeRef(el); }}
-      {...attributes}
+      ref={setNodeRef}
       {...listeners}
-      aria-label={`${card.description}. Hold to move, or press space and use the arrow keys.`}
       style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1 }}
       // touch-action: manipulation lets a quick swipe scroll the board; a hold picks the card up.
       // No callout or text selection, so iOS doesn't show a link preview on the hold.
-      className="cursor-grab touch-manipulation select-none rounded-lg [-webkit-touch-callout:none] focus-visible:outline focus-visible:outline-2"
+      className="relative cursor-grab touch-manipulation select-none rounded-lg [-webkit-touch-callout:none]"
     >
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        {...attributes}
+        aria-label={`Move: ${card.description}`}
+        title="Press space, then use the arrow keys"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-1 focus:right-1 focus:z-10 focus:rounded focus:bg-background focus:px-2 focus:py-0.5 focus:text-xs focus:shadow"
+      >
+        Move
+      </button>
       <KanbanCard
         card={card}
         href={href}
@@ -88,13 +98,27 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
   const shown = preview ?? optimistic;
   const pager = useRef<ReturnType<typeof createEdgePager> | null>(null);
   const stopFollowing = useRef<(() => void) | null>(null);
+  const movedListAt = useRef(0);
+
+  // A click right after a drag (e.g. lifting the finger after a hold) must not open the card.
+  // dnd-kit stops that click's propagation at the document, so React's onClick never sees it and
+  // the link would follow its href natively; catch it first, on window, in the capture phase.
+  useEffect(() => {
+    const guard = (e: MouseEvent) => {
+      if (!justDragged.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener('click', guard, true);
+    return () => window.removeEventListener('click', guard, true);
+  }, []);
 
   const scrollToList = useCallback((i: number, smooth = true) => {
     const board = boardRef.current;
     const list = board?.children[i] as HTMLElement | undefined;
     if (!board || !list) return;
     const pad = parseFloat(getComputedStyle(board).scrollPaddingLeft) || 0;
-    board.scrollTo({ left: list.offsetLeft - pad, behavior: smooth ? 'smooth' : 'instant' });
+    board.scrollTo({ left: list.offsetLeft - pad, behavior: smooth ? 'smooth' : 'auto' });
     setActiveList(i);
   }, [setActiveList]);
 
@@ -145,7 +169,8 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
     stopFollowing.current = null;
     setActiveId(null);
     justDragged.current = true;
-    setTimeout(() => { justDragged.current = false; }, 0);
+    // Long enough for the click a touch sends after it ends (swallowed by the guard below).
+    setTimeout(() => { justDragged.current = false; }, 400);
     scrollToList(list, false);
     requestAnimationFrame(() => setSnap(true));
   }
@@ -157,7 +182,15 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
 
   function onDragOver(e: DragOverEvent) {
     const { overId, overStatus } = overOf(e.over);
-    if (overId) setPreview((p) => dragOver(p ?? optimistic, String(e.active.id), overId, overStatus));
+    if (!overId) return;
+    // Right after the card moved to another list the lists are re-measured; skip a frame so a
+    // finger near the border doesn't flip it back and forth.
+    if (performance.now() - movedListAt.current < 50) return;
+    const base = preview ?? optimistic;
+    const next = dragOver(base, String(e.active.id), overId, overStatus);
+    if (next === base) return;
+    movedListAt.current = performance.now();
+    setPreview(next);
   }
 
   function onDragEnd(e: DragEndEvent) {
@@ -166,9 +199,11 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
     endDrag(move ? STATUS_COLUMNS.findIndex((c) => c.status === move.status) : activeListRef.current);
     if (!move) { setPreview(null); return; }
     setError(null);
+    // Urgent, outside the transition: React holds back plain state updates made inside an async
+    // transition until it finishes, which would show the preview (the old place) until the server answers.
+    setPreview(null);
     startTransition(async () => {
       applyOptimistic(move);
-      setPreview(null); // in the same transition, so the card doesn't flash back to where it started
       try {
         const fd = new FormData();
         fd.set('taskId', move.id);
@@ -235,7 +270,8 @@ export function KanbanView({ cards, canWrite, hrefs, assignees }: {
         </div>
         <DragOverlay>
           {activeCard && (
-            <div className="rotate-2 cursor-grabbing rounded-lg shadow-lg">
+            // Not a live link: the finger is over it when it lifts.
+            <div inert className="pointer-events-none rotate-2 cursor-grabbing rounded-lg shadow-lg">
               <KanbanCard card={activeCard} href={hrefs[activeCard.id] ?? '/tasks'} assignee={assignees[activeCard.id] ?? null} />
             </div>
           )}
