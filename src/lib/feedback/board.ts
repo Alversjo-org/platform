@@ -176,9 +176,13 @@ export async function mergeFeedback(
 
     const now = new Date();
     const mirror = { status: target.status, wontDoReason: target.wontDoReason, updatedAt: now };
-    await tx.update(schema.feedback).set({ mergedIntoId: target.id, ...mirror }).where(eq(schema.feedback.mergedIntoId, source.id));
+    // `mergedAt` is when each item joined `target`: its reporter sees target's replies from then on. It is
+    // compared with comments' `created_at` (the database's now()), so it comes from the same clock.
+    const mergedAt = sql`now()`;
+    await tx.update(schema.feedback).set({ mergedIntoId: target.id, mergedAt, ...mirror })
+      .where(eq(schema.feedback.mergedIntoId, source.id));
     await tx.update(schema.feedback)
-      .set({ mergedIntoId: target.id, closedAt: source.closedAt ?? now, needsReply: false, ...mirror })
+      .set({ mergedIntoId: target.id, mergedAt, closedAt: source.closedAt ?? now, needsReply: false, ...mirror })
       .where(eq(schema.feedback.id, source.id));
     if (source.needsReply) {
       await tx.update(schema.feedback).set({ needsReply: true, updatedAt: now }).where(eq(schema.feedback.id, target.id));

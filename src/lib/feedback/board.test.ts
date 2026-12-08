@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createDb, schema } from '@/db';
 import { FeedbackInputError } from './errors';
-import { createFeedback, listMyFeedback, type FeedbackContext } from './service';
+import { addFeedbackComment, createFeedback, listMyFeedback, type FeedbackContext } from './service';
 import {
   addFeedbackLabel, addFeedbackLink, clearNeedsReply, countFeedbackAttention, createFeedbackLabel, getFeedbackBoard, mergeFeedback,
   moveFeedback, removeFeedbackLabel, setFeedbackStatus,
@@ -126,6 +126,40 @@ describe('feedback/board merge', () => {
     await mergeFeedback(db, { feedbackId: x.id, intoId: y.id, actorUserId: 'b' });
     expect((await row(db, z.id)).mergedIntoId).toBe(y.id);
     expect(await followersOf(db, y.id)).toEqual(['u1', 'u2']);
+  });
+
+  it('a merged reporter sees only the kept item\'s board replies written from the merge on', async () => {
+    const db = await setup();
+    const tick = () => new Promise((r) => setTimeout(r, 8));
+    const kept = await create(db, { body: 'kept' });
+    const dupe = await create(db, { reporterUserId: 'u2', body: 'dupe' });
+    await addFeedbackComment(db, { feedbackId: kept.id, authorUserId: 'b', body: 'reply to the kept reporter', teamOnly: false, asBoard: true });
+    await tick();
+    await mergeFeedback(db, { feedbackId: dupe.id, intoId: kept.id, actorUserId: 'b' });
+    await tick();
+    await addFeedbackComment(db, { feedbackId: kept.id, authorUserId: 'b', body: 'reply to everyone', teamOnly: false, asBoard: true });
+
+    expect((await row(db, dupe.id)).mergedAt).toBeInstanceOf(Date);
+    const [mine] = await listMyFeedback(db, 'u2');
+    expect(mine.replies.map((c) => c.body)).toEqual(['reply to everyone']);
+  });
+
+  it('an item re-pointed by a later merge counts from that later merge', async () => {
+    const db = await setup();
+    const tick = () => new Promise((r) => setTimeout(r, 8));
+    const x = await create(db, { body: 'x' });
+    const y = await create(db, { body: 'y' });
+    const z = await create(db, { reporterUserId: 'u2', body: 'z' });
+    await mergeFeedback(db, { feedbackId: z.id, intoId: x.id, actorUserId: 'b' });
+    await tick();
+    await addFeedbackComment(db, { feedbackId: y.id, authorUserId: 'b', body: 'reply to y before z joined', teamOnly: false, asBoard: true });
+    await tick();
+    await mergeFeedback(db, { feedbackId: x.id, intoId: y.id, actorUserId: 'b' });
+    await tick();
+    await addFeedbackComment(db, { feedbackId: y.id, authorUserId: 'b', body: 'reply after', teamOnly: false, asBoard: true });
+
+    const [mine] = await listMyFeedback(db, 'u2');
+    expect(mine.replies.map((c) => c.body)).toEqual(['reply after']);
   });
 
   it('status on the kept item reaches merged items, which survive the kept reporter leaving', async () => {

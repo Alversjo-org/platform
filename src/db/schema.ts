@@ -509,6 +509,8 @@ export const feedback = pgTable('feedback', {
   mapFeatureId: text('map_feature_id').references(() => mapFeature.id, { onDelete: 'set null' }),
   screenshotKey: text('screenshot_key'),
   mergedIntoId: text('merged_into_id').references((): AnyPgColumn => feedback.id, { onDelete: 'set null' }),
+  // When the item was (last) attached to its current kept item; its reporter sees kept-item replies from then on.
+  mergedAt: timestamp('merged_at'),
   needsReply: boolean('needs_reply').notNull().default(false),
   // Set when the status becomes done/wont_do or the item is merged; cleared on reopen.
   closedAt: timestamp('closed_at'),

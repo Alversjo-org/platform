@@ -180,7 +180,7 @@ async function visibleComments(db: Db, feedbackIds: string[]) {
 /**
  * The member's own items, newest first. A merged item keeps its own visible comments and mirrors
  * the item it was merged into (following any chain): its status and the board's public replies
- * there, but never that item's text, reporter, reporter's comments, screenshot or pin.
+ * there written since the merge, but never that item's text, reporter, reporter's comments, screenshot or pin.
  */
 export async function listMyFeedback(db: Db, userId: string): Promise<MyFeedbackItem[]> {
   const own = await db.select().from(schema.feedback)
@@ -229,9 +229,13 @@ export async function listMyFeedback(db: Db, userId: string): Promise<MyFeedback
       .filter((c) => c.comment.feedbackId === f.id)
       .map((c) => toVisible(c, c.comment.authorUserId !== f.reporterUserId));
     if (merged) {
-      // From someone else's kept item, only the team's replies: never its reporter's comments.
+      // From someone else's kept item, only the team's replies, and only those written since the merge
+      // (earlier ones were addressed to its reporter); never its reporter's comments. A row merged
+      // before `mergedAt` existed and without a 'merged' activity has no cut-off.
+      const since = f.mergedAt?.getTime() ?? -Infinity;
       replies.push(...comments
         .filter((c) => c.comment.feedbackId === k.id && c.comment.authorUserId !== k.reporterUserId)
+        .filter((c) => c.comment.createdAt.getTime() >= since)
         .map((c) => toVisible(c, true)));
       replies.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     }
