@@ -206,6 +206,12 @@ async function assertExists(db: Db, feedbackId: string): Promise<void> {
   if (!f) throw new FeedbackNotFoundError();
 }
 
+/** Clears the "Needs reply" flag without replying (the board has handled it another way). */
+export async function clearNeedsReply(db: Db, i: { feedbackId: string; actorUserId: string }): Promise<void> {
+  await assertExists(db, i.feedbackId);
+  await db.update(schema.feedback).set({ needsReply: false, updatedAt: new Date() }).where(eq(schema.feedback.id, i.feedbackId));
+}
+
 export async function createFeedbackLabel(db: Db, i: { name: string; color: string }): Promise<FeedbackLabel> {
   const name = i.name.trim();
   if (name.length < 1 || name.length > MAX_LABEL_NAME) {

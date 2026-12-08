@@ -4,7 +4,7 @@ import { createDb, schema } from '@/db';
 import { FeedbackInputError } from './errors';
 import { createFeedback, listMyFeedback, type FeedbackContext } from './service';
 import {
-  addFeedbackLabel, addFeedbackLink, countFeedbackAttention, createFeedbackLabel, getFeedbackBoard, mergeFeedback,
+  addFeedbackLabel, addFeedbackLink, clearNeedsReply, countFeedbackAttention, createFeedbackLabel, getFeedbackBoard, mergeFeedback,
   moveFeedback, removeFeedbackLabel, setFeedbackStatus,
 } from './board';
 
@@ -208,5 +208,16 @@ describe('feedback/board labels, links and filters', () => {
     const board = await getFeedbackBoard(db, {});
     expect(board.cards).toEqual([]);
     expect(board.wontDo.map((c) => c.id)).toEqual([f.id]);
+  });
+});
+
+describe('feedback/board clearNeedsReply', () => {
+  it('clears the flag and rejects an unknown item', async () => {
+    const db = await setup();
+    const f = await create(db);
+    await db.update(schema.feedback).set({ needsReply: true }).where(eq(schema.feedback.id, f.id));
+    await clearNeedsReply(db, { feedbackId: f.id, actorUserId: 'b' });
+    expect((await row(db, f.id)).needsReply).toBe(false);
+    await expect(clearNeedsReply(db, { feedbackId: 'nope', actorUserId: 'b' })).rejects.toThrow();
   });
 });
