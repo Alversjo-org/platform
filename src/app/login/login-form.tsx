@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { authClient } from '@/lib/auth-client';
 import { isAlreadyRegistered, isPasskeyCancel, passkeyAutofillAvailable, passkeyLabel, passkeysAvailable } from '@/lib/passkeys/device';
-import { OFFER_DISMISSED_KEY, markPasskeyOnDevice, passkeyOnDevice, usePasskeyOnDevice, wantsPasskeyOffer } from '@/lib/passkeys/this-device';
+import { OFFER_DISMISSED_KEY, markPasskeyOnDevice, passkeyOnDevice, wantsPasskeyOffer } from '@/lib/passkeys/this-device';
 import { usePasskeysAvailable } from '@/lib/passkeys/use-passkeys-available';
 
 /**
@@ -28,7 +28,6 @@ export function LoginForm() {
   const [busy, setBusy] = useState(false);
   const [showPasskeyHelp, setShowPasskeyHelp] = useState(false);
   const canUsePasskeys = usePasskeysAvailable();
-  const passkeyHere = usePasskeyOnDevice();
 
   useEffect(() => {
     // Passkey autofill: on phones the saved passkey is offered right on the email field (above
@@ -140,13 +139,11 @@ export function LoginForm() {
                 <Input id="email" type="email" autoComplete="email webauthn" placeholder="you@example.org" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
               </div>
               <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? 'Sending…' : 'Email me a code'}</Button>
-              {canUsePasskeys && passkeyHere && (
+              {canUsePasskeys && (
                 <Button type="button" size="lg" variant="outline" className="w-full" disabled={busy} onClick={signInWithPasskey}>Sign in with a passkey</Button>
               )}
               <p className="text-sm text-ink-soft">We send you a 6-digit code. There’s no password to remember.</p>
-              {canUsePasskeys && (!passkeyHere || showPasskeyHelp) && (
-                <PasskeyHelp highlight={showPasskeyHelp} onTry={passkeyHere ? undefined : signInWithPasskey} busy={busy} />
-              )}
+              {canUsePasskeys && <PasskeyHelp open={showPasskeyHelp} onToggle={setShowPasskeyHelp} />}
             </form>
           ) : step === 'offer-passkey' ? (
             <div className="flex flex-col gap-4 md:gap-5">
@@ -170,22 +167,20 @@ export function LoginForm() {
   );
 }
 
-/** How to get a passkey, for a device that hasn't used one here (or after the system sheet found none). */
-function PasskeyHelp({ highlight, onTry, busy }: { highlight: boolean; onTry?: () => void; busy: boolean }) {
+/**
+ * How to get a first passkey, collapsed under the button. Opens by itself when a passkey sign-in
+ * finds none: iOS then shows "You don't have any passkeys saved for this website", a dead end.
+ */
+function PasskeyHelp({ open, onToggle }: { open: boolean; onToggle: (open: boolean) => void }) {
   return (
-    <div className={`rounded-2xl p-4 text-sm leading-normal text-ink-soft ${highlight ? 'bg-white/80 ring-1 ring-ink/15' : 'bg-white/40'}`}>
-      <p className="font-medium text-ink">{highlight ? 'No passkey on this device yet' : 'Sign in with Face ID or your fingerprint'}</p>
+    <details open={open} onToggle={(e) => onToggle(e.currentTarget.open)} className="text-sm leading-normal text-ink-soft">
+      <summary className="cursor-pointer font-medium text-ink underline underline-offset-2">Haven’t set up a passkey yet?</summary>
       <ol className="mt-2 list-decimal space-y-1 pl-5">
         <li>Sign in once with an email code above.</li>
         <li>Tap <span className="font-medium text-ink">Save a passkey</span> when we ask, and confirm with Face ID, your fingerprint or your screen lock.</li>
-        <li>Next time, tap <span className="font-medium text-ink">Sign in with a passkey</span>, or pick it above the keyboard.</li>
+        <li>Next time, tap <span className="font-medium text-ink">Sign in with a passkey</span>.</li>
       </ol>
       <p className="mt-2">Already signed in? Go to <span className="font-medium text-ink">More → Edit profile → Passkeys</span>.</p>
-      {onTry && (
-        <button type="button" disabled={busy} onClick={onTry} className="mt-2 font-medium text-ink underline underline-offset-2">
-          I already have a passkey
-        </button>
-      )}
-    </div>
+    </details>
   );
 }
