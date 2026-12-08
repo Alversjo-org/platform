@@ -17,6 +17,8 @@ export const PRIVATE_MARKERS: Array<{ file: string; what: string; mustContain: R
   { file: 'src/app/members/member-page.tsx', what: 'Contact section (phone input)', mustContain: /<section [^>]*data-feedback-private>\s*<h2 className=\{label\}>Contact<\/h2>/ },
   { file: 'src/app/members/page.tsx', what: 'member email in list', mustContain: /<p [^>]*data-feedback-private>\{m\.email\}<\/p>/ },
   { file: 'src/components/app-shell.tsx', what: 'account menu email', mustContain: /<p [^>]*data-feedback-private>\{user\.email\}<\/p>/ },
+  { file: 'src/app/more/page.tsx', what: 'email as the heading fallback', mustContain: /\{nickname \|\| name \|\| <span data-feedback-private>\{user\.email\}<\/span>\}<\/h1>/ },
+  { file: 'src/app/more/page.tsx', what: 'email as the subtitle fallback', mustContain: /\{roles \|\| <span data-feedback-private>\{user\.email\}<\/span>\}<\/p>/ },
   { file: 'src/app/expenses/page.tsx', what: 'masked bank account line', mustContain: /<p [^>]*data-feedback-private>Paid to: \{maskedLabel/ },
   { file: 'src/app/expenses/[id]/page.tsx', what: 'outlay details (member email, paid-to account)', mustContain: /<dl [^>]*data-feedback-private>\s*<Row label="Reference">/ },
   { file: 'src/app/expenses/[id]/page.tsx', what: 'receipt links', mustContain: /<div data-feedback-private>\s*<p [^>]*>Receipts<\/p>/ },

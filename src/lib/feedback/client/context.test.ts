@@ -1,0 +1,73 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import { collectContext, isOverlayOpen, shouldOpenOnKey } from './context';
+
+function fakeWindow(): Window {
+  return {
+    location: { href: 'https://members.alversjo.land/events/x?q=1#h', pathname: '/events/x', search: '?q=1', hash: '#h' },
+    document: { title: 'Midsummer · Alversjö' },
+    innerWidth: 1280,
+    innerHeight: 800,
+    devicePixelRatio: 2,
+    navigator: { userAgent: 'TestBrowser/1.0' },
+  } as unknown as Window;
+}
+
+describe('collectContext', () => {
+  it('takes the path without query string or hash, plus title, viewport, dpr, user agent and version', () => {
+    expect(collectContext(fakeWindow(), 'abc123')).toEqual({
+      pagePath: '/events/x',
+      pageTitle: 'Midsummer · Alversjö',
+      viewportW: 1280,
+      viewportH: 800,
+      dpr: 2,
+      userAgent: 'TestBrowser/1.0',
+      appVersion: 'abc123',
+    });
+  });
+});
+
+function press(target: Element, init: KeyboardEventInit = {}): KeyboardEvent {
+  let seen: KeyboardEvent | null = null;
+  target.addEventListener('keydown', (e) => (seen = e as KeyboardEvent), { once: true });
+  target.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true, ...init }));
+  if (!seen) throw new Error('no event');
+  return seen;
+}
+
+describe('shouldOpenOnKey', () => {
+  afterEach(() => (document.body.innerHTML = ''));
+
+  it('opens on a plain f on the page', () => {
+    expect(shouldOpenOnKey(press(document.body))).toBe(true);
+  });
+
+  it('ignores other keys and f with a modifier', () => {
+    expect(shouldOpenOnKey(press(document.body, { key: 'g' }))).toBe(false);
+    expect(shouldOpenOnKey(press(document.body, { ctrlKey: true }))).toBe(false);
+    expect(shouldOpenOnKey(press(document.body, { metaKey: true }))).toBe(false);
+    expect(shouldOpenOnKey(press(document.body, { altKey: true }))).toBe(false);
+    expect(shouldOpenOnKey(press(document.body, { key: 'F', shiftKey: true }))).toBe(false);
+  });
+
+  it('ignores f typed into a field or an editable region', () => {
+    document.body.innerHTML = `
+      <input id="i" /><textarea id="t"></textarea><select id="s"></select>
+      <div contenteditable="true"><p id="ce">Draft</p></div>`;
+    for (const id of ['i', 't', 's', 'ce']) {
+      expect(shouldOpenOnKey(press(document.getElementById(id)!)), id).toBe(false);
+    }
+  });
+});
+
+describe('isOverlayOpen', () => {
+  afterEach(() => (document.body.innerHTML = ''));
+
+  it('is true while a dialog or menu is on the page', () => {
+    expect(isOverlayOpen(document)).toBe(false);
+    document.body.innerHTML = '<div role="dialog"></div>';
+    expect(isOverlayOpen(document)).toBe(true);
+    document.body.innerHTML = '<div role="menu"></div>';
+    expect(isOverlayOpen(document)).toBe(true);
+  });
+});
