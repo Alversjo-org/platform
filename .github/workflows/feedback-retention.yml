@@ -1,0 +1,14 @@
+name: feedback-retention
+on:
+  schedule:
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+
+jobs:
+  expire:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Expire old feedback screenshots
+        run: |
+          curl --fail -X POST https://members.alversjo.land/api/cron/feedback-retention \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
