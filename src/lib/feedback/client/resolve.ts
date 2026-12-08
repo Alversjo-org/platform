@@ -20,11 +20,15 @@ export type ResolveOptions = {
  * Finds the element a pin was anchored to on the page as it is now. Candidates come from the
  * stored selector, the anchor key's scope (same tag), the positional XPath and a search for the
  * quoted text; each scores its prior × how well its text matches, and hidden ones score 0.
- * Returns null when nothing scores at least {@link APPROXIMATE}.
+ * With a stored anchor key, candidates under a different nearest key are dropped, and a key no
+ * longer on the page gives null. Returns null when nothing scores at least {@link APPROXIMATE}.
  */
 export function resolveAnchor(doc: Document, a: FeedbackAnchor, options: ResolveOptions = {}): ResolvedAnchor | null {
   const visible = options.isVisible ?? isVisible;
   const scope = anchorScope(doc, a.anchorKey);
+  // A stored key whose element is gone means the place itself is gone: guessing elsewhere on the
+  // page could pin the note to a look-alike in another card.
+  if (a.anchorKey !== null && !scope) return null;
   const candidates: [Element | null, number][] = [
     [querySelector(doc, a.selector), PRIOR.selector],
     ...(scope ? fingerprintMatches(scope, a.fingerprint).map((el) => [el, PRIOR.fingerprint] as [Element, number]) : []),
@@ -34,7 +38,7 @@ export function resolveAnchor(doc: Document, a: FeedbackAnchor, options: Resolve
 
   let best: { el: Element; score: number } | null = null;
   for (const [el, prior] of candidates) {
-    if (!el || !isPickable(el)) continue;
+    if (!el || !isPickable(el) || !inAnchor(el, a.anchorKey)) continue;
     // Strict `>` keeps the earlier, more trusted candidate on a tie.
     const score = prior * verify(el, a) * (visible(el) ? 1 : 0);
     if (!best || score > best.score) best = { el, score };
@@ -92,6 +96,11 @@ const HTML_NS = 'http://www.w3.org/1999/xhtml';
 function anchorScope(doc: Document, key: string | null): Element | null {
   if (key === null) return null;
   return Array.from(doc.querySelectorAll('[data-feedback-anchor]')).find((el) => el.getAttribute('data-feedback-anchor') === key) ?? null;
+}
+
+/** With a stored key, only elements whose nearest anchor is that key count. */
+function inAnchor(el: Element, key: string | null): boolean {
+  return key === null || el.closest('[data-feedback-anchor]')?.getAttribute('data-feedback-anchor') === key;
 }
 
 function querySelector(doc: Document, selector: string | null): Element | null {

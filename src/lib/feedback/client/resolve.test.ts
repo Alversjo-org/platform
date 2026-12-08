@@ -91,6 +91,34 @@ describe('resolveAnchor', () => {
     expect(resolveAnchor(document, anchor)).toBeNull();
   });
 
+  it('returns null when the whole anchored card is gone, even if another card has the same button', () => {
+    const anchor = anchorIn(original);
+    rerender(`
+      <main data-feedback-anchor="main">
+        <article data-feedback-anchor="event-autumn">
+          <h2>Autumn</h2>
+          <p>Join us. <button class="rounded px-2 bg-blue-500">Sign up</button> Free for members.</p>
+        </article>
+      </main>`);
+
+    expect(resolveAnchor(document, anchor)).toBeNull();
+  });
+
+  it('ignores a selector match outside the stored anchor scope', () => {
+    const anchor = anchorIn(original);
+    const expected = rerender(`
+      <main data-feedback-anchor="main">
+        <article data-feedback-anchor="event-autumn">
+          <p>Join us. <button class="rounded px-2 bg-blue-500">Sign up</button> Free for members.</p>
+        </article>
+        <article data-feedback-anchor="event-midsummer">
+          <div><button data-expect class="btn">Sign up</button></div>
+        </article>
+      </main>`);
+
+    expect(resolveAnchor(document, anchor)?.el).toBe(expected);
+  });
+
   it('never returns a hidden element', () => {
     const anchor = anchorIn(original);
     rerender(card(`<p style="display:none">Join us. <button class="rounded px-2 bg-blue-500">Sign up</button> Free for members.</p>`));
