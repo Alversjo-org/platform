@@ -2,11 +2,14 @@ import type { PGlite } from '@electric-sql/pglite';
 import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { createDb, createFreshDb, schema, type Db } from './index';
-import { pristineState, releaseTestClient, TEST_POOL_CAP } from './test-pool';
+import { pristineState, releaseTestClient, TEST_POOL_CAP, underlyingClient } from './test-pool';
 
 // These tests drive the pool by hand: they release databases themselves instead of waiting
 // for vitest.setup.ts to do it after the test.
+// `clientOf` is the handle a test gets (revoked when released); `realOf` the PGlite behind it.
 const clientOf = (db: Db) => (db as unknown as { $client: PGlite }).$client;
+const realOf = (db: Db) => underlyingClient(clientOf(db));
+const SEQ = 'drizzle.__drizzle_migrations_id_seq';
 const userCount = async (db: Db) => (await db.select().from(schema.user)).length;
 
 /** Row count and a checksum of every row of every user table, plus every sequence's position. */
@@ -23,10 +26,14 @@ async function dataState(c: PGlite) {
     );
     state[name] = `${rows[0].n} rows, ${rows[0].h}`;
   }
-  const { rows: seqs } = await c.query<{ name: string; v: string | null }>(
-    `select format('%I.%I', schemaname, sequencename) as name, last_value::text v from pg_sequences`,
+  const { rows: seqs } = await c.query<{ name: string }>(
+    `select format('%I.%I', schemaname, sequencename) as name from pg_sequences order by 1`,
   );
-  for (const s of seqs) state[`sequence ${s.name}`] = String(s.v);
+  for (const { name } of seqs) {
+    // From the sequence itself: pg_sequences.last_value is null whenever is_called is false.
+    const { rows } = await c.query<{ v: string; called: boolean }>(`select last_value::text v, is_called called from ${name}`);
+    state[`sequence ${name}`] = `${rows[0].v}, called ${rows[0].called}`;
+  }
   return state;
 }
 
@@ -57,19 +64,54 @@ describe('test database pool', () => {
     // The migrations seed rows, so this also checks that seeded rows come back.
     expect(Object.values(fresh).some((s) => !s.startsWith('0 rows'))).toBe(true);
     const db = await createDb('pglite://memory');
-    const client = clientOf(db);
     await dirty(db);
-    expect(await dataState(client)).not.toEqual(fresh);
-    await releaseTestClient(client);
+    expect(await dataState(clientOf(db))).not.toEqual(fresh);
+    await releaseTestClient(clientOf(db));
 
     const again = await createDb('pglite://memory');
-    expect(clientOf(again) === client).toBe(true);
-    expect(await dataState(client)).toEqual(fresh);
+    expect(realOf(again)).toBe(realOf(db));
+    expect(await dataState(clientOf(again))).toEqual(fresh);
     // Twice: a reset database must reset as well as a newly loaded one.
     await dirty(again);
-    await releaseTestClient(client);
-    expect(clientOf(await createDb('pglite://memory')) === client).toBe(true);
-    expect(await dataState(client)).toEqual(fresh);
+    await releaseTestClient(clientOf(again));
+    const third = await createDb('pglite://memory');
+    expect(realOf(third)).toBe(realOf(db));
+    expect(await dataState(clientOf(third))).toEqual(fresh);
+  });
+
+  it.each([
+    ['setval(..., false)', `select setval('${SEQ}', 100, false)`],
+    ['restart', `alter sequence ${SEQ} restart with 77`],
+  ])('puts a sequence moved by %s back to its exact position', async (_what, move) => {
+    const fresh = await dataState(clientOf(await createFreshDb()));
+    const db = await createDb('pglite://memory');
+    await clientOf(db).exec(move);
+    expect(await dataState(clientOf(db))).not.toEqual(fresh);
+    await releaseTestClient(clientOf(db));
+    const again = await createDb('pglite://memory');
+    expect(realOf(again)).toBe(realOf(db));
+    expect(await dataState(clientOf(again))).toEqual(fresh);
+  });
+
+  it('revokes a released handle: later use throws and writes nothing into the next lease', async () => {
+    const db = await createDb('pglite://memory');
+    const handle = clientOf(db);
+    await releaseTestClient(handle);
+    const next = await createDb('pglite://memory');
+    expect(realOf(next)).toBe(underlyingClient(handle));
+    await expect(db.insert(schema.user).values({ id: 'ghost', email: 'ghost@example.org' })).rejects.toThrow();
+    expect(() => handle.query('select 1')).toThrow();
+    expect(await userCount(next)).toBe(0);
+  });
+
+  it('ignores a second release of a handle whose database already went to another test', async () => {
+    const db = await createDb('pglite://memory');
+    await releaseTestClient(clientOf(db));
+    const next = await createDb('pglite://memory');
+    expect(realOf(next)).toBe(realOf(db));
+    await next.insert(schema.user).values({ id: 'u1', email: 'a@example.org' });
+    await releaseTestClient(clientOf(db));
+    expect(await userCount(next)).toBe(1);
   });
 
   it('agrees with the pristine state captured once for the run', async () => {
@@ -77,18 +119,22 @@ describe('test database pool', () => {
     const fresh = await dataState(clientOf(await createFreshDb()));
     for (const [table, n] of Object.entries(p.rowCounts)) expect(fresh[table]).toMatch(new RegExp(`^${n} rows`));
     expect(Object.keys(p.rowCounts).sort()).toEqual(Object.keys(fresh).filter((k) => !k.startsWith('sequence ')).sort());
+    for (const [name, pos] of Object.entries(p.sequences)) {
+      expect(fresh[`sequence ${name}`]).toBe(`${pos.lastValue}, called ${pos.isCalled}`);
+    }
+    expect(Object.keys(p.sequences)).toContain(SEQ);
   });
 
   it('resets session state: settings, temp tables, prepared statements', async () => {
     const db = await createDb('pglite://memory');
-    const client = clientOf(db);
-    await client.exec(`set statement_timeout = '5s'`);
-    await client.exec(`create temp table scratch (x int)`);
-    await client.exec(`prepare leaked as select 1`);
-    await releaseTestClient(client);
+    await clientOf(db).exec(`set statement_timeout = '5s'`);
+    await clientOf(db).exec(`create temp table scratch (x int)`);
+    await clientOf(db).exec(`prepare leaked as select 1`);
+    await releaseTestClient(clientOf(db));
 
     const again = await createDb('pglite://memory');
-    expect(clientOf(again) === client).toBe(true);
+    expect(realOf(again)).toBe(realOf(db));
+    const client = clientOf(again);
     expect((await client.query<{ s: string }>(`select current_setting('statement_timeout') s`)).rows[0].s).toBe('0');
     expect(await again.execute(sql`select to_regclass('pg_temp.scratch') r`)).toMatchObject({ rows: [{ r: null }] });
     expect((await client.query<{ n: number }>(`select count(*)::int n from pg_prepared_statements`)).rows[0].n).toBe(0);
@@ -112,6 +158,9 @@ describe('test database pool', () => {
     ['a type', `create type leaked as enum ('a')`, `select to_regtype('public.leaked') is not null as leaked`],
     ['a view', `create view leaked as select 1 as x`, `select to_regclass('public.leaked') is not null as leaked`],
     ['a sequence', `create sequence leaked`, `select to_regclass('public.leaked') is not null as leaked`],
+    ['a sequence increment', `alter sequence ${SEQ} increment by 10`, `select seqincrement <> 1 as leaked from pg_sequence where seqrelid = '${SEQ}'::regclass`],
+    ['a sequence limit', `alter sequence ${SEQ} maxvalue 1000000 cycle`, `select seqcycle as leaked from pg_sequence where seqrelid = '${SEQ}'::regclass`],
+    ['a sequence type', `alter sequence ${SEQ} as bigint`, `select seqtypid <> 'integer'::regtype as leaked from pg_sequence where seqrelid = '${SEQ}'::regclass`],
     ['a role setting', `alter role current_user set work_mem = '7MB'`, `select exists(select 1 from pg_db_role_setting) as leaked`],
     ['a system setting', `alter system set work_mem = '7MB'`, `select exists(select 1 from pg_file_settings where name = 'work_mem') as leaked`],
   ];
@@ -121,37 +170,35 @@ describe('test database pool', () => {
     await client.exec(ddl);
     expect((await client.query<{ leaked: boolean }>(probe)).rows[0].leaked).toBe(true);
     await releaseTestClient(client);
-    expect(client.closed).toBe(true);
-    const next = clientOf(await createDb('pglite://memory'));
-    expect(next === client).toBe(false);
-    expect((await next.query<{ leaked: boolean }>(probe)).rows[0].leaked).toBe(false);
+    expect(realOf(db).closed).toBe(true);
+    const next = await createDb('pglite://memory');
+    expect(realOf(next)).not.toBe(realOf(db));
+    expect((await clientOf(next).query<{ leaked: boolean }>(probe)).rows[0].leaked).toBe(false);
   });
 
   it('discards a database left inside an open transaction', async () => {
-    const client = clientOf(await createDb('pglite://memory'));
-    await client.exec('begin');
-    await releaseTestClient(client);
-    expect(client.closed).toBe(true);
+    const db = await createDb('pglite://memory');
+    await clientOf(db).exec('begin');
+    await releaseTestClient(clientOf(db));
+    expect(realOf(db).closed).toBe(true);
   });
 
   it('does not pool a database the test closed itself', async () => {
-    const client = clientOf(await createDb('pglite://memory'));
-    await client.close();
-    await releaseTestClient(client);
-    expect(clientOf(await createDb('pglite://memory')) === client).toBe(false);
+    const db = await createDb('pglite://memory');
+    await clientOf(db).close();
+    await releaseTestClient(clientOf(db));
+    expect(realOf(await createDb('pglite://memory'))).not.toBe(realOf(db));
   });
 
   it('keeps at most TEST_POOL_CAP idle databases', async () => {
-    const clients = await Promise.all(
-      Array.from({ length: TEST_POOL_CAP + 2 }, async () => clientOf(await createDb('pglite://memory'))),
-    );
-    for (const c of clients) await releaseTestClient(c);
-    expect(clients.filter((c) => c.closed)).toHaveLength(2);
+    const dbs = await Promise.all(Array.from({ length: TEST_POOL_CAP + 2 }, () => createDb('pglite://memory')));
+    for (const db of dbs) await releaseTestClient(clientOf(db));
+    expect(dbs.filter((db) => realOf(db).closed)).toHaveLength(2);
   });
 
   it('never pools a database from createFreshDb', async () => {
-    const client = clientOf(await createFreshDb());
-    await releaseTestClient(client);
-    expect(client.closed).toBe(true);
+    const db = await createFreshDb();
+    await releaseTestClient(clientOf(db));
+    expect(realOf(db).closed).toBe(true);
   });
 });

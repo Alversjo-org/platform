@@ -19,6 +19,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
  * triggers and whether they are enabled, functions, types, schemas, roles, extensions,
  * settings, ...) differs from the snapshot's, the database is closed instead of pooled.
  *
+ * Tests get a revocable proxy of the database, not the database itself, and releasing it
+ * revokes the proxy: a late write through an old handle (an un-awaited promise, a timed-out
+ * test) throws instead of landing in the next test's database.
+ *
  * vitest.setup.ts releases databases opened during a test after it, and the ones opened in
  * a `beforeAll` after the file. All state lives on globalThis so a re-imported copy of this
  * module (vi.resetModules, vi.mock with importOriginal) shares one pool.
@@ -37,15 +41,22 @@ export type Pristine = {
   rowCounts: Record<string, number>;
   /** Tables the migrations put rows into: a checksum of those rows, and the rows (COPY text format). */
   seeded: { table: string; checksum: string; rows: string }[];
-  /** last_value per sequence (null = never used). */
-  sequences: Record<string, string | null>;
+  /** Position of every sequence, read from the sequence itself. */
+  sequences: Record<string, SequencePosition>;
 };
+
+/** pg_sequences.last_value alone is null whenever is_called is false, so both are kept. */
+export type SequencePosition = { lastValue: string; isCalled: boolean };
+
+type Lease = { client: PGlite; revoke: () => void; released?: true };
 
 type PoolState = {
   template?: { file: string; blob: Blob };
   pristine?: { file: string; state: Pristine; blobs: Map<string, Blob> };
   idle: PGlite[];
   fresh: WeakSet<PGlite>;
+  /** Handle handed to a test -> the database behind it (kept after release, for identity checks). */
+  leases: WeakMap<PGlite, Lease>;
   release: (client: PGlite) => Promise<void>;
   drain: () => Promise<void>;
 };
@@ -56,12 +67,13 @@ function state(): PoolState {
   return (g.alversjoTestPool ??= {
     idle: [],
     fresh: new WeakSet(),
+    leases: new WeakMap(),
     release: releaseTestClient,
     drain: drainTestPool,
   });
 }
 
-/** Databases handed out and not yet released; vitest.setup.ts releases them. */
+/** Handles handed out and not yet released; vitest.setup.ts releases them. */
 function held(): Set<PGlite> {
   return (g.alversjoTestClients ??= new Set());
 }
@@ -108,6 +120,8 @@ const FINGERPRINT_PARTS: [string, string][] = [
   ['c.relname, a.attname, a.atttypid, a.atttypmod, a.attnotnull, a.atthasdef, a.attisdropped, a.attidentity, a.attgenerated', `pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace where ${userSchema('n.nspname')} and a.attnum > 0`],
   ['c.relname, pg_get_expr(d.adbin, d.adrelid)', 'pg_attrdef d join pg_class c on c.oid = d.adrelid'],
   ['c.conrelid::regclass::text, c.conname, c.contype, c.convalidated, pg_get_constraintdef(c.oid)', `pg_constraint c join pg_namespace n on n.oid = c.connamespace where ${userSchema('n.nspname')}`],
+  // Sequence parameters: ALTER SEQUENCE and identity SET INCREMENT/... change only these.
+  ['p.seqrelid::regclass::text, p.seqtypid, p.seqstart, p.seqincrement, p.seqmin, p.seqmax, p.seqcycle, p.seqcache', 'pg_sequence p'],
   // Internal (foreign-key) triggers too: `disable trigger all` turns those off.
   ['t.tgrelid::regclass::text, t.tgname, t.tgenabled', 'pg_trigger t'],
   ['n.nspname, p.proname, md5(p.prosrc), p.proacl', `pg_proc p join pg_namespace n on n.oid = p.pronamespace where ${userSchema('n.nspname')}`],
@@ -145,11 +159,16 @@ async function fingerprint(c: PGlite): Promise<string> {
 const checksumOf = (table: string) =>
   `(select md5(coalesce(string_agg(t::text, E'\\n' order by t::text), '')) from ${table} t)`;
 
-async function sequences(c: PGlite): Promise<Record<string, string | null>> {
-  const { rows } = await c.query<{ name: string; last_value: string | null }>(
-    `select format('%I.%I', schemaname, sequencename) as name, last_value::text from pg_sequences where ${userSchema('schemaname')}`,
+async function sequences(c: PGlite): Promise<Record<string, SequencePosition>> {
+  const { rows: names } = await c.query<{ name: string }>(
+    `select format('%I.%I', schemaname, sequencename) as name from pg_sequences where ${userSchema('schemaname')} order by 1`,
   );
-  return Object.fromEntries(rows.map((r) => [r.name, r.last_value]));
+  if (names.length === 0) return {};
+  const { rows } = await c.query<{ name: string; last_value: string; is_called: boolean }>(
+    names.map((n, i) => `select $${i + 1}::text as name, last_value::text, is_called from ${n.name}`).join(' union all '),
+    names.map((n) => n.name),
+  );
+  return Object.fromEntries(rows.map((r) => [r.name, { lastValue: r.last_value, isCalled: r.is_called }]));
 }
 
 /** Reads what a newly loaded snapshot looks like (vitest.global-setup.ts, once per run). */
@@ -181,19 +200,35 @@ export async function writePristine(template: string): Promise<void> {
   }
 }
 
+/** A handle on `client` that stops working when the lease is released. */
+function lease(client: PGlite): PGlite {
+  const { proxy, revoke } = Proxy.revocable(client, {
+    // Bound to the real client: PGlite's methods use private fields, which a proxy lacks.
+    get: (target, key) => {
+      const value: unknown = Reflect.get(target, key, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  state().leases.set(proxy, { client, revoke });
+  held().add(proxy);
+  return proxy;
+}
+
+/** The PGlite behind a handle from `acquireTestClient` (pool tests compare identities). */
+export function underlyingClient(handle: PGlite): PGlite {
+  return state().leases.get(handle)?.client ?? handle;
+}
+
 /** Hands out a database in the snapshot's state: a reset idle one, or a newly loaded one. */
 export async function acquireTestClient(): Promise<PGlite> {
-  const client = state().idle.pop() ?? (await loadTemplate(templateFile()));
-  held().add(client);
-  return client;
+  return lease(state().idle.pop() ?? (await loadTemplate(templateFile())));
 }
 
 /** A newly loaded snapshot that is never pooled, for tests that must not share an instance. */
 export async function acquireFreshTestClient(): Promise<PGlite> {
   const client = await loadTemplate(templateFile());
   state().fresh.add(client);
-  held().add(client);
-  return client;
+  return lease(client);
 }
 
 /** Tables whose rows differ from the snapshot's: any rows in one the migrations left empty. */
@@ -244,18 +279,24 @@ async function reset(c: PGlite): Promise<boolean> {
   }
 
   const now = await sequences(c);
-  for (const [name, last] of Object.entries(p.sequences)) {
-    if (now[name] === last) continue;
-    if (last === null) await c.query(`select setval($1::regclass, (select start_value from pg_sequences where format('%I.%I', schemaname, sequencename) = $1), false)`, [name]);
-    else await c.query(`select setval($1::regclass, $2::bigint, true)`, [name, last]);
+  for (const [name, was] of Object.entries(p.sequences)) {
+    if (now[name]?.lastValue === was.lastValue && now[name]?.isCalled === was.isCalled) continue;
+    await c.query(`select setval($1::regclass, $2::bigint, $3)`, [name, was.lastValue, was.isCalled]);
   }
   return true;
 }
 
-/** Releases a database handed out by `acquireTestClient`: resets and pools it, or closes it. */
-export async function releaseTestClient(client: PGlite): Promise<void> {
-  held().delete(client);
+/** Releases a handle from `acquireTestClient`: revokes it, then resets and pools the database, or closes it. */
+export async function releaseTestClient(handle: PGlite): Promise<void> {
+  held().delete(handle);
   const s = state();
+  const leased = s.leases.get(handle);
+  if (leased?.released) return; // released twice: the database may already belong to another test
+  if (leased) {
+    leased.released = true;
+    leased.revoke();
+  }
+  const client = leased?.client ?? handle;
   if (client.closed) return;
   let keep = false;
   if (!s.fresh.has(client) && s.idle.length < TEST_POOL_CAP) {

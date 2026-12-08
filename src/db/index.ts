@@ -35,6 +35,7 @@ export async function createDb(url: string | undefined = process.env.DATABASE_UR
     // Test runs only: vitest.global-setup.ts migrated once and saved the result. Tests get
     // a pooled copy of it that is reset between tests (see test-pool.ts); vitest.setup.ts
     // releases them after each test, or after the file for ones opened in a beforeAll.
+    // Inert in production builds: the bundler includes test-pool.ts, but nothing reaches it without the env var.
     const { acquireTestClient } = await import('./test-pool');
     return drizzlePglite({ client: await acquireTestClient(), schema }) as unknown as Db;
   }
