@@ -1,4 +1,5 @@
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
+import { passkey } from '@better-auth/passkey';
 import { betterAuth } from 'better-auth';
 import { nextCookies } from 'better-auth/next-js';
 import { emailOTP } from 'better-auth/plugins';
@@ -12,6 +13,8 @@ export function adminEmails(): string[] {
     .filter(Boolean);
 }
 
+export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 90;
+
 export function buildAuth(db: Db, opts: { sendOtp?: (mail: OtpMail) => Promise<void> } = {}) {
   const sendOtp = opts.sendOtp ?? sendOtpEmail;
   const baseURL = process.env.PLATFORM_URL ?? 'http://localhost:3000';
@@ -22,6 +25,13 @@ export function buildAuth(db: Db, opts: { sendOtp?: (mail: OtpMail) => Promise<v
     database: drizzleAdapter(db, { provider: 'pg', schema }),
     user: {
       changeEmail: { enabled: true },
+    },
+    // 90 days, sliding: any visit more than a day after the last refresh pushes the end out again.
+    // Members mostly use this on their phones, often as a home-screen app, and signing in again
+    // there is the most annoying part of the site. Signing out still ends the session at once.
+    session: {
+      expiresIn: SESSION_MAX_AGE_SECONDS,
+      updateAge: 60 * 60 * 24,
     },
     databaseHooks: {
       user: {
@@ -47,6 +57,14 @@ export function buildAuth(db: Db, opts: { sendOtp?: (mail: OtpMail) => Promise<v
         async sendVerificationOTP({ email, otp, type }) {
           await sendOtp({ to: email, otp, type });
         },
+      }),
+      // Passkeys are an extra way in next to the emailed code, never instead of it: a member
+      // adds one from their profile (or right after signing in) and then signs in with Face ID,
+      // a fingerprint or their password manager. Bound to the platform's own host name.
+      passkey({
+        rpID: new URL(baseURL).hostname,
+        rpName: 'Alversjö',
+        origin: new URL(baseURL).origin,
       }),
       nextCookies(), // must stay last
     ],

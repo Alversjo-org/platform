@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createDb, schema } from '@/db';
-import { buildAuth } from './auth';
+import { buildAuth, SESSION_MAX_AGE_SECONDS } from './auth';
 
 async function loginWithCode(auth: ReturnType<typeof buildAuth>, sent: string[], email: string) {
   await auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
@@ -37,5 +37,62 @@ describe('auth', () => {
     const auth = buildAuth(db, { sendOtp: async ({ otp }) => void sent.push(otp) });
     await auth.api.sendVerificationOTP({ body: { email: 'x@example.org', type: 'sign-in' } });
     await expect(auth.api.signInEmailOTP({ body: { email: 'x@example.org', otp: '000000' } })).rejects.toThrow();
+  });
+
+  it('keeps a member signed in for 90 days', async () => {
+    const db = await createDb('pglite://memory');
+    const sent: string[] = [];
+    const auth = buildAuth(db, { sendOtp: async ({ otp }) => void sent.push(otp) });
+    const res = await auth.api.signInEmailOTP({
+      body: { email: 'long@example.org', otp: await (async () => {
+        await auth.api.sendVerificationOTP({ body: { email: 'long@example.org', type: 'sign-in' } });
+        return sent.at(-1)!;
+      })() },
+      returnHeaders: true,
+    });
+    const cookie = res.headers.get('set-cookie') ?? '';
+    expect(cookie).toMatch(new RegExp(`session_token=[^;]+;[^,]*Max-Age=${SESSION_MAX_AGE_SECONDS}`));
+    const [row] = await db.select().from(schema.session).where(eq(schema.session.userId, res.response.user.id));
+    const days = (row.expiresAt.getTime() - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(89.9);
+    expect(days).toBeLessThanOrEqual(90);
+  });
+
+  it('lists no passkeys for a new member and offers registration options to a signed-in one', async () => {
+    const db = await createDb('pglite://memory');
+    const sent: string[] = [];
+    const auth = buildAuth(db, { sendOtp: async ({ otp }) => void sent.push(otp) });
+    await auth.api.sendVerificationOTP({ body: { email: 'pk@example.org', type: 'sign-in' } });
+    const res = await auth.api.signInEmailOTP({ body: { email: 'pk@example.org', otp: sent.at(-1)! }, returnHeaders: true });
+    const token = /session_token=([^;]+)/.exec(res.headers.get('set-cookie') ?? '')![1];
+    const headers = new Headers({ cookie: `better-auth.session_token=${token}` });
+
+    expect(await auth.api.listPasskeys({ headers })).toEqual([]);
+    const opts = await auth.api.generatePasskeyRegistrationOptions({ headers });
+    expect(opts.rp).toMatchObject({ name: 'Alversjö', id: 'localhost' });
+    expect(opts.user.name).toBe('pk@example.org');
+  });
+
+  it('slides the session (row and cookie) through the API route, not through server-side reads', async () => {
+    const db = await createDb('pglite://memory');
+    const sent: string[] = [];
+    const auth = buildAuth(db, { sendOtp: async ({ otp }) => void sent.push(otp) });
+    await auth.api.sendVerificationOTP({ body: { email: 'slide@example.org', type: 'sign-in' } });
+    const res = await auth.api.signInEmailOTP({ body: { email: 'slide@example.org', otp: sent.at(-1)! }, returnHeaders: true });
+    const signed = /better-auth\.session_token=([^;]+)/.exec(res.headers.get('set-cookie') ?? '')![1];
+    const cookie = `better-auth.session_token=${signed}`;
+
+    // Pretend the session was last refreshed two days ago.
+    const twoDaysOld = new Date(Date.now() + (SESSION_MAX_AGE_SECONDS - 2 * 86_400) * 1000);
+    await db.update(schema.session).set({ expiresAt: twoDaysOld }).where(eq(schema.session.userId, res.response.user.id));
+    const expiry = async () => (await db.select().from(schema.session).where(eq(schema.session.userId, res.response.user.id)))[0].expiresAt;
+
+    await auth.api.getSession({ headers: new Headers({ cookie }), query: { disableRefresh: true } });
+    expect(await expiry()).toEqual(twoDaysOld);
+
+    const http = await auth.handler(new Request('http://localhost:3000/api/auth/get-session', { headers: { cookie } }));
+    expect(http.status).toBe(200);
+    expect(http.headers.get('set-cookie')).toMatch(new RegExp(`session_token=[^;]+;[^,]*Max-Age=${SESSION_MAX_AGE_SECONDS}`));
+    expect((await expiry()).getTime()).toBeGreaterThan(twoDaysOld.getTime() + 86_400_000);
   });
 });
