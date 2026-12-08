@@ -95,12 +95,14 @@ describe('GET /feedback/screenshots/[id]', () => {
     expect((await get(id)).status).toBe(404);
   });
 
-  it('serves a merged item screenshot to the board only', async () => {
+  it('serves a merged item to its reporter and the board, not to other members', async () => {
     const kept = await makeFeedback();
     const id = await makeFeedback({ mergedIntoId: kept });
     await signInAs('reporter@example.org', false);
-    expect((await get(id)).status).toBe(404);
+    expect((await get(id)).status).toBe(200);
     await signInAs('admin@example.org', false);
     expect((await get(id)).status).toBe(200);
+    await signInAs('other@example.org', true);
+    expect((await get(id)).status).toBe(404);
   });
 });

@@ -5,7 +5,7 @@ import { canSeeFeedback } from '@/lib/feedback/service';
 import { getImageStorage } from '@/lib/images/storage';
 import { getSessionUser } from '@/lib/session';
 
-/** Serves a feedback screenshot to its reporter and the board. A merged item's screenshot is board-only. */
+/** Serves a feedback screenshot to its reporter and the board. Only the item's reporter and the board may see it, merged or not. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getSessionUser();
   if (!user) return new Response('Not signed in', { status: 401 });
@@ -15,9 +15,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const isBoard = await canUseFeedbackBoard(user);
   if (!(await canSeeFeedback(db, { feedbackId: id, userId: user.id, isBoard }))) return new Response('Not found', { status: 404 });
 
-  const [item] = await db.select({ key: schema.feedback.screenshotKey, mergedIntoId: schema.feedback.mergedIntoId })
+  const [item] = await db.select({ key: schema.feedback.screenshotKey })
     .from(schema.feedback).where(eq(schema.feedback.id, id));
-  if (!item?.key || (item.mergedIntoId && !isBoard)) return new Response('Not found', { status: 404 });
+  if (!item?.key) return new Response('Not found', { status: 404 });
 
   const stored = await getImageStorage().get(item.key);
   if (!stored) return new Response('Not found', { status: 404 });
