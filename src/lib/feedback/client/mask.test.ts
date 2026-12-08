@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { maskedElements } from './mask';
+import { isMasked, maskedElements } from './mask';
 
 describe('maskedElements', () => {
   it('returns private areas once, loose form fields and the feedback UI', () => {
@@ -29,5 +29,23 @@ describe('maskedElements', () => {
     const root = document.getElementById('root')!;
 
     expect(maskedElements(root).map((el) => el.id)).toEqual(['inside']);
+  });
+});
+
+describe('isMasked', () => {
+  it('is true for private areas, their descendants, form fields and the feedback UI, false otherwise', () => {
+    document.body.innerHTML = `
+      <div id="private" data-feedback-private><p id="inside-private">IBAN</p></div>
+      <input id="input" /><textarea id="textarea"></textarea><select id="select"></select>
+      <div id="ui" data-feedback-ui><button id="ui-button">Send</button></div>
+      <div id="plain"><p id="plain-text">Public</p></div>`;
+
+    const masked = (id: string) => isMasked(document.getElementById(id)!);
+
+    for (const id of ['private', 'inside-private', 'input', 'textarea', 'select', 'ui', 'ui-button']) {
+      expect(masked(id), id).toBe(true);
+    }
+    expect(masked('plain')).toBe(false);
+    expect(masked('plain-text')).toBe(false);
   });
 });

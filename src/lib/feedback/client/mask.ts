@@ -4,6 +4,11 @@
  */
 export const MASKED_SELECTOR = '[data-feedback-private], input, textarea, select, [data-feedback-ui]';
 
+/** Whether `el` is masked or sits inside a masked element. Checked by snapdom as it clones. */
+export function isMasked(el: Element): boolean {
+  return el.closest(MASKED_SELECTOR) !== null;
+}
+
 /** Masked elements under `root` in document order, skipping those inside one already returned. */
 export function maskedElements(root: ParentNode): Element[] {
   const result: Element[] = [];
