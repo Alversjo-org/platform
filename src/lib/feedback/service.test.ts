@@ -43,6 +43,28 @@ const row = async (db: TestDb, id: string) =>
 const tick = () => new Promise((r) => setTimeout(r, 8));
 
 describe('feedback/service create', () => {
+  it('refuses a page path that is not a same-site absolute path', async () => {
+    const db = await setup();
+    for (const pagePath of ['members/x', '//members', '/\\members', '', 'https://evil.example/members']) {
+      await expect(create(db, { context: { ...context, pagePath }, anchor, screenshotKey: 'feedback/a.webp' }), pagePath)
+        .rejects.toBeInstanceOf(FeedbackInputError);
+    }
+    expect(await db.select().from(schema.feedback)).toEqual([]);
+  });
+
+  it('stores a non-ASCII path decoded, whichever form was sent', async () => {
+    const db = await setup();
+    expect((await create(db, { context: { ...context, pagePath: '/events/alversj%C3%B6-fest' } })).pagePath).toBe('/events/alversjö-fest');
+    expect((await create(db, { context: { ...context, pagePath: '/events/alversjö-fest' } })).pagePath).toBe('/events/alversjö-fest');
+  });
+
+  it('an encoded staff path is still a staff path', async () => {
+    const db = await setup();
+    const f = await create(db, { context: { ...context, pagePath: '/%6Dembers/x' }, anchor, screenshotKey: 'feedback/a.webp' });
+    expect(f.pagePath).toBe('/members/x');
+    expect([f.anchor, f.screenshotKey]).toEqual([null, null]);
+  });
+
   it('trims the body, strips query and hash, follows and records created', async () => {
     const db = await setup();
     const f = await create(db, { body: '  hello  ', context: { ...context, pagePath: '/events/x?a=1#x' } });

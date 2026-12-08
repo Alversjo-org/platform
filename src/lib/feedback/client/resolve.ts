@@ -1,5 +1,5 @@
 import type { FeedbackAnchor } from '@/db/schema';
-import { buildQuote, isPickable, sameTagSiblings } from './anchor';
+import { buildQuote, fingerprintAttr, isPickable, sameTagSiblings } from './anchor';
 
 /** How much each way of finding a candidate is trusted before its text is checked. */
 const PRIOR = { selector: 0.9, fingerprint: 0.8, quote: 0.7, xpath: 0.6 } as const;
@@ -148,8 +148,8 @@ function verify(el: Element, a: FeedbackAnchor): number {
 /** For elements without text: tag, role and aria-label must agree; the sibling index or a label makes it exact. */
 function verifyFingerprint(el: Element, fingerprint: FeedbackAnchor['fingerprint']): number {
   const same = el.localName === fingerprint.tag
-    && el.getAttribute('role') === fingerprint.role
-    && el.getAttribute('aria-label') === fingerprint.ariaLabel;
+    && fingerprintAttr(el, 'role') === fingerprint.role
+    && fingerprintAttr(el, 'aria-label') === fingerprint.ariaLabel;
   if (!same) return VERIFY.other;
   return fingerprint.ariaLabel !== null || atIndex(el, fingerprint) ? VERIFY.exact : VERIFY.similar;
 }

@@ -177,6 +177,58 @@ describe('submitFeedbackAction', () => {
     expect(service.createFeedback).not.toHaveBeenCalled();
   });
 
+  const goodAnchor = {
+    anchorKey: 'event-x', selector: '#signup', xpath: '/html/body/button', quote: { exact: 'Sign up', prefix: 'a', suffix: 'b' },
+    fingerprint: { tag: 'button', role: null, ariaLabel: null, index: 0 }, offset: { x: 0.5, y: 1 }, label: 'button "Sign up"',
+  };
+  const goodMap = { lon: 14.5, lat: 59.1, featureId: 'f1' };
+  const SEND_FAILED = 'Something went wrong sending your feedback. Please try again.';
+
+  it('accepts an anchor and map point within bounds', async () => {
+    const r = await actions.submitFeedbackAction(submitForm({ anchor: JSON.stringify(goodAnchor), map: JSON.stringify(goodMap) }));
+    expect(r).toEqual({ ok: true, id: 'f9' });
+    expect(service.createFeedback).toHaveBeenCalledWith(fakeDb, expect.objectContaining({ anchor: goodAnchor, map: goodMap }));
+  });
+
+  it('rejects oversize or out-of-range anchor, map and context fields and stores nothing', async () => {
+    const long = (n: number) => 'x'.repeat(n);
+    const a = (over: object) => ({ anchor: JSON.stringify({ ...goodAnchor, ...over }) });
+    const fp = (over: object) => a({ fingerprint: { ...goodAnchor.fingerprint, ...over } });
+    const q = (over: object) => a({ quote: { ...goodAnchor.quote, ...over } });
+    const m = (over: object) => ({ map: JSON.stringify({ ...goodMap, ...over }) });
+    const c = (over: object) => ({ context: JSON.stringify({ ...context, ...over }) });
+    const bad: Array<Record<string, string>> = [
+      a({ selector: long(2001) }), a({ xpath: long(2001) }), a({ label: long(121) }), a({ anchorKey: long(201) }),
+      q({ exact: long(201) }), q({ prefix: long(65) }), q({ suffix: long(65) }),
+      fp({ tag: long(201) }), fp({ role: long(201) }), fp({ ariaLabel: long(201) }), fp({ index: -1 }), fp({ index: 1.5 }),
+      a({ offset: { x: 1.1, y: 0.5 } }), a({ offset: { x: 0.5, y: -0.1 } }),
+      m({ lon: 181 }), m({ lat: -91 }), m({ featureId: long(201) }),
+      c({ pageTitle: long(301) }), c({ userAgent: long(501) }), c({ appVersion: long(65) }),
+      c({ viewportW: 0 }), c({ viewportH: 10001 }), c({ dpr: 0.4 }), c({ dpr: 9 }), c({ pagePath: '/' + long(500) }),
+    ];
+    for (const extra of bad) {
+      expect(await actions.submitFeedbackAction(submitForm({ screenshot: png(), ...extra })), JSON.stringify(extra).slice(0, 80))
+        .toEqual({ ok: false, error: SEND_FAILED });
+    }
+    expect(storeFeedbackScreenshot).not.toHaveBeenCalled();
+    expect(service.createFeedback).not.toHaveBeenCalled();
+  });
+
+  it('rejects a page path that is relative or not same-site, so the staff-page rule cannot be sidestepped', async () => {
+    for (const pagePath of ['members/x', '//members', '/\\members', 'https://evil.example/members', '']) {
+      const r = await actions.submitFeedbackAction(submitForm({ screenshot: png(), context: JSON.stringify({ ...context, pagePath }) }));
+      expect(r, pagePath).toEqual({ ok: false, error: SEND_FAILED });
+    }
+    expect(storeFeedbackScreenshot).not.toHaveBeenCalled();
+    expect(service.createFeedback).not.toHaveBeenCalled();
+  });
+
+  it('treats an encoded staff path as a staff page: no screenshot stored', async () => {
+    const r = await actions.submitFeedbackAction(submitForm({ screenshot: png(), context: JSON.stringify({ ...context, pagePath: '/%6Dembers' }) }));
+    expect(r).toEqual({ ok: true, id: 'f9' });
+    expect(storeFeedbackScreenshot).not.toHaveBeenCalled();
+  });
+
   it('returns a screenshot validation message', async () => {
     vi.mocked(storeFeedbackScreenshot).mockRejectedValueOnce(new FeedbackInputError('The screenshot is too large (max 2 MB)'));
     expect(await actions.submitFeedbackAction(submitForm({ screenshot: png() })))

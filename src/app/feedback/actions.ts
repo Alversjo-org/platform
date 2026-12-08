@@ -11,7 +11,9 @@ import {
   addFeedbackLabel, addFeedbackLink, clearNeedsReply, createFeedbackLabel, mergeFeedback, moveFeedback,
   removeFeedbackLabel, setFeedbackStatus,
 } from '@/lib/feedback/board';
+import { ANCHOR_LIMITS, CONTEXT_LIMITS } from '@/lib/feedback/limits';
 import { notifyFollowers } from '@/lib/feedback/notify';
+import { normalizePagePath, PAGE_PATH_MAX } from '@/lib/feedback/page-path';
 import { storeFeedbackScreenshot } from '@/lib/feedback/screenshots';
 import {
   addFeedbackComment, createFeedback, FeedbackForbiddenError, FeedbackInputError, FeedbackNotFoundError, withdrawFeedback,
@@ -22,20 +24,43 @@ import { withError } from '@/lib/tasks/card-nav';
 
 const SEND_FAILED = 'Something went wrong sending your feedback. Please try again.';
 
+// Everything here comes from the member's browser: every string and number is bounded (the client stays within these).
 const num = z.number().finite();
+const str = (max: number) => z.string().max(max);
+const pagePath = str(PAGE_PATH_MAX).transform((p, ctx) => {
+  const clean = normalizePagePath(p);
+  if (clean === null) {
+    ctx.addIssue({ code: 'custom', message: 'Not a same-site page path' });
+    return z.NEVER;
+  }
+  return clean;
+});
 const contextSchema = z.object({
-  pagePath: z.string(), pageTitle: z.string(), viewportW: num, viewportH: num, dpr: num, userAgent: z.string(), appVersion: z.string(),
+  pagePath,
+  pageTitle: str(CONTEXT_LIMITS.pageTitle),
+  viewportW: num.min(1).max(10000),
+  viewportH: num.min(1).max(10000),
+  dpr: num.min(0.5).max(8),
+  userAgent: str(CONTEXT_LIMITS.userAgent),
+  appVersion: str(CONTEXT_LIMITS.appVersion),
 });
 const anchorSchema = z.object({
-  anchorKey: z.string().nullable(),
-  selector: z.string().nullable(),
-  xpath: z.string().nullable(),
-  quote: z.object({ exact: z.string(), prefix: z.string(), suffix: z.string() }).nullable(),
-  fingerprint: z.object({ tag: z.string(), role: z.string().nullable(), ariaLabel: z.string().nullable(), index: num }),
-  offset: z.object({ x: num, y: num }),
-  label: z.string(),
+  anchorKey: str(ANCHOR_LIMITS.anchorKey).nullable(),
+  selector: str(ANCHOR_LIMITS.selector).nullable(),
+  xpath: str(ANCHOR_LIMITS.xpath).nullable(),
+  quote: z.object({
+    exact: str(ANCHOR_LIMITS.quoteExact), prefix: str(ANCHOR_LIMITS.quoteContext), suffix: str(ANCHOR_LIMITS.quoteContext),
+  }).nullable(),
+  fingerprint: z.object({
+    tag: str(ANCHOR_LIMITS.fingerprint),
+    role: str(ANCHOR_LIMITS.fingerprint).nullable(),
+    ariaLabel: str(ANCHOR_LIMITS.fingerprint).nullable(),
+    index: z.number().int().min(0).max(100000),
+  }),
+  offset: z.object({ x: num.min(0).max(1), y: num.min(0).max(1) }),
+  label: str(ANCHOR_LIMITS.label),
 });
-const mapSchema = z.object({ lon: num, lat: num, featureId: z.string().nullable() });
+const mapSchema = z.object({ lon: num.min(-180).max(180), lat: num.min(-90).max(90), featureId: str(200).nullable() });
 
 function isFeedbackError(e: unknown): e is Error {
   return e instanceof FeedbackInputError || e instanceof FeedbackNotFoundError || e instanceof FeedbackForbiddenError;

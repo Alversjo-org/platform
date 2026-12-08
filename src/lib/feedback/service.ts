@@ -6,15 +6,13 @@ import { visibleName } from '@/lib/members/privacy';
 import { isStaffOnlyPath } from './access';
 import { recordFeedbackActivity } from './activity';
 import { FeedbackForbiddenError, FeedbackInputError, FeedbackNotFoundError } from './errors';
+import { CONTEXT_LIMITS } from './limits';
+import { normalizePagePath } from './page-path';
 
 export { FeedbackForbiddenError, FeedbackInputError, FeedbackNotFoundError };
 
 const KINDS: readonly FeedbackKind[] = ['bug', 'idea', 'other'];
 const MAX_BODY = 5000;
-// Client-supplied context is cut to size rather than rejected.
-const MAX_PAGE_TITLE = 300;
-const MAX_USER_AGENT = 500;
-const MAX_APP_VERSION = 64;
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -84,8 +82,11 @@ function cleanBody(raw: string): string {
   return body;
 }
 
+/** The stored form of the page path; anything but a same-site path is refused, so the staff-page rule can't be sidestepped. */
 function cleanPath(path: string): string {
-  return path.split(/[?#]/)[0] || '/';
+  const clean = normalizePagePath(path);
+  if (clean === null) throw new FeedbackInputError('The page address is not valid');
+  return clean;
 }
 
 type NameRow = { id: string; name: string; nickname: string | null; isPublicMember: boolean };
@@ -145,12 +146,13 @@ export async function createFeedback(db: Db, i: CreateFeedbackInput): Promise<Fe
       status: 'new',
       rank: await lastNewRank(tx),
       pagePath,
-      pageTitle: i.context.pageTitle.slice(0, MAX_PAGE_TITLE),
+      // Client-supplied context is cut to size here too (the action already rejects anything larger).
+      pageTitle: i.context.pageTitle.slice(0, CONTEXT_LIMITS.pageTitle),
       viewportW: i.context.viewportW,
       viewportH: i.context.viewportH,
       dpr: i.context.dpr,
-      userAgent: i.context.userAgent.slice(0, MAX_USER_AGENT),
-      appVersion: i.context.appVersion.slice(0, MAX_APP_VERSION),
+      userAgent: i.context.userAgent.slice(0, CONTEXT_LIMITS.userAgent),
+      appVersion: i.context.appVersion.slice(0, CONTEXT_LIMITS.appVersion),
       anchor: staffOnly ? null : i.anchor ?? null,
       mapLon: map?.lon ?? null,
       mapLat: map?.lat ?? null,

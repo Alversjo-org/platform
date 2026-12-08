@@ -1,10 +1,10 @@
 import { and, asc, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import type { FeedbackAnchor, FeedbackStatus } from '@/db/schema';
+import { normalizePagePath } from './page-path';
 import { isStaffOnlyPath } from './staff-paths';
 
 export const PIN_PREVIEW_MAX = 140;
-const PATH_MAX = 1000;
 
 /**
  * A pin as the page draws it. Deliberately small: no reporter, no full text, so a board user's
@@ -21,11 +21,9 @@ export type PagePin = {
   replies: number;
 };
 
-/** A same-site path ("/…", not "//host" or "/\host") without query or hash, or null. */
+/** The page path in its stored form (see {@link normalizePagePath}), or null when it isn't a same-site path. */
 export function cleanPinPath(raw: string | null): string | null {
-  if (!raw || !/^\/(?![/\\])/.test(raw)) return null;
-  const path = raw.split(/[?#]/)[0];
-  return path.length <= PATH_MAX ? path : null;
+  return normalizePagePath(raw);
 }
 
 function preview(body: string): string {

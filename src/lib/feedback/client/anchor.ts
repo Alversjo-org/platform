@@ -1,8 +1,9 @@
 import { finder } from '@medv/finder';
 import type { FeedbackAnchor } from '@/db/schema';
+import { ANCHOR_LIMITS } from '../limits';
 import { isMasked, maskedElements } from './mask';
 
-const QUOTE_MAX = 200;
+const QUOTE_MAX = ANCHOR_LIMITS.quoteExact;
 const CONTEXT_CHARS = 32;
 const LABEL_TEXT_MAX = 40;
 
@@ -17,14 +18,19 @@ export function buildAnchor(el: Element, click: { clientX: number; clientY: numb
   const quote = buildQuote(el);
   const fingerprint = buildFingerprint(el);
   return {
-    anchorKey: el.closest('[data-feedback-anchor]')?.getAttribute('data-feedback-anchor') ?? null,
-    selector: buildSelector(el),
-    xpath: buildXPath(el),
+    anchorKey: within(el.closest('[data-feedback-anchor]')?.getAttribute('data-feedback-anchor') ?? null, ANCHOR_LIMITS.anchorKey),
+    selector: within(buildSelector(el), ANCHOR_LIMITS.selector),
+    xpath: within(buildXPath(el), ANCHOR_LIMITS.xpath),
     quote,
     fingerprint,
     offset: buildOffset(el, click),
-    label: buildLabel(el, fingerprint, quote ? labelText(el) : ''),
+    label: buildLabel(el, fingerprint, quote ? labelText(el) : '').slice(0, ANCHOR_LIMITS.label),
   };
+}
+
+/** A locator over the server's limit is useless cut short: drop it (the other locators still find the element). */
+function within(value: string | null, max: number): string | null {
+  return value !== null && value.length <= max ? value : null;
 }
 
 function buildSelector(el: Element): string | null {
@@ -54,11 +60,16 @@ export function sameTagSiblings(el: Element): Element[] {
   return siblings.filter((s) => s.localName === el.localName && s.namespaceURI === el.namespaceURI);
 }
 
+/** An attribute as the fingerprint stores it (clipped to the server's limit); compare re-found elements the same way. */
+export function fingerprintAttr(el: Element, name: 'role' | 'aria-label'): string | null {
+  return el.getAttribute(name)?.slice(0, ANCHOR_LIMITS.fingerprint) ?? null;
+}
+
 function buildFingerprint(el: Element): FeedbackAnchor['fingerprint'] {
   return {
-    tag: el.localName,
-    role: el.getAttribute('role'),
-    ariaLabel: el.getAttribute('aria-label'),
+    tag: el.localName.slice(0, ANCHOR_LIMITS.fingerprint),
+    role: fingerprintAttr(el, 'role'),
+    ariaLabel: fingerprintAttr(el, 'aria-label'),
     index: sameTagSiblings(el).indexOf(el),
   };
 }

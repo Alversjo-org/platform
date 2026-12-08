@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createDb, schema } from '@/db';
 import type { FeedbackAnchor } from '@/db/schema';
 import { cleanPinPath, listPinsForPage, PIN_PREVIEW_MAX } from './pins';
+import { createFeedback } from './service';
 
 const anchor: FeedbackAnchor = {
   anchorKey: 'event-sauna', selector: '#signup', xpath: null, quote: { exact: 'Sign up', prefix: '', suffix: '' },
@@ -115,9 +116,28 @@ describe('cleanPinPath', () => {
     expect(cleanPinPath('/')).toBe('/');
   });
 
+  it('turns the encoded and the decoded form of a non-ASCII path into the stored form', () => {
+    expect(cleanPinPath('/events/alversj%C3%B6-fest')).toBe('/events/alversjö-fest');
+    expect(cleanPinPath('/events/alversjö-fest')).toBe('/events/alversjö-fest');
+  });
+
   it('rejects anything else', () => {
-    for (const bad of [null, '', 'events', '//evil.example', '/\\evil', 'https://x.org/', '/' + 'a'.repeat(2000)]) {
+    for (const bad of [null, '', 'events', '//evil.example', '/\\evil', 'https://x.org/', '/' + 'a'.repeat(500)]) {
       expect(cleanPinPath(bad)).toBeNull();
+    }
+  });
+});
+
+describe('pins on a non-ASCII page', () => {
+  it('a pin sent from the encoded location is found from either form of the path', async () => {
+    const db = await setup();
+    const f = await createFeedback(db, {
+      reporterUserId: 'u1', kind: 'bug', body: 'Wrong date', anchor,
+      context: { pagePath: '/events/alversj%C3%B6-fest', pageTitle: 'Fest', viewportW: 390, viewportH: 844, dpr: 2, userAgent: 'ua', appVersion: 'v' },
+    });
+    for (const asked of ['/events/alversjö-fest', '/events/alversj%C3%B6-fest']) {
+      const pins = await listPinsForPage(db, { pagePath: cleanPinPath(asked)!, userId: 'u1', isBoard: false, all: false });
+      expect(ids(pins), asked).toEqual([f.id]);
     }
   });
 });

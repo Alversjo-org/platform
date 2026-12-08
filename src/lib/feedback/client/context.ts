@@ -1,15 +1,22 @@
+import { CONTEXT_LIMITS } from '@/lib/feedback/limits';
+import { normalizePagePath } from '@/lib/feedback/page-path';
 import type { FeedbackContext } from '@/lib/feedback/service';
 
-/** What is sent with every feedback item. The path never includes the query string or hash. */
+const clamp = (n: number, min: number, max: number) => (Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min);
+
+/**
+ * What is sent with every feedback item, within the limits the server accepts. The path is in its
+ * stored form (decoded, no query string or hash), the same form the pins are looked up with.
+ */
 export function collectContext(win: Window, appVersion: string): FeedbackContext {
   return {
-    pagePath: win.location.pathname,
-    pageTitle: win.document.title,
-    viewportW: win.innerWidth,
-    viewportH: win.innerHeight,
-    dpr: win.devicePixelRatio,
-    userAgent: win.navigator.userAgent,
-    appVersion,
+    pagePath: normalizePagePath(win.location.pathname) ?? '/',
+    pageTitle: win.document.title.slice(0, CONTEXT_LIMITS.pageTitle),
+    viewportW: clamp(win.innerWidth, 1, 10000),
+    viewportH: clamp(win.innerHeight, 1, 10000),
+    dpr: clamp(win.devicePixelRatio, 0.5, 8),
+    userAgent: win.navigator.userAgent.slice(0, CONTEXT_LIMITS.userAgent),
+    appVersion: appVersion.slice(0, CONTEXT_LIMITS.appVersion),
   };
 }
 

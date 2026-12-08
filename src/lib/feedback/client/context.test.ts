@@ -2,14 +2,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { collectContext, isOverlayOpen, pinModeLeft, shouldOpenOnKey } from './context';
 
-function fakeWindow(): Window {
+function fakeWindow(pathname = '/events/x', title = 'Midsummer · Alversjö', userAgent = 'TestBrowser/1.0'): Window {
   return {
-    location: { href: 'https://members.alversjo.land/events/x?q=1#h', pathname: '/events/x', search: '?q=1', hash: '#h' },
-    document: { title: 'Midsummer · Alversjö' },
+    location: { href: `https://members.alversjo.land${pathname}?q=1#h`, pathname, search: '?q=1', hash: '#h' },
+    document: { title },
     innerWidth: 1280,
     innerHeight: 800,
     devicePixelRatio: 2,
-    navigator: { userAgent: 'TestBrowser/1.0' },
+    navigator: { userAgent },
   } as unknown as Window;
 }
 
@@ -24,6 +24,15 @@ describe('collectContext', () => {
       userAgent: 'TestBrowser/1.0',
       appVersion: 'abc123',
     });
+  });
+
+  it('sends a non-ASCII path decoded, the form the pins are asked for with', () => {
+    expect(collectContext(fakeWindow('/events/alversj%C3%B6-fest'), 'v').pagePath).toBe('/events/alversjö-fest');
+  });
+
+  it('clips the title and user agent to what the server accepts', () => {
+    const c = collectContext(fakeWindow('/events/x', 't'.repeat(400), 'u'.repeat(600)), 'v');
+    expect([c.pageTitle.length, c.userAgent.length]).toEqual([300, 500]);
   });
 });
 

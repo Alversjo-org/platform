@@ -140,6 +140,17 @@ describe('buildAnchor', () => {
     expect(anchor.label).toBe('tab "Board"');
   });
 
+  it('stays within the server limits: long attributes are clipped, an over-long selector is dropped', () => {
+    const long = 'x'.repeat(300);
+    document.body.innerHTML = `<div data-feedback-anchor="${long}"><button id="b" role="${long}" aria-label="${long}"></button></div>`;
+
+    const anchor = buildAnchor(byId('b'), click);
+
+    expect(anchor.anchorKey).toBeNull();
+    expect([anchor.fingerprint.role?.length, anchor.fingerprint.ariaLabel?.length]).toEqual([200, 200]);
+    expect(anchor.label.length).toBeLessThanOrEqual(120);
+  });
+
   it('stores the click as a fraction of the element box, clamped to 0–1', () => {
     document.body.innerHTML = `<button id="b">Go</button>`;
     const el = byId('b');
