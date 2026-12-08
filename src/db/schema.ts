@@ -170,6 +170,9 @@ export const eventDetails = pgTable('event_details', {
   priceNote: text('price_note'),
   contactNote: text('contact_note'),
   showSignupsToParticipants: boolean('show_signups_to_participants').notNull().default(false),
+  // Optional http(s) link for online gatherings. Only shown on the event page to logged-in members;
+  // never put in calendar files, the feed or the Google Calendar link.
+  onlineUrl: text('online_url'),
 });
 
 export const area = pgTable('area', {

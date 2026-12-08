@@ -31,6 +31,27 @@ function invalid(message: string | undefined, id: string) {
 }
 
 /**
+ * "Online link (optional)", shown under the areas in both the create and the edit form. A plain text
+ * input with the URL keyboard, so a bad link gets the server's message rather than a browser popup.
+ */
+export function OnlineLinkField({ source, errors }: { source: EventFormRaw | undefined; errors: EventFormErrors }) {
+  const { text } = rawReaders(source);
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="onlineUrl">Online link (optional)</Label>
+      <Input
+        id="onlineUrl" name="onlineUrl" type="text" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false}
+        placeholder="https://meet.jit.si/…" defaultValue={text('onlineUrl')}
+        aria-describedby={errors.onlineUrl ? 'onlineUrl-error onlineUrl-hint' : 'onlineUrl-hint'}
+        {...(errors.onlineUrl ? { 'aria-invalid': true as const } : {})}
+      />
+      <p id="onlineUrl-hint" className="text-sm text-ink-soft">Only logged-in members see it, on the event page. It is not put in calendars.</p>
+      <FieldError id="onlineUrl-error" message={errors.onlineUrl} />
+    </div>
+  );
+}
+
+/**
  * The event fields shared by the create and edit forms: details, dates, capacity, sign-up window,
  * price and notes. Defaults come from `source` (raw form input: the submitted values after an error,
  * or the saved event on the edit page); `whenExtra` is rendered at the end of the second card.

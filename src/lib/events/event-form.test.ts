@@ -102,10 +102,44 @@ describe('parseEventForm', () => {
       ...base, endsDate: '2027-06-19', summary: 'S', body: 'Long body\nwith lines', projectGroupId: 'g1',
       startsTime: '10:00', endsTime: '12:00', capacity: '', signupOpensAt: '2027-06-01T10:00', signupClosesAt: '',
       priceKr: '10', priceNote: 'cash', contactNote: 'ask', showSignupsToParticipants: 'on', areaIds: ['a1'],
+      onlineUrl: 'https://meet.jit.si/alversjo',
     };
     const result = parseEventForm(form(fields));
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.raw).toEqual(fields);
+  });
+
+  describe('online link', () => {
+    it('accepts an https link and trims it', () => {
+      const result = parseEventForm(form({ ...base, onlineUrl: '  https://meet.jit.si/alversjo  ' }));
+      expect(result.ok).toBe(true);
+      expect(result.ok && result.value.details.onlineUrl).toBe('https://meet.jit.si/alversjo');
+    });
+
+    it('maps an empty or missing link to null', () => {
+      const empty = parseEventForm(form({ ...base, onlineUrl: '   ' }));
+      expect(empty.ok && empty.value.details.onlineUrl).toBeNull();
+      const missing = parseEventForm(form(base));
+      expect(missing.ok && missing.value.details.onlineUrl).toBeNull();
+    });
+
+    it.each([
+      ['a javascript: link', 'javascript:alert(1)'],
+      ['a link without a scheme', 'meet.jit.si/x'],
+      ['a link of 501 characters', `https://meet.jit.si/${'a'.repeat(501 - 'https://meet.jit.si/'.length)}`],
+    ])('rejects %s with errors.onlineUrl and keeps it in raw', (_, onlineUrl) => {
+      const result = parseEventForm(form({ ...base, onlineUrl }));
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.errors.onlineUrl).toBeTruthy();
+      expect(result.raw.onlineUrl).toBe(onlineUrl);
+    });
+
+    it('accepts a link of exactly 500 characters', () => {
+      const url = `https://meet.jit.si/${'a'.repeat(500 - 'https://meet.jit.si/'.length)}`;
+      expect(url).toHaveLength(500);
+      expect(parseEventForm(form({ ...base, onlineUrl: url })).ok).toBe(true);
+    });
   });
 });

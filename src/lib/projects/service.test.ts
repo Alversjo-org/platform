@@ -74,6 +74,7 @@ describe('createEventWithDetails', () => {
         startsAt: new Date('2027-06-20T08:00:00Z'), endsAt: new Date('2027-06-20T12:00:00Z'),
         hasCapacityLimit: true, capacity: 8, signupOpensAt: null, signupClosesAt: null,
         priceSek: 0, priceNote: null, contactNote: null, showSignupsToParticipants: false,
+        onlineUrl: 'https://meet.jit.si/alversjo',
       },
       ...overrides,
     };
@@ -95,7 +96,7 @@ describe('createEventWithDetails', () => {
     const [member] = await db.select().from(schema.projectMember).where(eq(schema.projectMember.projectId, p.id));
     expect(member).toMatchObject({ userId: 'u1', role: 'lead' });
     const [details] = await db.select().from(schema.eventDetails).where(eq(schema.eventDetails.projectId, p.id));
-    expect(details).toMatchObject({ capacity: 8, hasCapacityLimit: true });
+    expect(details).toMatchObject({ capacity: 8, hasCapacityLimit: true, onlineUrl: 'https://meet.jit.si/alversjo' });
     const bookings = await db.select().from(schema.eventArea).where(eq(schema.eventArea.eventProjectId, p.id));
     expect(bookings).toHaveLength(1);
     expect(bookings[0]).toMatchObject({ areaId: 'a1', from: new Date('2027-06-20T08:00:00Z'), to: new Date('2027-06-20T12:00:00Z') });

@@ -59,6 +59,7 @@ export default async function EditEventPage({ params }: { params: Promise<{ slug
     priceKr: String(details ? oreToSek(details.priceSek) : 0),
     priceNote: details?.priceNote ?? '',
     contactNote: details?.contactNote ?? '',
+    onlineUrl: details?.onlineUrl ?? '',
     ...(details?.showSignupsToParticipants ? { showSignupsToParticipants: 'on' } : {}),
     areaIds: bookings.map((b) => b.areaId),
   };

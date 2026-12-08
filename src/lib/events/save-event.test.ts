@@ -26,7 +26,7 @@ function values(overrides: Partial<EventFormValues> = {}, details: Partial<Event
     details: {
       startsAt: newFrom, endsAt: newTo, hasCapacityLimit: false, capacity: null,
       signupOpensAt: null, signupClosesAt: null, priceSek: 0, priceNote: null, contactNote: null,
-      showSignupsToParticipants: false,
+      showSignupsToParticipants: false, onlineUrl: null,
       ...details,
     },
   };
@@ -82,6 +82,14 @@ describe('saveEvent and syncEventAreas', () => {
     expect(project).toMatchObject({ title: 'Winter supper', summary: 'Soup and bread', body: 'Bring a bowl.', projectGroupId: 'g1' });
     const [details] = await db.select().from(schema.eventDetails).where(eq(schema.eventDetails.projectId, 'e1'));
     expect(details).toMatchObject({ startsAt: newFrom, endsAt: newTo, capacity: 12 });
+  });
+
+  it('saves, changes and clears the online link', async () => {
+    const online = async () => (await db.select().from(schema.eventDetails).where(eq(schema.eventDetails.projectId, 'e1')))[0].onlineUrl;
+    await saveEvent(db, { projectId: 'e1', values: values({}, { onlineUrl: 'https://meet.jit.si/alversjo' }) });
+    expect(await online()).toBe('https://meet.jit.si/alversjo');
+    await saveEvent(db, { projectId: 'e1', values: values({}, { onlineUrl: null }) });
+    expect(await online()).toBeNull();
   });
 
   it('books newly selected areas for the new span and reports overlaps', async () => {

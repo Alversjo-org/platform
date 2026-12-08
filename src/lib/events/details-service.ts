@@ -18,6 +18,8 @@ export type UpsertEventDetailsInput = {
   priceNote: string | null;
   contactNote: string | null;
   showSignupsToParticipants: boolean;
+  /** Optional http(s) link for online gatherings; left unchanged on update when omitted. */
+  onlineUrl?: string | null;
 };
 
 export async function upsertEventDetails(db: Db, input: UpsertEventDetailsInput): Promise<EventDetails> {

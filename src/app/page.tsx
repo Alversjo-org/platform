@@ -5,6 +5,7 @@ import { getDb, schema } from '@/db';
 import { AppShell } from '@/components/app-shell';
 import { Backdrop } from '@/components/backdrop';
 import { DateBlob, weekdayTime } from '@/components/date-blob';
+import { OnlineBadge } from '@/components/events/online-badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { listComingUp } from '@/lib/events/coming-up';
@@ -65,7 +66,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
               <Link key={e.slug} href={`/events/${e.slug}`} className="flex items-center gap-4 rounded-3xl p-2 transition-colors hover:bg-forest/5">
                 <DateBlob date={e.startsAt} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-base font-semibold text-ink">{e.title}</p>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <p className="truncate text-base font-semibold text-ink">{e.title}</p>
+                    {e.online && <OnlineBadge className="bg-forest/10 text-forest" />}
+                  </div>
                   <p className="truncate text-sm text-ink-soft">
                     {[weekdayTime(e.startsAt), e.areas.join(', '), `${e.going} going`].filter(Boolean).join(' · ')}
                   </p>

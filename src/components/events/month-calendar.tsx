@@ -68,12 +68,13 @@ export function MonthCalendar({ days, today }: { days: CalendarDay[]; today: str
           return (
             <div key={date} role="gridcell" className={cn(!expanded && wi !== Math.max(todayWeek, 0) && 'hidden md:block')}>
               {events.length > 0 ? (
-                <Link href={`/events/${events[0].slug}`} title={events.map((e) => e.title).join(', ')} className={circle}>
+                <Link href={`/events/${events[0].slug}`} title={events.map((e) => (e.online ? `${e.title} (online)` : e.title)).join(', ')} className={circle}>
                   {dayNumber}
                 </Link>
               ) : (
                 <span className={circle}>{dayNumber}</span>
               )}
+              {events.some((e) => e.online) && <span className="block text-[10px] leading-tight font-semibold text-white/80">Online</span>}
             </div>
           );
         }))}

@@ -14,6 +14,7 @@ import { listAreas } from '@/lib/areas/service';
 import { eventCalendarFilePath, eventPageUrl } from '@/lib/events/calendar-export';
 import { getEventDetails } from '@/lib/events/details-service';
 import { googleCalendarUrl } from '@/lib/events/google-calendar';
+import { isWebLink } from '@/lib/events/event-form';
 import { formatEventSpan } from '@/lib/events/format';
 import { countActiveSignups, listReinvitable } from '@/lib/events/cancellation';
 import { listSignups } from '@/lib/events/signup-service';
@@ -99,8 +100,16 @@ export default async function EventDetailPage({
       googleHref={googleCalendarUrl({
         title: project.title, startsAt: details.startsAt, endsAt: details.endsAt,
         eventUrl: eventPageUrl(project.slug), location: areaNames.length > 0 ? areaNames.join(', ') : null,
+        online: details.onlineUrl !== null,
       })}
     />
+  );
+  // The online link is only ever rendered here, on a page that requires a logged-in member (requireEventAccess).
+  // Re-checked as http(s) so a bad stored value can never become a script link.
+  const joinOnline = details?.onlineUrl && isWebLink(details.onlineUrl) && project.status !== 'cancelled' && project.status !== 'archived' && (
+    <Button size="lg" className="min-h-11" nativeButton={false} render={<a href={details.onlineUrl} target="_blank" rel="noopener noreferrer" />}>
+      Join online
+    </Button>
   );
   // Private members show as "A member" with no photo, except to organisers, member-admins and themselves.
   const seeAll = isOrganiser; // member-admins count as organisers here
@@ -162,6 +171,7 @@ export default async function EventDetailPage({
               {areaNames.length > 0 && <Fact label={areaNames.length > 1 ? 'Areas' : 'Area'} value={areaNames.join(', ')} />}
             </div>
           )}
+          {joinOnline}
           {calendarLinks && <div className="md:hidden">{calendarLinks}</div>}
         </div>
 

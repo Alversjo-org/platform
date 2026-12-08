@@ -11,4 +11,11 @@ describe('toCalendarDays', () => {
     const days = toCalendarDays([{ slug: 'p', title: 'Party', startsAt: new Date('2026-11-14T17:00:00Z'), endsAt: new Date('2026-11-14T23:00:00Z') }]);
     expect(days.map((d) => d.date)).toEqual(['2026-11-14']);
   });
+  it('carries whether the event is online to each of its days', () => {
+    const days = toCalendarDays([
+      { slug: 'o', title: 'Talk', startsAt: new Date('2026-11-14T17:00:00Z'), endsAt: new Date('2026-11-14T19:00:00Z'), online: true },
+      { slug: 'p', title: 'Party', startsAt: new Date('2026-11-15T17:00:00Z'), endsAt: new Date('2026-11-15T19:00:00Z') },
+    ]);
+    expect(days.map((d) => [d.slug, d.online])).toEqual([['o', true], ['p', false]]);
+  });
 });
