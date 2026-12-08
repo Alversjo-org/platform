@@ -25,6 +25,7 @@ async function setup() {
     { id: 'u1', email: 'u1@example.org', name: 'Reporter' },
     { id: 'u2', email: 'u2@example.org', name: 'Other' },
     { id: 'u3', email: 'u3@example.org', name: 'Board', isPublicMember: true },
+    { id: 'u4', email: 'u4@example.org', name: 'Private Board', isPublicMember: false },
   ]);
   await db.insert(schema.mapFeature).values({
     id: 'f1', kind: 'building', geometry: { type: 'Point', coordinates: [14, 59] },
@@ -61,6 +62,14 @@ describe('feedback/service create', () => {
     await expect(create(db, { body: 'x'.repeat(5000) })).resolves.toBeTruthy();
     // @ts-expect-error unknown kind on purpose
     await expect(create(db, { kind: 'wish' })).rejects.toBeInstanceOf(FeedbackInputError);
+  });
+
+  it('cuts client context strings to size', async () => {
+    const db = await setup();
+    const f = await create(db, {
+      context: { ...context, pageTitle: 't'.repeat(400), userAgent: 'u'.repeat(600), appVersion: 'v'.repeat(100) },
+    });
+    expect([f.pageTitle.length, f.userAgent.length, f.appVersion.length]).toEqual([300, 500, 64]);
   });
 
   it('ranks new items last in the New column', async () => {
@@ -146,6 +155,17 @@ describe('feedback/service comments', () => {
     expect(acts.filter((a) => a.kind === 'commented')).toHaveLength(3);
   });
 
+  it('a private board replier is "A member" to the reporter', async () => {
+    const db = await setup();
+    const f = await create(db);
+    await addFeedbackComment(db, { feedbackId: f.id, authorUserId: 'u4', body: 'looking', teamOnly: false, asBoard: true });
+    const [mine] = await listMyFeedback(db, 'u1');
+    expect(mine.replies.map((c) => [c.body, c.authorName])).toEqual([['looking', 'A member']]);
+    expect(JSON.stringify(mine)).not.toContain('Private Board');
+    // The board still sees who replied.
+    expect((await getFeedbackForBoard(db, f.id))!.comments[0].authorName).toBe('Private Board');
+  });
+
   it('rejects empty comments', async () => {
     const db = await setup();
     const f = await create(db);
@@ -183,6 +203,51 @@ describe('feedback/service merged items in My feedback', () => {
     for (const leak of ['kept secret text', 'kept reporter comment', 'team only on kept', 'Other', 'feedback/k.webp']) {
       expect(json).not.toContain(leak);
     }
+  });
+});
+
+describe('feedback/service comments on merged items', () => {
+  async function merged() {
+    const db = await setup();
+    const kept = await createFeedback(db, { reporterUserId: 'u2', kind: 'bug', body: 'kept', context });
+    const dup = await create(db, { body: 'dup' });
+    await addFeedbackComment(db, { feedbackId: dup.id, authorUserId: 'u1', body: 'before merge', teamOnly: false, asBoard: false });
+    await tick();
+    await addFeedbackComment(db, { feedbackId: dup.id, authorUserId: 'u3', body: 'board on dup', teamOnly: false, asBoard: true });
+    await tick();
+    await db.update(schema.feedback).set({ mergedIntoId: kept.id }).where(eq(schema.feedback.id, dup.id));
+    await addFeedbackComment(db, { feedbackId: kept.id, authorUserId: 'u3', body: 'board on kept', teamOnly: false, asBoard: true });
+    await tick();
+    return { db, kept, dup };
+  }
+
+  it('keep the item\'s own pre-merge conversation alongside the kept item\'s board replies', async () => {
+    const { db } = await merged();
+    const [mine] = await listMyFeedback(db, 'u1');
+    expect(mine.replies.map((c) => [c.body, c.fromTeam])).toEqual([
+      ['before merge', false], ['board on dup', true], ['board on kept', true],
+    ]);
+  });
+
+  it('a reporter comment stays on their item and flags the kept item', async () => {
+    const { db, kept, dup } = await merged();
+    expect((await row(db, kept.id)).needsReply).toBe(false);
+    const c = await addFeedbackComment(db, { feedbackId: dup.id, authorUserId: 'u1', body: 'still broken', teamOnly: false, asBoard: false });
+    expect(c.feedbackId).toBe(dup.id);
+    expect((await row(db, kept.id)).needsReply).toBe(true);
+    const [mine] = await listMyFeedback(db, 'u1');
+    expect(mine.replies.at(-1)!.body).toBe('still broken');
+
+    // The kept item's reporter never sees the merged reporter's comments.
+    const keptMine = JSON.stringify(await listMyFeedback(db, 'u2'));
+    for (const leak of ['still broken', 'before merge', 'board on dup', 'Reporter']) expect(keptMine).not.toContain(leak);
+
+    // The board sees them on the kept item, with their source.
+    const d = (await getFeedbackForBoard(db, kept.id))!;
+    expect(d.mergedComments.map((m) => [m.feedbackId, m.body, m.authorName])).toEqual([
+      [dup.id, 'before merge', 'Reporter'], [dup.id, 'board on dup', 'Board'], [dup.id, 'still broken', 'Reporter'],
+    ]);
+    expect(d.comments.map((m) => m.body)).toEqual(['board on kept']);
   });
 });
 

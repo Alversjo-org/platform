@@ -11,6 +11,10 @@ export { FeedbackForbiddenError, FeedbackInputError, FeedbackNotFoundError };
 
 const KINDS: readonly FeedbackKind[] = ['bug', 'idea', 'other'];
 const MAX_BODY = 5000;
+// Client-supplied context is cut to size rather than rejected.
+const MAX_PAGE_TITLE = 300;
+const MAX_USER_AGENT = 500;
+const MAX_APP_VERSION = 64;
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -62,8 +66,13 @@ export type BoardFeedbackDetail = {
   labels: Array<typeof schema.feedbackLabel.$inferSelect>;
   links: Array<typeof schema.feedbackLink.$inferSelect>;
   activity: Array<typeof schema.feedbackActivity.$inferSelect>;
-  /** Ids of items merged into this one. */
+  /** Ids of items merged directly into this one. */
   mergedIds: string[];
+  /**
+   * All comments (team-only included) on items merged into this one, directly or via a chain,
+   * oldest first; `feedbackId` is the source item. They stay on their own item, never copied here.
+   */
+  mergedComments: BoardFeedbackComment[];
 };
 
 function cleanBody(raw: string): string {
@@ -79,14 +88,32 @@ function cleanPath(path: string): string {
 
 type NameRow = { id: string; name: string; nickname: string | null; isPublicMember: boolean };
 
-/**
- * Feedback is never shown to other members, and the board is told who reported (design §3,
- * "Names"), so names are resolved as the person would see their own: name or nickname, never
- * the email. Board repliers are public members (enforced by the board actions).
- */
-function nameOf(u: NameRow | null): string | null {
+/** A name as `viewerId` may see it (the member privacy rule); never the email. */
+function nameFor(viewerId: string, u: NameRow | null): string | null {
   if (!u) return null;
-  return visibleName({ id: u.id, roles: [] }, { ...u, email: '' });
+  return visibleName({ id: viewerId, roles: [] }, { ...u, email: '' });
+}
+
+/**
+ * Board view: the board is always told who reported and who commented (design §3, "Names";
+ * feedback is never shown to other members), so names are resolved as the person would see
+ * their own: name or nickname, never the email.
+ */
+function boardName(u: NameRow | null): string | null {
+  return u ? nameFor(u.id, u) : null;
+}
+
+/** The item a merged item ends up in, following the chain (cycle-safe); the item itself if not merged. */
+async function finalKeptId(db: Db, id: string): Promise<string> {
+  const seen = new Set<string>([id]);
+  let cur = id;
+  for (;;) {
+    const [r] = await db.select({ mergedIntoId: schema.feedback.mergedIntoId }).from(schema.feedback)
+      .where(eq(schema.feedback.id, cur));
+    if (!r?.mergedIntoId || seen.has(r.mergedIntoId)) return cur;
+    cur = r.mergedIntoId;
+    seen.add(cur);
+  }
 }
 
 const authorCols = {
@@ -116,12 +143,12 @@ export async function createFeedback(db: Db, i: CreateFeedbackInput): Promise<Fe
       status: 'new',
       rank: await lastNewRank(tx),
       pagePath,
-      pageTitle: i.context.pageTitle,
+      pageTitle: i.context.pageTitle.slice(0, MAX_PAGE_TITLE),
       viewportW: i.context.viewportW,
       viewportH: i.context.viewportH,
       dpr: i.context.dpr,
-      userAgent: i.context.userAgent,
-      appVersion: i.context.appVersion,
+      userAgent: i.context.userAgent.slice(0, MAX_USER_AGENT),
+      appVersion: i.context.appVersion.slice(0, MAX_APP_VERSION),
       anchor: staffOnly ? null : i.anchor ?? null,
       mapLon: map?.lon ?? null,
       mapLat: map?.lat ?? null,
@@ -145,9 +172,9 @@ async function visibleComments(db: Db, feedbackIds: string[]) {
 }
 
 /**
- * The member's own items, newest first. A merged item mirrors the item it was merged into
- * (following any chain): its status and the board's public replies there, but never that
- * item's text, reporter, screenshot or pin.
+ * The member's own items, newest first. A merged item keeps its own visible comments and mirrors
+ * the item it was merged into (following any chain): its status and the board's public replies
+ * there, but never that item's text, reporter, reporter's comments, screenshot or pin.
  */
 export async function listMyFeedback(db: Db, userId: string): Promise<MyFeedbackItem[]> {
   const own = await db.select().from(schema.feedback)
@@ -179,22 +206,29 @@ export async function listMyFeedback(db: Db, userId: string): Promise<MyFeedback
   };
 
   const kept = new Map(own.map((f) => [f.id, keptOf(f)]));
-  const comments = await visibleComments(db, [...new Set([...kept.values()].map((k) => k.id))]);
+  const comments = await visibleComments(db, [...new Set([...own.map((f) => f.id), ...[...kept.values()].map((k) => k.id)])]);
+  const toVisible = (c: (typeof comments)[number], fromTeam: boolean): VisibleComment => ({
+    id: c.comment.id,
+    body: c.comment.body,
+    createdAt: c.comment.createdAt,
+    // The reporter is the viewer: a private board member stays "A member".
+    authorName: nameFor(userId, c.author),
+    fromTeam,
+  });
 
   return own.map((f) => {
     const k = kept.get(f.id)!;
     const merged = k.id !== f.id;
-    const replies: VisibleComment[] = comments
-      .filter((c) => c.comment.feedbackId === k.id)
-      // On someone else's kept item, only the team's replies: never its reporter's comments.
-      .filter((c) => !merged || c.comment.authorUserId !== k.reporterUserId)
-      .map((c) => ({
-        id: c.comment.id,
-        body: c.comment.body,
-        createdAt: c.comment.createdAt,
-        authorName: nameOf(c.author),
-        fromTeam: c.comment.authorUserId !== k.reporterUserId,
-      }));
+    const replies = comments
+      .filter((c) => c.comment.feedbackId === f.id)
+      .map((c) => toVisible(c, c.comment.authorUserId !== f.reporterUserId));
+    if (merged) {
+      // From someone else's kept item, only the team's replies: never its reporter's comments.
+      replies.push(...comments
+        .filter((c) => c.comment.feedbackId === k.id && c.comment.authorUserId !== k.reporterUserId)
+        .map((c) => toVisible(c, true)));
+      replies.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    }
     return {
       id: f.id,
       kind: f.kind,
@@ -238,10 +272,28 @@ export async function getFeedbackForBoard(db: Db, id: string): Promise<BoardFeed
       .orderBy(asc(schema.feedback.createdAt), asc(schema.feedback.id)),
   ]);
 
+  // Every item merged in, directly or through a chain (cycle-safe).
+  const mergedInIds: string[] = [];
+  const seen = new Set<string>([id]);
+  let frontier = merged.map((m) => m.id).filter((m) => !seen.has(m));
+  while (frontier.length) {
+    for (const m of frontier) { seen.add(m); mergedInIds.push(m); }
+    const next = await db.select({ id: schema.feedback.id }).from(schema.feedback)
+      .where(inArray(schema.feedback.mergedIntoId, frontier));
+    frontier = next.map((m) => m.id).filter((m) => !seen.has(m));
+  }
+  const mergedComments = mergedInIds.length === 0 ? [] : await db
+    .select({ comment: schema.feedbackComment, author: authorCols })
+    .from(schema.feedbackComment)
+    .leftJoin(schema.user, eq(schema.user.id, schema.feedbackComment.authorUserId))
+    .where(inArray(schema.feedbackComment.feedbackId, mergedInIds))
+    .orderBy(asc(schema.feedbackComment.createdAt), asc(schema.feedbackComment.id));
+
   return {
     feedback: head.feedback,
-    reporterName: nameOf(head.reporter) ?? visibleName(null, undefined),
-    comments: comments.map((c) => ({ ...c.comment, authorName: nameOf(c.author) })),
+    reporterName: boardName(head.reporter) ?? visibleName(null, undefined),
+    comments: comments.map((c) => ({ ...c.comment, authorName: boardName(c.author) })),
+    mergedComments: mergedComments.map((c) => ({ ...c.comment, authorName: boardName(c.author) })),
     followerCount: Number(followers?.n ?? 0),
     labels: labels.map((l) => l.label),
     links,
@@ -252,7 +304,9 @@ export async function getFeedbackForBoard(db: Db, id: string): Promise<BoardFeed
 
 /**
  * A reporter comment (`asBoard` false) must be on their own item, is never team only, and flags
- * the item "Needs reply". A public board reply clears that flag; a team-only note leaves it.
+ * the item "Needs reply"; on a merged item the comment stays on the reporter's own item (never
+ * copied: the kept item's reporter must not see it) and the flag goes on the kept item, where
+ * the board works. A public board reply clears the flag; a team-only note leaves it.
  */
 export async function addFeedbackComment(
   db: Db,
@@ -267,10 +321,15 @@ export async function addFeedbackComment(
     const [row] = await tx.insert(schema.feedbackComment).values({
       id: randomUUID(), feedbackId: i.feedbackId, authorUserId: i.authorUserId, body, teamOnly,
     }).returning();
-    const needsReply = !i.asBoard ? true : !teamOnly ? false : undefined;
-    await tx.update(schema.feedback)
-      .set({ updatedAt: new Date(), ...(needsReply === undefined ? {} : { needsReply }) })
-      .where(eq(schema.feedback.id, i.feedbackId));
+    if (i.asBoard) {
+      await tx.update(schema.feedback)
+        .set({ updatedAt: new Date(), ...(teamOnly ? {} : { needsReply: false }) })
+        .where(eq(schema.feedback.id, i.feedbackId));
+    } else {
+      await tx.update(schema.feedback).set({ updatedAt: new Date() }).where(eq(schema.feedback.id, i.feedbackId));
+      const keptId = await finalKeptId(tx as unknown as Db, i.feedbackId);
+      await tx.update(schema.feedback).set({ needsReply: true, updatedAt: new Date() }).where(eq(schema.feedback.id, keptId));
+    }
     await recordFeedbackActivity(tx as unknown as Db, {
       feedbackId: i.feedbackId, actorUserId: i.authorUserId, kind: 'commented', detail: { commentId: row.id, teamOnly },
     });
