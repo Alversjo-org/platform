@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardCard } from './board';
-import { computeDrop, dueChipLabel, groupCards, parseSort, resolveAssignee, sortCards } from './board-view-model';
+import { activeFilterCount, computeDrop, dueChipLabel, groupCards, parseSort, resolveAssignee, sortCards } from './board-view-model';
 
 function card(o: Partial<BoardCard> & { id: string }): BoardCard {
   return {
@@ -114,5 +114,17 @@ describe('computeDrop', () => {
     expect(computeDrop(cards, 'nope', 'b1', null)).toBeNull();
     expect(computeDrop(cards, 'b1', 'nope', null)).toBeNull();
     expect(computeDrop(cards, 'b1', 'nope', 'doing')).toEqual({ status: 'doing', afterTaskId: 'd2' });
+  });
+});
+
+describe('activeFilterCount', () => {
+  const base = { view: 'kanban', group: 'status' } as const;
+  it('is 0 for the plain board, ignoring search and show-all-done', () => {
+    expect(activeFilterCount({ ...base, q: 'barn', showAllDone: true }, false)).toBe(0);
+  });
+  it('counts each active filter once', () => {
+    expect(activeFilterCount({ ...base, mine: true, place: 'The Barn', label: 'l1', due: 'week' }, false)).toBe(4);
+    expect(activeFilterCount({ ...base, unassigned: true }, false)).toBe(1);
+    expect(activeFilterCount({ ...base, view: 'list' }, true)).toBe(2);
   });
 });

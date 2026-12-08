@@ -1,5 +1,5 @@
 import type { TaskStatus } from '@/db/schema';
-import type { BoardCard } from './board';
+import type { BoardCard, BoardFilters } from './board';
 
 export type CardGroup = { key: string; title: string; cards: BoardCard[] };
 export type SortKey = 'status' | 'place' | 'due' | 'title' | 'updated';
@@ -119,4 +119,10 @@ export function computeDrop(
     if ((at > 0 ? column[at - 1].id : null) === afterTaskId) return null;
   }
   return { status, afterTaskId };
+}
+
+/** How many filters in the Filters panel are on (search is always visible, so it isn't counted). */
+export function activeFilterCount(filters: BoardFilters, showDeleted: boolean): number {
+  return [filters.mine || filters.unassigned, filters.place, filters.label, filters.due, filters.view !== 'kanban', showDeleted]
+    .filter(Boolean).length;
 }
