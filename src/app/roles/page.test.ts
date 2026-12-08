@@ -51,3 +51,32 @@ it('reads only the selected person on a detail link', async () => {
   expect(listRoleDirectory).not.toHaveBeenCalled();
   expect(listPendingRoleRequests).not.toHaveBeenCalled();
 });
+it('shows persisted switches, locks protected roles, and preserves the exact return path', async () => {
+  const html = await view({ mode: 'role', role: 'mapper', page: '2', member: 'u26' });
+  const switches = html.match(/<button[^>]+role="switch"[^>]*>/g) ?? [];
+  expect(switches).toHaveLength(7);
+  expect(switches.filter(b => b.includes(' disabled=""'))).toHaveLength(2);
+  expect(switches.find(b => b.includes('aria-label="Superadmin"'))).toContain(' disabled=""');
+  expect(switches.find(b => b.includes('aria-label="Role-Manager"'))).toContain(' disabled=""');
+  expect(switches.find(b => b.includes('aria-label="Mapper"'))).toContain('aria-checked="true"');
+  expect(html).toContain('value="/roles?mode=role&amp;role=mapper&amp;page=2&amp;member=u26"');
+  expect(html).toContain('href="/roles?mode=role&amp;role=mapper&amp;page=2"');
+  vi.mocked(rolesFor).mockResolvedValueOnce([]);
+  vi.mocked(requireRoleAdmin).mockResolvedValueOnce({ ...actor, roles: ['admin'] });
+  const admin = await view({ member: 'u26' });
+  expect(admin.match(/aria-checked="false"/g)).toHaveLength(7);
+  expect(admin).not.toContain('disabled=""');
+});
+it('shows a missing member and a way back', async () => {
+  vi.mocked(getRoleDirectoryMember).mockResolvedValueOnce(undefined);
+  const html = await view({ member: 'absent', q: 'sample' });
+  expect(html).toContain('Member could not be found');
+  expect(html).toContain('href="/roles?q=sample"');
+  expect(html).not.toContain('role="switch"');
+});
+it('keeps Previous when a revocation empties page two', async () => {
+  vi.mocked(listRoleDirectory).mockResolvedValueOnce({ members: [], hasNext: false });
+  const html = await view({ mode: 'role', role: 'mapper', page: '2' });
+  expect(html).toContain('No members on this page');
+  expect(html).toContain('href="/roles?mode=role&amp;role=mapper"');
+});
