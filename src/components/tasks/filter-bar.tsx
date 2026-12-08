@@ -1,8 +1,6 @@
-'use client';
-
 import Link from 'next/link';
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { FiltersToggle } from '@/components/tasks/filters-toggle';
 import { ViewSwitcher } from '@/components/tasks/view-switcher';
 import type { TaskLabel } from '@/db/schema';
 import type { BoardFilters } from '@/lib/tasks/board';
@@ -12,7 +10,6 @@ const field = 'h-8 rounded-md border bg-background px-2 text-sm';
 
 /** Search is always visible; the view switcher, filters and Show deleted fold away behind Filters. */
 export function FilterBar({ filters, places, labels, showDeleted }: { filters: BoardFilters; places: string[]; labels: TaskLabel[]; showDeleted: boolean }) {
-  const [open, setOpen] = useState(false);
   // The page already drops `unassigned` when `mine` is set; the select offers one at a time.
   const unassigned = !!filters.unassigned && !filters.mine;
   const placeOptions = filters.place && !places.some((p) => p.toLowerCase() === filters.place!.toLowerCase())
@@ -23,14 +20,10 @@ export function FilterBar({ filters, places, labels, showDeleted }: { filters: B
     <form method="get" action="/tasks" role="search" aria-label="Filter tasks" className="flex flex-col gap-3">
       {filters.view !== 'kanban' && <input type="hidden" name="view" value={filters.view} />}
       {filters.group !== 'status' && <input type="hidden" name="group" value={filters.group} />}
-      <div className="flex items-center gap-2">
-        <input type="search" name="q" defaultValue={filters.q ?? ''} maxLength={100} placeholder="Search tasks" aria-label="Search" className={`${field} min-w-0 flex-1`} />
-        <Button type="button" size="sm" variant={count > 0 ? 'secondary' : 'outline'} aria-expanded={open} aria-controls="task-filters" onClick={() => setOpen((o) => !o)}>
-          {count > 0 ? `Filters (${count})` : 'Filters'}
-        </Button>
-      </div>
-      {/* Hidden, not unmounted, so a search submit keeps the panel's current filters. */}
-      <div id="task-filters" hidden={!open} className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
+      <FiltersToggle
+        count={count}
+        search={<input type="search" name="q" defaultValue={filters.q ?? ''} maxLength={100} placeholder="Search tasks" aria-label="Search" className={`${field} min-w-0 flex-1`} />}
+      >
         <div className="w-full"><ViewSwitcher filters={filters} /></div>
         <label className="flex flex-col gap-1 text-sm">
           Assignee
@@ -69,7 +62,7 @@ export function FilterBar({ filters, places, labels, showDeleted }: { filters: B
           <Button type="submit" size="sm">Filter</Button>
           <Button nativeButton={false} size="sm" variant="ghost" render={<Link href={clear} />}>Clear</Button>
         </div>
-      </div>
+      </FiltersToggle>
     </form>
   );
 }
