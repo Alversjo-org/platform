@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { Feedback } from '@/db/schema';
-import { openPageHref } from '@/lib/feedback/board-url';
+import { mapPointHref, openPageHref } from '@/lib/feedback/board-url';
 
 export const stockholmTime = (d: Date) => d.toLocaleString('en-GB', { timeZone: 'Europe/Stockholm', dateStyle: 'medium', timeStyle: 'short' });
 
@@ -31,7 +31,9 @@ export function Screenshot({ feedbackId }: { feedbackId: string }) {
 }
 
 /** Reporter, when, page, device, app version, and the pin if one was set. */
-export function FeedbackFacts({ feedback, reporterName, reporterHref }: { feedback: Feedback; reporterName: string; reporterHref: string }) {
+export function FeedbackFacts({ feedback, reporterName, reporterHref, mapFeatureName }: {
+  feedback: Feedback; reporterName: string; reporterHref: string; mapFeatureName: string | null;
+}) {
   const rows: Array<[string, React.ReactNode]> = [
     ['Reporter', <Link key="r" href={reporterHref} className="underline" title="Show only this member's feedback">{reporterName}</Link>],
     ['Sent', stockholmTime(feedback.createdAt)],
@@ -48,8 +50,11 @@ export function FeedbackFacts({ feedback, reporterName, reporterHref }: { feedba
   if (feedback.mapLat !== null && feedback.mapLon !== null) {
     rows.push(['On the map', (
       <span key="m" className="flex flex-col gap-0.5">
-        <span>{feedback.mapLat.toFixed(5)}, {feedback.mapLon.toFixed(5)}</span>
-        {feedback.mapFeatureId && <Link href={`/map/features/${encodeURIComponent(feedback.mapFeatureId)}`} className="underline">Map feature</Link>}
+        {mapFeatureName && <span>{mapFeatureName}</span>}
+        {/* The members' map, not the mapper-only feature page: every board user can open it. */}
+        <Link href={mapPointHref(feedback.mapLat, feedback.mapLon)} className="underline">
+          {feedback.mapLat.toFixed(5)}, {feedback.mapLon.toFixed(5)}
+        </Link>
       </span>
     )]);
   }

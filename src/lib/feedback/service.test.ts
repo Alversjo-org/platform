@@ -111,6 +111,17 @@ describe('feedback/service create', () => {
     expect([f.mapLon, f.mapLat, f.mapFeatureId, f.screenshotKey]).toEqual([14.1, 59.2, 'f1', 'feedback/a.webp']);
   });
 
+  it('gives the board the name of the map feature a pin is on (null without one or for an unnamed feature)', async () => {
+    const db = await setup();
+    await db.insert(schema.mapFeature).values({ id: 'well', kind: 'building', name: 'The Well', geometry: { type: 'Point', coordinates: [14, 59] } });
+    const named = await create(db, { context: { ...context, pagePath: '/map' }, map: { lon: 14.1, lat: 59.2, featureId: 'well' } });
+    const unnamed = await create(db, { context: { ...context, pagePath: '/map' }, map: { lon: 14.1, lat: 59.2, featureId: 'f1' } });
+    const none = await create(db);
+    expect((await getFeedbackForBoard(db, named.id))!.mapFeatureName).toBe('The Well');
+    expect((await getFeedbackForBoard(db, unnamed.id))!.mapFeatureName).toBeNull();
+    expect((await getFeedbackForBoard(db, none.id))!.mapFeatureName).toBeNull();
+  });
+
   it('drops anchor, map and screenshot on staff-only pages', async () => {
     const db = await setup();
     const f = await create(db, {

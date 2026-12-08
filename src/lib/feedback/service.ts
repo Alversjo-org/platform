@@ -73,6 +73,8 @@ export type BoardFeedbackDetail = {
    * oldest first; `feedbackId` is the source item. They stay on their own item, never copied here.
    */
   mergedComments: BoardFeedbackComment[];
+  /** The name of the map feature the pin is on; null without one, or when it has no name. */
+  mapFeatureName: string | null;
 };
 
 function cleanBody(raw: string): string {
@@ -258,7 +260,8 @@ export async function getFeedbackForBoard(db: Db, id: string): Promise<BoardFeed
     .where(eq(schema.feedback.id, id));
   if (!head) return null;
 
-  const [comments, [followers], labels, links, activity, merged] = await Promise.all([
+  const featureId = head.feedback.mapFeatureId;
+  const [comments, [followers], labels, links, activity, merged, features] = await Promise.all([
     db.select({ comment: schema.feedbackComment, author: authorCols })
       .from(schema.feedbackComment)
       .leftJoin(schema.user, eq(schema.user.id, schema.feedbackComment.authorUserId))
@@ -275,6 +278,9 @@ export async function getFeedbackForBoard(db: Db, id: string): Promise<BoardFeed
       .orderBy(desc(schema.feedbackActivity.createdAt), desc(schema.feedbackActivity.id)),
     db.select({ id: schema.feedback.id }).from(schema.feedback).where(eq(schema.feedback.mergedIntoId, id))
       .orderBy(asc(schema.feedback.createdAt), asc(schema.feedback.id)),
+    featureId
+      ? db.select({ name: schema.mapFeature.name }).from(schema.mapFeature).where(eq(schema.mapFeature.id, featureId))
+      : Promise.resolve([]),
   ]);
 
   // Every item merged in, directly or through a chain (cycle-safe).
@@ -304,6 +310,7 @@ export async function getFeedbackForBoard(db: Db, id: string): Promise<BoardFeed
     links,
     activity,
     mergedIds: merged.map((m) => m.id),
+    mapFeatureName: features[0]?.name || null,
   };
 }
 

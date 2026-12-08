@@ -215,7 +215,7 @@ export function FeedbackCardPanel({ detail, merged, allLabels, mergeOptions, act
           Merged into <Link href={`/feedback?card=${encodeURIComponent(f.mergedIntoId)}`} className="underline">another report</Link>.
         </p>
         <p className="whitespace-pre-wrap break-words">{f.body}</p>
-        <FeedbackFacts feedback={f} reporterName={detail.reporterName} reporterHref={reporterHref} />
+        <FeedbackFacts feedback={f} reporterName={detail.reporterName} reporterHref={reporterHref} mapFeatureName={detail.mapFeatureName} />
       </Shell>
     );
   }
@@ -237,7 +237,7 @@ export function FeedbackCardPanel({ detail, merged, allLabels, mergeOptions, act
         )}
       </div>
       <p className="whitespace-pre-wrap break-words">{f.body}</p>
-      <FeedbackFacts feedback={f} reporterName={detail.reporterName} reporterHref={reporterHref} />
+      <FeedbackFacts feedback={f} reporterName={detail.reporterName} reporterHref={reporterHref} mapFeatureName={detail.mapFeatureName} />
       {f.screenshotKey && <Screenshot feedbackId={f.id} />}
       <StatusControl feedback={f} />
       <Labels feedbackId={f.id} labels={detail.labels} allLabels={allLabels} />

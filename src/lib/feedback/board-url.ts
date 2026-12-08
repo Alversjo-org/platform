@@ -63,3 +63,8 @@ export function openPageHref(pagePath: string, feedbackId?: string): string | nu
   if (!/^\/(?![/\\])/.test(pagePath)) return null;
   return feedbackId ? `${pagePath}?${new URLSearchParams({ feedback: feedbackId })}` : pagePath;
 }
+
+/** The members' map (`/map`, any paid member) centred on a pin's coordinate. */
+export function mapPointHref(lat: number, lon: number): string {
+  return `/map?${new URLSearchParams({ lat: lat.toFixed(6), lon: lon.toFixed(6) })}`;
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { describeFeedbackActivity } from './labels';
-import { feedbackHref, openPageHref, parseFeedbackQuery, toBoardFilters } from './board-url';
+import { feedbackHref, mapPointHref, openPageHref, parseFeedbackQuery, toBoardFilters } from './board-url';
 
 describe('parseFeedbackQuery', () => {
   it('reads view and filters, dropping unknown values', () => {
@@ -47,5 +47,11 @@ describe('describeFeedbackActivity', () => {
     expect(describeFeedbackActivity('label_added', { name: 'Map' })).toBe('added the label Map');
     expect(describeFeedbackActivity('commented', { teamOnly: true })).toBe('wrote a team-only note');
     expect(describeFeedbackActivity('something_new', null)).toBe('something_new');
+  });
+});
+
+describe('mapPointHref', () => {
+  it('opens the members\' map centred on the pin', () => {
+    expect(mapPointHref(59.2123456, 14.1)).toBe('/map?lat=59.212346&lon=14.100000');
   });
 });
