@@ -62,7 +62,7 @@ export default async function ExpensePage({ params, searchParams }: { params: Pr
 
       <Card className="max-w-2xl">
         <CardHeader>
-          <CardTitle className="flex flex-wrap items-center gap-2">{e.description} <ExpenseStatusBadge status={e.status} /></CardTitle>
+          <CardTitle className="flex flex-wrap items-center gap-2"><span data-feedback-private>{e.description}</span> <ExpenseStatusBadge status={e.status} /></CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <dl className="space-y-1" data-feedback-private>

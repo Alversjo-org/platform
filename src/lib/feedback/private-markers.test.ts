@@ -21,6 +21,7 @@ export const PRIVATE_MARKERS: Array<{ file: string; what: string; mustContain: R
   { file: 'src/app/more/page.tsx', what: 'email as the subtitle fallback', mustContain: /\{roles \|\| <span data-feedback-private>\{user\.email\}<\/span>\}<\/p>/ },
   { file: 'src/app/expenses/page.tsx', what: 'masked bank account line', mustContain: /<p [^>]*data-feedback-private>Paid to: \{maskedLabel/ },
   { file: 'src/app/expenses/[id]/page.tsx', what: 'outlay details (member email, paid-to account)', mustContain: /<dl [^>]*data-feedback-private>\s*<Row label="Reference">/ },
+  { file: 'src/app/expenses/[id]/page.tsx', what: 'outlay description (card title)', mustContain: /<CardTitle [^>]*><span data-feedback-private>\{e\.description\}<\/span> <ExpenseStatusBadge/ },
   { file: 'src/app/expenses/[id]/page.tsx', what: 'receipt links', mustContain: /<div data-feedback-private>\s*<p [^>]*>Receipts<\/p>/ },
   { file: 'src/components/expenses/expense-form.tsx', what: 'receipt upload field', mustContain: /<div [^>]*data-feedback-private>\s*<Label htmlFor="receipts">/ },
   { file: 'src/app/expenses/settings/page.tsx', what: 'association IBAN card', mustContain: /<Card data-feedback-private>\s*<CardHeader><CardTitle>Paying account/ },
