@@ -29,3 +29,8 @@ export function isPasskeyCancel(error: { code?: string; message?: string } | nul
   const text = `${error.code ?? ''} ${error.message ?? ''}`.toLowerCase();
   return text.includes('notallowed') || text.includes('cancel') || text.includes('abort') || text.includes('timed out');
 }
+
+/** Saving a passkey this device already holds for us: nothing to do, it's set up. */
+export function isAlreadyRegistered(error: object | null | undefined): boolean {
+  return !!error && 'code' in error && error.code === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED';
+}

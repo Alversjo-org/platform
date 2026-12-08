@@ -8,11 +8,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { authClient } from '@/lib/auth-client';
-import { isPasskeyCancel, passkeyAutofillAvailable, passkeyLabel, passkeysAvailable } from '@/lib/passkeys/device';
+import { isAlreadyRegistered, isPasskeyCancel, passkeyAutofillAvailable, passkeyLabel, passkeysAvailable } from '@/lib/passkeys/device';
+import { OFFER_DISMISSED_KEY, markPasskeyOnDevice, passkeyOnDevice, usePasskeyOnDevice, wantsPasskeyOffer } from '@/lib/passkeys/this-device';
 import { usePasskeysAvailable } from '@/lib/passkeys/use-passkeys-available';
-
-/** Set once a member says "Not now" to a passkey on this device, so we stop asking after every login. */
-const OFFER_DISMISSED_KEY = 'alversjo:passkey-offer-dismissed';
 
 /**
  * Replace, not push: the login page must not stay in history, or the back button lands on it
@@ -28,7 +26,9 @@ export function LoginForm() {
   const [step, setStep] = useState<'email' | 'otp' | 'offer-passkey'>('email');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showPasskeyHelp, setShowPasskeyHelp] = useState(false);
   const canUsePasskeys = usePasskeysAvailable();
+  const passkeyHere = usePasskeyOnDevice();
 
   useEffect(() => {
     // Passkey autofill: on phones the saved passkey is offered right on the email field (above
@@ -38,7 +38,10 @@ export function LoginForm() {
     void passkeyAutofillAvailable().then(async (ok) => {
       if (!ok || !active) return;
       const { data } = await authClient.signIn.passkey({ autoFill: true });
-      if (data && active) goHome();
+      if (data && active) {
+        markPasskeyOnDevice();
+        goHome();
+      }
     });
     return () => { active = false; };
   }, []);
@@ -48,7 +51,14 @@ export function LoginForm() {
     setError(null);
     const { data, error } = await authClient.signIn.passkey();
     setBusy(false);
-    if (data) return goHome();
+    if (data) {
+      markPasskeyOnDevice();
+      return goHome();
+    }
+    // iOS and Android don't say whether the sheet was closed or had no passkey to offer, so
+    // either way explain how to get one.
+    wantsPasskeyOffer();
+    setShowPasskeyHelp(true);
     if (!isPasskeyCancel(error)) setError(error?.message ?? 'That passkey did not work. Use an email code instead.');
   }
 
@@ -78,10 +88,11 @@ export function LoginForm() {
     goHome();
   }
 
+  // Per device, not per account: a passkey on your laptop doesn't help on your phone. If this
+  // device already holds one (synced, or made in Safari before adding the home-screen app),
+  // saving again just reports it as registered, which counts as done.
   async function shouldOfferPasskey(): Promise<boolean> {
-    if (!passkeysAvailable() || localStorage.getItem(OFFER_DISMISSED_KEY)) return false;
-    const { data } = await authClient.passkey.listUserPasskeys();
-    return Array.isArray(data) && data.length === 0;
+    return passkeysAvailable() && !passkeyOnDevice() && !localStorage.getItem(OFFER_DISMISSED_KEY);
   }
 
   async function addPasskey() {
@@ -89,7 +100,10 @@ export function LoginForm() {
     setError(null);
     const { error } = await authClient.passkey.addPasskey({ name: passkeyLabel(navigator.userAgent) });
     setBusy(false);
-    if (!error) return goHome();
+    if (!error || isAlreadyRegistered(error)) {
+      markPasskeyOnDevice();
+      return goHome();
+    }
     if (!isPasskeyCancel(error)) setError(error.message ?? 'Could not save a passkey. You can try again from your profile.');
   }
 
@@ -126,10 +140,13 @@ export function LoginForm() {
                 <Input id="email" type="email" autoComplete="email webauthn" placeholder="you@example.org" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
               </div>
               <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? 'Sending…' : 'Email me a code'}</Button>
-              {canUsePasskeys && (
+              {canUsePasskeys && passkeyHere && (
                 <Button type="button" size="lg" variant="outline" className="w-full" disabled={busy} onClick={signInWithPasskey}>Sign in with a passkey</Button>
               )}
               <p className="text-sm text-ink-soft">We send you a 6-digit code. There’s no password to remember.</p>
+              {canUsePasskeys && (!passkeyHere || showPasskeyHelp) && (
+                <PasskeyHelp highlight={showPasskeyHelp} onTry={passkeyHere ? undefined : signInWithPasskey} busy={busy} />
+              )}
             </form>
           ) : step === 'offer-passkey' ? (
             <div className="flex flex-col gap-4 md:gap-5">
@@ -150,5 +167,25 @@ export function LoginForm() {
         </div>
       </div>
     </main>
+  );
+}
+
+/** How to get a passkey, for a device that hasn't used one here (or after the system sheet found none). */
+function PasskeyHelp({ highlight, onTry, busy }: { highlight: boolean; onTry?: () => void; busy: boolean }) {
+  return (
+    <div className={`rounded-2xl p-4 text-sm leading-normal text-ink-soft ${highlight ? 'bg-white/80 ring-1 ring-ink/15' : 'bg-white/40'}`}>
+      <p className="font-medium text-ink">{highlight ? 'No passkey on this device yet' : 'Sign in with Face ID or your fingerprint'}</p>
+      <ol className="mt-2 list-decimal space-y-1 pl-5">
+        <li>Sign in once with an email code above.</li>
+        <li>Tap <span className="font-medium text-ink">Save a passkey</span> when we ask, and confirm with Face ID, your fingerprint or your screen lock.</li>
+        <li>Next time, tap <span className="font-medium text-ink">Sign in with a passkey</span>, or pick it above the keyboard.</li>
+      </ol>
+      <p className="mt-2">Already signed in? Go to <span className="font-medium text-ink">More → Edit profile → Passkeys</span>.</p>
+      {onTry && (
+        <button type="button" disabled={busy} onClick={onTry} className="mt-2 font-medium text-ink underline underline-offset-2">
+          I already have a passkey
+        </button>
+      )}
+    </div>
   );
 }

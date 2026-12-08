@@ -4,7 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { authClient } from '@/lib/auth-client';
-import { isPasskeyCancel, passkeyLabel } from '@/lib/passkeys/device';
+import { isAlreadyRegistered, isPasskeyCancel, passkeyLabel } from '@/lib/passkeys/device';
+import { markPasskeyOnDevice } from '@/lib/passkeys/this-device';
 import { usePasskeysAvailable } from '@/lib/passkeys/use-passkeys-available';
 
 export function AddPasskeyButton({ first }: { first: boolean }) {
@@ -18,7 +19,10 @@ export function AddPasskeyButton({ first }: { first: boolean }) {
     setError(null);
     const { error } = await authClient.passkey.addPasskey({ name: passkeyLabel(navigator.userAgent) });
     setBusy(false);
-    if (!error) return router.refresh();
+    if (!error || isAlreadyRegistered(error)) {
+      markPasskeyOnDevice();
+      return router.refresh();
+    }
     if (!isPasskeyCancel(error)) setError(error.message ?? 'Could not save a passkey');
   }
 
