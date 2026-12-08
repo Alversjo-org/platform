@@ -20,3 +20,13 @@ describe('isPasskeyCancel', () => {
     expect(isPasskeyCancel(null)).toBe(false);
   });
 });
+
+describe('isAlreadyRegistered', () => {
+  it('recognises only the previously-registered code', async () => {
+    const { isAlreadyRegistered } = await import('./device');
+    expect(isAlreadyRegistered({ code: 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED', message: 'x' })).toBe(true);
+    expect(isAlreadyRegistered({ code: 'AUTH_CANCELLED' })).toBe(false);
+    expect(isAlreadyRegistered({ message: 'x' })).toBe(false);
+    expect(isAlreadyRegistered(null)).toBe(false);
+  });
+});
