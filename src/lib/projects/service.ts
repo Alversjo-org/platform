@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import type { EventDetails, Project, ProjectStatus } from '@/db/schema';
 import { bookEventAreas } from '@/lib/areas/booking-service';
@@ -226,7 +226,8 @@ export const ALLOWED_TRANSITIONS: Record<ProjectStatus, ProjectStatus[]> = {
   draft: ['published', 'archived'],
   published: ['cancelled', 'closed'],
   cancelled: ['draft', 'archived'],
-  closed: ['published', 'archived'],
+  // closed → cancelled: "Cancel the rest of this series" cancels closed dates too (sign-ups cleared and told).
+  closed: ['published', 'cancelled', 'archived'],
   archived: ['draft'],
 };
 
@@ -282,4 +283,29 @@ export async function publishSeries(db: Db, input: { seriesId: string; actorUser
     }
     return published;
   });
+}
+
+/** Statuses in which a series date is still changed by "apply to upcoming dates" and "cancel the rest" (not cancelled, not archived). */
+export const LIVE_SERIES_STATUSES: ProjectStatus[] = ['draft', 'published', 'closed'];
+
+/**
+ * The live dates (`LIVE_SERIES_STATUSES`) of `project`'s series that come after it (`seriesIndex`
+ * greater), or from it on when `includeThis` (this date only if it is live itself), in series
+ * order, each with its details (null if missing). Empty for a one-off event.
+ */
+export async function listLiveSeriesDatesFrom(
+  db: Db,
+  project: Pick<Project, 'seriesId' | 'seriesIndex'>,
+  opts: { includeThis: boolean },
+): Promise<{ project: Project; details: EventDetails | null }[]> {
+  if (!project.seriesId || project.seriesIndex === null) return [];
+  return db.select({ project: schema.project, details: schema.eventDetails })
+    .from(schema.project)
+    .leftJoin(schema.eventDetails, eq(schema.eventDetails.projectId, schema.project.id))
+    .where(and(
+      eq(schema.project.seriesId, project.seriesId),
+      (opts.includeThis ? gte : gt)(schema.project.seriesIndex, project.seriesIndex),
+      inArray(schema.project.status, LIVE_SERIES_STATUSES),
+    ))
+    .orderBy(asc(schema.project.seriesIndex));
 }

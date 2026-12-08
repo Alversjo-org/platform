@@ -5,7 +5,8 @@ import { listEventAreas, syncEventAreas } from '@/lib/areas/booking-service';
 import { InvalidCapacityError } from '@/lib/events/details-service';
 import { combineStockholmDateAndTime } from '@/lib/timezone';
 import type { EventFormValues } from './event-form';
-import { InvalidTransitionError } from '@/lib/projects/service';
+import { UpcomingEditNotAllowedError } from '@/lib/projects/authorization';
+import { createEventSeries, InvalidTransitionError, NotInSeriesError } from '@/lib/projects/service';
 import { InvalidEventSpanError, saveAndPublishEvent, saveEvent, submitEventForm } from './save-event';
 
 const oldFrom = combineStockholmDateAndTime('2026-12-07', '19:00');
@@ -191,5 +192,117 @@ describe('saveEvent and syncEventAreas', () => {
     const res = await submitEventForm(db, { projectId: 'e1', values: values({ title: 'New title' }), actorUserId: 'u1', intent: 'save', isPublicMember: true });
     expect(res).toMatchObject({ published: false, needsConsent: false });
     expect((await project('e1')).status).toBe('draft');
+  });
+});
+
+describe('saveEvent with applyToUpcoming (series dates)', () => {
+  let db: Db;
+  let dates: { id: string; startsAt: Date; endsAt: Date; signupOpensAt: Date | null }[];
+  const weekly4 = { freq: 'weekly', count: 4 } as const;
+
+  beforeEach(async () => {
+    db = await createDb('pglite://memory');
+    await db.insert(schema.user).values([{ id: 'u1', email: 'u1@example.org' }, { id: 'u2', email: 'u2@example.org' }]);
+    await db.insert(schema.area).values([{ id: 'kitchen', name: 'Kitchen' }, { id: 'hall', name: 'Hall' }]);
+    const created = await createEventSeries(db, {
+      ownerUserId: 'u1', rule: weekly4,
+      values: values({ title: 'Knitting', areaIds: ['kitchen'], repeat: weekly4 }, { signupOpensAt: combineStockholmDateAndTime('2026-12-08', '09:00') }),
+    });
+    dates = [];
+    for (const p of created) {
+      const [d] = await db.select().from(schema.eventDetails).where(eq(schema.eventDetails.projectId, p.id));
+      dates.push({ id: p.id, startsAt: d.startsAt, endsAt: d.endsAt, signupOpensAt: d.signupOpensAt });
+    }
+  });
+
+  const projectOf = async (id: string) => (await db.select().from(schema.project).where(eq(schema.project.id, id)))[0];
+  const detailsOf = async (id: string) => (await db.select().from(schema.eventDetails).where(eq(schema.eventDetails.projectId, id)))[0];
+  /** The edit form of date `i` (0-based) with its own times and the given changes. */
+  const formFor = (i: number, overrides: Partial<EventFormValues> = {}, details: Partial<EventFormValues['details']> = {}) =>
+    values({ title: 'Knitting', areaIds: ['kitchen'], ...overrides }, { startsAt: dates[i].startsAt, endsAt: dates[i].endsAt, signupOpensAt: dates[i].signupOpensAt, ...details });
+
+  it('applies a new title and texts from date 2 of 4 to dates 2-4, not date 1, keeping their own times', async () => {
+    const res = await saveEvent(db, {
+      projectId: dates[1].id, applyToUpcoming: true, actorUserId: 'u1',
+      values: formFor(1, { title: 'Yarn night', summary: 'New summary', body: 'New body' }, {
+        hasCapacityLimit: true, capacity: 8, priceSek: 5000, priceNote: 'swish', contactNote: 'call', onlineUrl: 'https://meet.example.org/yarn',
+      }),
+    });
+    expect(res.upcomingCount).toBe(2);
+    expect((await projectOf(dates[0].id)).title).toBe('Knitting');
+    for (const i of [1, 2, 3]) {
+      expect(await projectOf(dates[i].id)).toMatchObject({ title: 'Yarn night', summary: 'New summary', body: 'New body' });
+      const d = await detailsOf(dates[i].id);
+      expect(d).toMatchObject({ hasCapacityLimit: true, capacity: 8, priceSek: 5000, priceNote: 'swish', contactNote: 'call', onlineUrl: 'https://meet.example.org/yarn' });
+      expect(d.startsAt).toEqual(dates[i].startsAt);
+      expect(d.endsAt).toEqual(dates[i].endsAt);
+      expect(d.signupOpensAt).toEqual(dates[i].signupOpensAt);
+    }
+    expect(await detailsOf(dates[0].id)).toMatchObject({ capacity: null, priceSek: 0, onlineUrl: null });
+  });
+
+  it('skips a cancelled date 3 and an archived date', async () => {
+    await db.update(schema.project).set({ status: 'cancelled' }).where(eq(schema.project.id, dates[2].id));
+    await db.update(schema.project).set({ status: 'archived' }).where(eq(schema.project.id, dates[3].id));
+    const res = await saveEvent(db, { projectId: dates[0].id, applyToUpcoming: true, actorUserId: 'u1', values: formFor(0, { title: 'Yarn night' }) });
+    expect(res.upcomingCount).toBe(1);
+    expect((await projectOf(dates[1].id)).title).toBe('Yarn night');
+    expect((await projectOf(dates[2].id)).title).toBe('Knitting');
+    expect((await projectOf(dates[3].id)).title).toBe('Knitting');
+  });
+
+  it('applies to published and closed dates too', async () => {
+    await db.update(schema.project).set({ status: 'published' }).where(eq(schema.project.id, dates[2].id));
+    await db.update(schema.project).set({ status: 'closed' }).where(eq(schema.project.id, dates[3].id));
+    await saveEvent(db, { projectId: dates[1].id, applyToUpcoming: true, actorUserId: 'u1', values: formFor(1, { title: 'Yarn night' }) });
+    expect((await projectOf(dates[2].id)).title).toBe('Yarn night');
+    expect((await projectOf(dates[3].id)).title).toBe('Yarn night');
+  });
+
+  it('applies the area choice, booking each later date for its own span', async () => {
+    await saveEvent(db, { projectId: dates[1].id, applyToUpcoming: true, actorUserId: 'u1', values: formFor(1, { areaIds: ['hall'] }) });
+    expect((await listEventAreas(db, dates[0].id)).map((b) => b.areaId)).toEqual(['kitchen']);
+    for (const i of [1, 2, 3]) {
+      const rows = await listEventAreas(db, dates[i].id);
+      expect(rows.map((b) => b.areaId)).toEqual(['hall']);
+      expect(rows[0].from).toEqual(dates[i].startsAt);
+      expect(rows[0].to).toEqual(dates[i].endsAt);
+    }
+  });
+
+  it('without the flag only this date changes', async () => {
+    const res = await saveEvent(db, { projectId: dates[1].id, values: formFor(1, { title: 'Yarn night' }) });
+    expect(res.upcomingCount).toBe(0);
+    expect((await projectOf(dates[2].id)).title).toBe('Knitting');
+  });
+
+  it('refuses and changes nothing when the actor may not edit one of the later dates', async () => {
+    await db.insert(schema.projectMember).values([
+      { projectId: dates[1].id, userId: 'u2', role: 'cocreator' }, { projectId: dates[2].id, userId: 'u2', role: 'cocreator' },
+    ]);
+    await expect(saveEvent(db, { projectId: dates[1].id, applyToUpcoming: true, actorUserId: 'u2', values: formFor(1, { title: 'Yarn night', areaIds: ['hall'] }) }))
+      .rejects.toBeInstanceOf(UpcomingEditNotAllowedError);
+    for (const d of dates) expect((await projectOf(d.id)).title).toBe('Knitting');
+    expect((await listEventAreas(db, dates[1].id)).map((b) => b.areaId)).toEqual(['kitchen']);
+  });
+
+  it('lets a co-creator of every affected date apply (the edit permission)', async () => {
+    await db.insert(schema.projectMember).values([1, 2, 3].map((i) => ({ projectId: dates[i].id, userId: 'u2', role: 'cocreator' as const })));
+    await saveEvent(db, { projectId: dates[1].id, applyToUpcoming: true, actorUserId: 'u2', values: formFor(1, { title: 'Yarn night' }) });
+    expect((await projectOf(dates[3].id)).title).toBe('Yarn night');
+  });
+
+  it('refuses the flag on an event that is not part of a series, changing nothing', async () => {
+    await db.insert(schema.project).values({ id: 'solo', slug: 'solo', title: 'Solo', kind: 'event', status: 'draft', ownerUserId: 'u1' });
+    await expect(saveEvent(db, { projectId: 'solo', applyToUpcoming: true, actorUserId: 'u1', values: values({ title: 'Changed' }) }))
+      .rejects.toBeInstanceOf(NotInSeriesError);
+    expect((await projectOf('solo')).title).toBe('Solo');
+  });
+
+  it('submitEventForm passes the flag through', async () => {
+    await submitEventForm(db, {
+      projectId: dates[1].id, values: formFor(1, { title: 'Yarn night' }), actorUserId: 'u1', intent: 'save', isPublicMember: true, applyToUpcoming: true,
+    });
+    expect((await projectOf(dates[3].id)).title).toBe('Yarn night');
   });
 });

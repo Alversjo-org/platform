@@ -1,8 +1,8 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, countDistinct, eq, inArray } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import type { EventDetails, Project, ProjectMemberRole, ProjectStatus } from '@/db/schema';
-import { assertSeriesDraft, InvalidTransitionError, listSeriesDates, NotInSeriesError, VISIBLE_EVENT_STATUSES } from './service';
-import { isMemberAdmin, type SessionUser } from '@/lib/session';
+import { assertSeriesDraft, InvalidTransitionError, listLiveSeriesDatesFrom, listSeriesDates, NotInSeriesError, VISIBLE_EVENT_STATUSES } from './service';
+import { isMemberAdmin, rolesFor, type SessionUser } from '@/lib/session';
 
 export class NotAuthorizedError extends Error {
   constructor(action: string) { super(`Not authorized to ${action}`); this.name = 'NotAuthorizedError'; }
@@ -15,6 +15,36 @@ export class SeriesPublishNotAllowedError extends NotAuthorizedError {
     this.name = 'SeriesPublishNotAllowedError';
     this.message = 'You can only publish all dates if you lead every draft date in this series. Nothing was published; use "Only this date" to publish just this one.';
   }
+}
+
+/** "Also apply to the upcoming dates" refused because the user may not edit every later date it would change. */
+export class UpcomingEditNotAllowedError extends NotAuthorizedError {
+  constructor() {
+    super('edit every upcoming date in this series');
+    this.name = 'UpcomingEditNotAllowedError';
+    this.message = 'You can only apply changes to the upcoming dates if you organise every one of them. Nothing was saved; untick "Also apply to the upcoming dates" to save just this date.';
+  }
+}
+
+/** "Cancel the rest of this series" refused because the user does not manage every date it would change. */
+export class SeriesCancelNotAllowedError extends NotAuthorizedError {
+  constructor() {
+    super('cancel the rest of this series');
+    this.name = 'SeriesCancelNotAllowedError';
+    this.message = 'You can only cancel the rest of this series if you lead every remaining date. Nothing was cancelled.';
+  }
+}
+
+/** Who is acting: enough of a SessionUser for role checks. */
+export type Actor = Pick<SessionUser, 'id' | 'roles'>;
+
+/** The actor behind a plain user id (for library code that is only given `actorUserId`). */
+export async function actorById(db: Db, userId: string): Promise<Actor> {
+  return { id: userId, roles: await rolesFor(db, userId) };
+}
+
+function allows(role: EventRole, permission: 'editDetails' | 'manage'): boolean {
+  return role === 'override' || role === 'lead' || (role === 'cocreator' && permission === 'editDetails');
 }
 
 export async function getEventRole(db: Db, projectId: string, user: SessionUser): Promise<'lead' | 'cocreator' | 'override' | null> {
@@ -30,9 +60,7 @@ export async function assertEventPermission(
   user: SessionUser,
   permission: 'editDetails' | 'manage',
 ): Promise<void> {
-  const role = await getEventRole(db, projectId, user);
-  const allowed = role === 'override' || role === 'lead' || (role === 'cocreator' && permission === 'editDetails');
-  if (!allowed) throw new NotAuthorizedError(permission);
+  if (!allows(await getEventRole(db, projectId, user), permission)) throw new NotAuthorizedError(permission);
 }
 
 /** A published or closed event is visible to anyone; any other status only to an organiser (or member-admin/admin). */
@@ -43,7 +71,7 @@ export function canViewEvent(status: ProjectStatus, role: 'lead' | 'cocreator' |
 type EventRole = 'lead' | 'cocreator' | 'override' | null;
 
 /** The user's role on each of `projectIds` in one query (absent = no role; a member-admin is 'override' on all). */
-async function eventRoles(db: Db, projectIds: string[], user: SessionUser): Promise<Map<string, EventRole>> {
+async function eventRoles(db: Db, projectIds: string[], user: Actor): Promise<Map<string, EventRole>> {
   if (isMemberAdmin(user)) return new Map(projectIds.map((id) => [id, 'override']));
   if (projectIds.length === 0) return new Map();
   const rows = await db.select({ projectId: schema.projectMember.projectId, role: schema.projectMember.role }).from(schema.projectMember)
@@ -64,7 +92,7 @@ async function canManageEveryDraft(db: Db, seriesId: string, user: SessionUser):
   const drafts = (await db.select({ id: schema.project.id }).from(schema.project)
     .where(and(eq(schema.project.seriesId, seriesId), eq(schema.project.status, 'draft')))).map((r) => r.id);
   const roles = await eventRoles(db, drafts, user);
-  const ok = drafts.every((id) => { const role = roles.get(id) ?? null; return role === 'lead' || role === 'override'; });
+  const ok = drafts.every((id) => allows(roles.get(id) ?? null, 'manage'));
   return { ok, draftCount: drafts.length };
 }
 
@@ -83,7 +111,7 @@ export async function assertSeriesPublishable(db: Db, project: Project, user: Se
 
 /**
  * Whether to offer "Publish all N dates" (and N) on a date's page, without throwing: only when
- * `assertSeriesPublishable` would pass. Otherwise the plain single-date Publish, and no count is
+ * `assertSeriesPublishable` would pass and at least 2 dates are drafts. Otherwise the plain single-date Publish, and no count is
  * given, so the number of drafts the user cannot see never reaches the page.
  */
 export async function seriesPublishChoice(db: Db, project: Project, user: SessionUser): Promise<{ canPublishAll: boolean; draftCount: number }> {
@@ -96,7 +124,8 @@ export async function seriesPublishChoice(db: Db, project: Project, user: Sessio
     throw e;
   }
   const all = await canManageEveryDraft(db, project.seriesId!, user);
-  return all.ok ? { canPublishAll: true, draftCount: all.draftCount } : no;
+  // A choice only with something to choose between: never "Publish all 1 dates".
+  return all.ok && all.draftCount >= 2 ? { canPublishAll: true, draftCount: all.draftCount } : no;
 }
 
 /**
@@ -113,4 +142,41 @@ export async function listVisibleSeriesDates(db: Db, project: Project, user: Ses
     if (p.status === 'cancelled' || p.status === 'archived') return role === 'lead' || role === 'override';
     return canViewEvent(p.status, role);
   });
+}
+
+/** Whether `user` has `permission` on every one of `projectIds` (true for none), in one query. */
+export async function hasPermissionOnAll(db: Db, projectIds: string[], user: Actor, permission: 'editDetails' | 'manage'): Promise<boolean> {
+  const roles = await eventRoles(db, projectIds, user);
+  return projectIds.every((id) => allows(roles.get(id) ?? null, permission));
+}
+
+/**
+ * Whether to show "Also apply to the upcoming dates in this series" on a date's edit form, without
+ * throwing: a series date with at least one later live date, and the edit permission on every one of
+ * them (as `saveEvent` with `applyToUpcoming` checks). `count` is how many later dates it would change.
+ */
+export async function upcomingEditChoice(db: Db, project: Project, user: Actor): Promise<{ canApply: boolean; count: number }> {
+  const later = await listLiveSeriesDatesFrom(db, project, { includeThis: false });
+  const ok = later.length > 0 && await hasPermissionOnAll(db, later.map((d) => d.project.id), user, 'editDetails');
+  return ok ? { canApply: true, count: later.length } : { canApply: false, count: 0 };
+}
+
+/**
+ * Whether to show "Cancel the rest of this series" on a date's page, without throwing, and what it
+ * would do: a series date where this date or a later one is still live, and the manage permission on
+ * every one of those (as `cancelRestOfSeries` checks). Published/closed dates are cancelled, drafts
+ * archived; `peopleCount` is the distinct members with a going/waitlist sign-up on a date to cancel.
+ */
+export async function cancelRestChoice(
+  db: Db, project: Project, user: Actor,
+): Promise<{ canCancel: boolean; cancelCount: number; archiveCount: number; peopleCount: number }> {
+  const no = { canCancel: false, cancelCount: 0, archiveCount: 0, peopleCount: 0 };
+  const rest = await listLiveSeriesDatesFrom(db, project, { includeThis: true });
+  if (rest.length === 0 || !(await hasPermissionOnAll(db, rest.map((d) => d.project.id), user, 'manage'))) return no;
+  const toCancel = rest.filter((d) => d.project.status !== 'draft').map((d) => d.project.id);
+  const [row] = toCancel.length > 0
+    ? await db.select({ n: countDistinct(schema.eventSignup.userId) }).from(schema.eventSignup)
+      .where(and(inArray(schema.eventSignup.eventProjectId, toCancel), inArray(schema.eventSignup.status, ['going', 'waitlist'])))
+    : [{ n: 0 }];
+  return { canCancel: true, cancelCount: toCancel.length, archiveCount: rest.length - toCancel.length, peopleCount: Number(row?.n ?? 0) };
 }

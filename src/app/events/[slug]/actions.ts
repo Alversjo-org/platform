@@ -5,11 +5,11 @@ import { revalidatePath } from 'next/cache';
 import { notFound, redirect } from 'next/navigation';
 import { getDb, schema } from '@/db';
 import { sendNoticeEmail, sendSignupPromotedEmail } from '@/lib/email';
-import { cancelEvent, listReinvitable, markReinvited } from '@/lib/events/cancellation';
+import { cancelEvent, cancelRestOfSeries, listReinvitable, markReinvited } from '@/lib/events/cancellation';
 import { getEventDetails } from '@/lib/events/details-service';
 import { formatEventSpan } from '@/lib/events/format';
 import { loadEventOrNotFound } from '@/lib/events/load-event';
-import { backOnNotice, cancelledNotice } from '@/lib/events/notices';
+import { backOnNotice, cancelledNotice, joinEventDates } from '@/lib/events/notices';
 import { cancelSignup, signUp, SignupNotOpenError } from '@/lib/events/signup-service';
 import { assertEventPermission, assertSeriesPublishable, NotAuthorizedError } from '@/lib/projects/authorization';
 import {
@@ -158,6 +158,41 @@ export async function cancelEventAction(formData: FormData) {
   revalidatePath(`/events/${slug}`);
   revalidatePath('/events');
   redirect(`/events/${slug}`);
+}
+
+/**
+ * "Cancel the rest of this series" on a date's page: needs manage on this date and on every date it
+ * changes (checked again inside `cancelRestOfSeries`). Cancels this and the later published/closed
+ * dates (sign-ups cleared), archives later drafts, then mails each cleared member once, listing all of
+ * their cancelled dates. Mail failures are logged and never undo the cancellation.
+ */
+export async function cancelRestOfSeriesAction(formData: FormData) {
+  const slug = String(formData.get('slug'));
+  const user = await requireEventAccess();
+  const db = await getDb();
+  const project = await loadEventOrNotFound(db, slug);
+  let result;
+  let noticeFor;
+  try {
+    await assertEventPermission(db, project.id, user, 'manage');
+    // Built before the state change: if this read throws, nothing is cancelled yet. The per-member
+    // date lists come back from cancelRestOfSeries, formatted before its first status change.
+    const base = await eventNoticeInput(db, project, slug);
+    noticeFor = (dates: string[]) => cancelledNotice({ ...base, when: joinEventDates(dates) });
+    result = await cancelRestOfSeries(db, { projectId: project.id, actorUserId: user.id });
+  } catch (e) {
+    if (e instanceof NotAuthorizedError || e instanceof InvalidTransitionError || e instanceof NotInSeriesError) {
+      redirect(`/events/${slug}?error=${encodeURIComponent(e.message)}`);
+    }
+    throw e;
+  }
+  for (const member of result.cleared) await mailAll([member], noticeFor(member.dates));
+  revalidatePath('/events/[slug]', 'page'); // every later date changed status too
+  revalidatePath('/events');
+  const n = result.cancelled.length + result.archived.length;
+  const people = result.cleared.length;
+  const notice = `Cancelled the rest of this series: ${n} ${n === 1 ? 'date' : 'dates'}. ${people} ${people === 1 ? 'person was' : 'people were'} e-mailed.`;
+  redirect(`/events/${slug}?notice=${encodeURIComponent(notice)}`);
 }
 
 export async function reinviteAction(formData: FormData) {

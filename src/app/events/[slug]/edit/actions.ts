@@ -19,6 +19,8 @@ export type EventEditState = EventFormState & {
   published?: boolean;
   /** How many dates were published (more than 1 after "Publish all N dates"). */
   publishedCount?: number;
+  /** How many later series dates the edit was also applied to ("Also apply to the upcoming dates"). */
+  upcomingCount?: number;
   /** Set when a private member pressed Publish: the content was saved, publishing waits for consent. */
   consentUrl?: string;
   /** Overlap warnings from booking areas, shown after saving. */
@@ -41,6 +43,8 @@ export async function saveEventAction(_prev: EventEditState, formData: FormData)
   const slug = String(formData.get('slug'));
   const intent = intentOf(formData);
   const publish = intent !== 'save';
+  // Checked again inside saveEvent: edit permission on every later date, and refused on a one-off event.
+  const applyToUpcoming = formData.get('applyToUpcoming') === 'on';
   const user = await requireEventAccess();
   const db = await getDb();
   const project = await loadEventOrNotFound(db, slug);
@@ -71,13 +75,14 @@ export async function saveEventAction(_prev: EventEditState, formData: FormData)
   let result;
   try {
     result = await submitEventForm(db, {
-      projectId: project.id, values: parsed.value, actorUserId: user.id, intent, isPublicMember: publicMember,
+      projectId: project.id, values: parsed.value, actorUserId: user.id, intent, isPublicMember: publicMember, applyToUpcoming,
     });
   } catch (e) {
     const raw = formDataToRaw(formData);
     if (e instanceof InvalidEventSpanError) return { errors: { endsDate: e.message }, raw };
     if (e instanceof InvalidCapacityError) return { errors: { capacity: e.message }, raw };
     if (e instanceof InvalidTransitionError || e instanceof NotInSeriesError) return { errors: { form: e.message }, raw };
+    if (e instanceof NotAuthorizedError) return { errors: { form: e.message }, raw }; // UpcomingEditNotAllowedError: nothing was saved
     if (e instanceof IncompleteEventError) {
       // "Publish all" saves this date before publishing the series, so say that the save went through.
       const saved = intent === 'publishSeries' ? ' Your changes to this date are saved.' : '';
@@ -89,7 +94,7 @@ export async function saveEventAction(_prev: EventEditState, formData: FormData)
   revalidatePath(`/events/${slug}/edit`);
   revalidatePath(`/events/${slug}`);
   revalidatePath('/events');
-  if (intent === 'publishSeries') revalidatePath('/events/[slug]', 'page'); // the other dates changed status too
+  if (intent === 'publishSeries' || result.upcomingCount > 0) revalidatePath('/events/[slug]', 'page'); // other dates changed too
   const names = [...new Set(result.overlaps.map((o) => o.eventTitle))];
   return {
     saved: true,
@@ -97,6 +102,7 @@ export async function saveEventAction(_prev: EventEditState, formData: FormData)
     savedAt: Date.now(),
     published: result.published,
     publishedCount: result.publishedCount,
+    upcomingCount: result.upcomingCount,
     consentUrl: result.needsConsent ? consentUrl('events', editUrl) : undefined,
     warning: names.length > 0 ? `Also booked by: ${names.join(', ')}` : undefined,
   };

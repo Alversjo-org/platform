@@ -5,7 +5,9 @@ import type { EventFormValues } from '@/lib/events/event-form';
 import { InvalidSeriesError, type SeriesRule } from '@/lib/events/series-dates';
 import { submitEventForm } from '@/lib/events/save-event';
 import type { SessionUser } from '@/lib/session';
-import { assertCanPublishSeries, assertSeriesPublishable, listVisibleSeriesDates, NotAuthorizedError, seriesPublishChoice } from './authorization';
+import {
+  assertCanPublishSeries, assertSeriesPublishable, cancelRestChoice, listVisibleSeriesDates, NotAuthorizedError, seriesPublishChoice, upcomingEditChoice,
+} from './authorization';
 import {
   createEventSeries, EventCreationBlockedError, IncompleteEventError, InvalidTransitionError, listSeriesDates, NotInSeriesError, publishSeries, transitionStatus,
 } from './service';
@@ -278,6 +280,56 @@ describe('publishing and listing a series', () => {
       expect(await seriesPublishChoice(db, solo, u1)).toEqual({ canPublishAll: false, draftCount: 0 });
       const published = await transitionStatus(db, { projectId: dates[0].id, to: 'published', actorUserId: 'u1' });
       expect(await seriesPublishChoice(db, published, u1)).toEqual({ canPublishAll: false, draftCount: 0 });
+    });
+
+    it('does not offer "publish all" when this is the only draft date left (never "Publish all 1 dates")', async () => {
+      const { dates } = await series(2);
+      await transitionStatus(db, { projectId: dates[1].id, to: 'published', actorUserId: 'u1' });
+      expect(await seriesPublishChoice(db, dates[0], u1)).toEqual({ canPublishAll: false, draftCount: 0 });
+    });
+  });
+
+  describe('upcomingEditChoice', () => {
+    it('offers the checkbox with the number of later live dates to someone who may edit them all', async () => {
+      const { dates } = await series(4);
+      await transitionStatus(db, { projectId: dates[3].id, to: 'archived', actorUserId: 'u1' });
+      expect(await upcomingEditChoice(db, dates[0], u1)).toEqual({ canApply: true, count: 2 });
+      expect(await upcomingEditChoice(db, dates[0], admin)).toEqual({ canApply: true, count: 2 });
+    });
+
+    it('does not offer it on the last live date, to someone missing a later date, or for a one-off event', async () => {
+      const { dates } = await series(3);
+      expect(await upcomingEditChoice(db, dates[2], u1)).toEqual({ canApply: false, count: 0 });
+      await db.insert(schema.projectMember).values([{ projectId: dates[0].id, userId: 'u2', role: 'cocreator' }, { projectId: dates[1].id, userId: 'u2', role: 'cocreator' }]);
+      expect(await upcomingEditChoice(db, dates[0], u2)).toEqual({ canApply: false, count: 0 });
+      const [solo] = await db.insert(schema.project).values({ id: 'solo', slug: 'solo', title: 'Solo', kind: 'event', ownerUserId: 'u1' }).returning();
+      expect(await upcomingEditChoice(db, solo, admin)).toEqual({ canApply: false, count: 0 });
+    });
+  });
+
+  describe('cancelRestChoice', () => {
+    it('counts the dates to cancel and to archive and the distinct people to e-mail', async () => {
+      const { dates } = await series(4);
+      for (const d of dates.slice(0, 3)) await transitionStatus(db, { projectId: d.id, to: 'published', actorUserId: 'u1' });
+      await db.insert(schema.eventSignup).values([
+        { eventProjectId: dates[1].id, userId: 'u2', seats: 1, status: 'going' },
+        { eventProjectId: dates[2].id, userId: 'u2', seats: 1, status: 'waitlist' },
+        { eventProjectId: dates[2].id, userId: 'stranger', seats: 1, status: 'going' },
+        { eventProjectId: dates[0].id, userId: 'admin', seats: 1, status: 'going' }, // date 1: not affected
+        { eventProjectId: dates[1].id, userId: 'admin', seats: 1, status: 'cancelled' }, // self-cancelled: not told
+      ]);
+      expect(await cancelRestChoice(db, dates[1], u1)).toEqual({ canCancel: true, cancelCount: 2, archiveCount: 1, peopleCount: 2 });
+    });
+
+    it('is not offered to someone who does not manage every affected date, nor for a one-off event or when nothing is left', async () => {
+      const { dates } = await series(2);
+      await db.insert(schema.projectMember).values({ projectId: dates[0].id, userId: 'u2', role: 'lead' });
+      const no = { canCancel: false, cancelCount: 0, archiveCount: 0, peopleCount: 0 };
+      expect(await cancelRestChoice(db, dates[0], u2)).toEqual(no);
+      const last = await transitionStatus(db, { projectId: dates[1].id, to: 'archived', actorUserId: 'u1' }); // the last date, nothing live from here on
+      expect(await cancelRestChoice(db, last, u1)).toEqual(no);
+      const [solo] = await db.insert(schema.project).values({ id: 'solo', slug: 'solo', title: 'Solo', kind: 'event', status: 'published', ownerUserId: 'u1' }).returning();
+      expect(await cancelRestChoice(db, solo, admin)).toEqual(no);
     });
   });
 

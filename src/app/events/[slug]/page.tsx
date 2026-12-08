@@ -21,13 +21,13 @@ import { countActiveSignups, listReinvitable } from '@/lib/events/cancellation';
 import { listSignups } from '@/lib/events/signup-service';
 import { oreToSek } from '@/lib/money';
 import { ALLOWED_TRANSITIONS, getProjectBySlug } from '@/lib/projects/service';
-import { canViewEvent, getEventRole, listVisibleSeriesDates, seriesPublishChoice } from '@/lib/projects/authorization';
+import { cancelRestChoice, canViewEvent, getEventRole, listVisibleSeriesDates, seriesPublishChoice } from '@/lib/projects/authorization';
 import { canSeeMember, visibleName } from '@/lib/members/privacy';
 import { getOrCreateIcalToken } from '@/lib/members/service';
 import { requireEventAccess } from '@/lib/session';
 import { cn } from 'cn';
 import {
-  archiveEventAction, cancelEventAction, cancelSignupAction, closeEventAction, duplicateEventAction, publishAction, publishSeriesAction, reinviteAction, reopenEventAction,
+  archiveEventAction, cancelEventAction, cancelRestOfSeriesAction, cancelSignupAction, closeEventAction, duplicateEventAction, publishAction, publishSeriesAction, reinviteAction, reopenEventAction,
   restoreEventAction, signUpAction,
 } from './actions';
 
@@ -56,15 +56,26 @@ function AddToCalendar({ icsHref, googleHref, className }: { icsHref: string; go
   );
 }
 
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** What "Cancel the rest of this series" will do, in the confirmation dialog. */
+function restOfSeriesDescription(rest: { cancelCount: number; archiveCount: number; peopleCount: number }, total: number): string {
+  const parts = [
+    rest.cancelCount > 0 && `${plural(rest.cancelCount, 'published or closed date is', 'published or closed dates are')} cancelled; everyone signed up (${plural(rest.peopleCount, 'person', 'people')}) gets one e-mail listing their dates and their sign-ups are cleared.`,
+    rest.archiveCount > 0 && `${plural(rest.archiveCount, 'draft date is', 'draft dates are')} archived.`,
+  ].filter(Boolean).join(' ');
+  return `This date and every later one (${plural(total, 'date', 'dates')}) are called off. ${parts} Earlier dates stay as they are. You can restore dates one by one later.`;
+}
+
 export default async function EventDetailPage({
   params,
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string }>;
 }) {
   const { slug } = await params;
-  const { error } = await searchParams;
+  const { error, notice } = await searchParams;
   const user = await requireEventAccess();
   const db = await getDb();
   const project = await getProjectBySlug(db, slug);
@@ -98,6 +109,9 @@ export default async function EventDetailPage({
   // "Publish all N dates" only for someone who may publish them all; otherwise the plain Publish.
   const choice = await seriesPublishChoice(db, project, user);
   const seriesDraftCount = choice.canPublishAll ? choice.draftCount : 0;
+  // "Cancel the rest of this series" only for someone who manages every date it would change.
+  const rest = canManage ? await cancelRestChoice(db, project, user) : null;
+  const restDates = rest ? rest.cancelCount + rest.archiveCount : 0;
   const areaNames = [...new Set(bookings.map((b) => areas.find((a) => a.id === b.areaId)?.name ?? b.areaId))];
   // Calendar links carry only title, time, areas and the event page (never an online link).
   const calendarLinks = details && (
@@ -161,6 +175,7 @@ export default async function EventDetailPage({
       <Link href="/events" aria-label="All events" className="glass flex size-11 items-center justify-center rounded-full text-xl md:hidden">←</Link>
       <Link href="/events" className="hidden self-start px-2 py-3 text-[15px] font-medium text-white/85 md:-mt-5 md:ml-8 md:block">← All events</Link>
       {error && <Alert variant="destructive" className="mt-4"><AlertDescription>{error}</AlertDescription></Alert>}
+      {notice && <Alert role="status" className="mt-4"><AlertDescription>{notice}</AlertDescription></Alert>}
 
       <div className="flex min-h-[calc(100svh-15rem)] flex-col justify-end gap-8 md:min-h-[calc(100svh-23rem)] md:flex-row md:items-end md:justify-between md:px-10">
         <div className="flex max-w-[840px] flex-col items-start gap-4 md:gap-[18px]">
@@ -248,6 +263,13 @@ export default async function EventDetailPage({
                 action={cancelEventAction} hidden={{ slug }} variant="destructive"
                 label="Cancel event" title="Cancel this event?" confirmLabel="Cancel event"
                 description={`Everyone signed up (${peopleCount}) gets an e-mail that it's cancelled and their sign-up is cleared. You can restore it later.`}
+              />
+            )}
+            {rest?.canCancel && (
+              <ConfirmSubmit
+                action={cancelRestOfSeriesAction} hidden={{ slug }} variant="destructive"
+                label="Cancel the rest of this series" title="Cancel the rest of this series?" confirmLabel="Cancel the rest"
+                description={restOfSeriesDescription(rest, restDates)}
               />
             )}
             {canManage && allowedNext.includes('archived') && (

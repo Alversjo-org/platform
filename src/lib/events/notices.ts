@@ -1,5 +1,10 @@
 export type EventNoticeInput = { title: string; when: string; eventUrl: string };
 
+/** A member's cancelled series dates (each from `formatSeriesDate`) as one `when` for `cancelledNotice`. */
+export function joinEventDates(dates: string[]): string {
+  return dates.join(', ');
+}
+
 export function cancelledNotice({ title, when }: EventNoticeInput): { subject: string; text: string } {
   return {
     subject: `${title} on ${when} has been cancelled`,

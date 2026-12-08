@@ -14,6 +14,12 @@ import type { EventFormRaw } from '@/lib/events/event-form';
 
 const LEAVE_MESSAGE = 'You have unsaved changes. Leave anyway?';
 
+function savedMessage(state: EventEditState): string {
+  const base = state.published ? ((state.publishedCount ?? 1) > 1 ? `Saved and published ${state.publishedCount} dates` : 'Saved and published') : 'Saved';
+  const n = state.upcomingCount ?? 0;
+  return n > 0 ? `${base}, also on the ${n === 1 ? 'next date' : `next ${n} dates`}` : base;
+}
+
 /** The form's current values as a stable string; empty values are skipped so opening an empty optional section is not a change. */
 function snapshot(form: HTMLFormElement): string {
   const pairs: string[] = [];
@@ -31,6 +37,8 @@ type Props = {
   canManage: boolean;
   /** Draft dates in this event's series (this one included); above 1, Publish becomes "Publish all N dates" / "Only this date". */
   seriesDraftCount?: number;
+  /** Later live dates of this series the user may edit; above 0 the form offers "Also apply to the upcoming dates". */
+  upcomingCount?: number;
   /** Going + waitlist sign-ups: the people a cancellation e-mails. */
   signupCount: number;
   /** The saved event as raw form input. */
@@ -44,7 +52,7 @@ type Props = {
  * The edit page: every content field in one form with one Save (and Publish for drafts, which saves
  * first). Tracks unsaved changes: leaving asks first and the status buttons wait for a save.
  */
-export function EventEditForm({ slug, status, allowedNext, canManage, seriesDraftCount = 0, signupCount, initial, projectGroups, bookings, unbookedAreas }: Props) {
+export function EventEditForm({ slug, status, allowedNext, canManage, seriesDraftCount = 0, upcomingCount = 0, signupCount, initial, projectGroups, bookings, unbookedAreas }: Props) {
   const [state, formAction, pending] = useActionState<EventEditState, FormData>(saveEventAction, {});
   const formRef = useRef<HTMLFormElement>(null);
   const baseline = useRef<string | null>(null);
@@ -184,6 +192,22 @@ export function EventEditForm({ slug, status, allowedNext, canManage, seriesDraf
           </CardContent>
         </Card>
 
+        {upcomingCount > 0 && (
+          // Unticked by default and after each save, so a later edit to this date alone stays the default.
+          <label className="flex min-h-11 items-start gap-3 rounded-xl text-[15px]">
+            <input
+              type="checkbox" name="applyToUpcoming" value="on" className="mt-0.5 size-5 shrink-0"
+              defaultChecked={!!state.errors && source.applyToUpcoming === 'on'}
+            />
+            <span>
+              Also apply to the upcoming dates in this series
+              <span className="block text-sm text-ink-soft">
+                Title, texts, price, notes, online link, capacity and areas go to the {upcomingCount === 1 ? 'next date' : `next ${upcomingCount} dates`}. Their dates and times stay as they are.
+              </span>
+            </span>
+          </label>
+        )}
+
         {state.saved && state.consentUrl && (
           <Alert variant="destructive" role="alert">
             <AlertDescription>
@@ -216,7 +240,7 @@ export function EventEditForm({ slug, status, allowedNext, canManage, seriesDraf
             </fieldset>
           )}
           <p role="status" aria-live="polite" className="text-sm font-medium">
-            {showSaved ? (state.published ? ((state.publishedCount ?? 1) > 1 ? `Saved and published ${state.publishedCount} dates` : 'Saved and published') : 'Saved') : ''}
+            {showSaved ? savedMessage(state) : ''}
           </p>
         </div>
       </form>

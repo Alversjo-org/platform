@@ -11,7 +11,7 @@ import { getEventDetails } from '@/lib/events/details-service';
 import type { EventFormRaw } from '@/lib/events/event-form';
 import { formatEventSpan } from '@/lib/events/format';
 import { listProjectGroups } from '@/lib/project-groups/service';
-import { assertEventPermission, getEventRole, NotAuthorizedError, seriesPublishChoice } from '@/lib/projects/authorization';
+import { assertEventPermission, getEventRole, NotAuthorizedError, seriesPublishChoice, upcomingEditChoice } from '@/lib/projects/authorization';
 import { ALLOWED_TRANSITIONS, getProjectBySlug } from '@/lib/projects/service';
 import { requireEventAccess } from '@/lib/session';
 import { oreToSek } from '@/lib/money';
@@ -43,6 +43,8 @@ export default async function EditEventPage({ params }: { params: Promise<{ slug
   // "Publish all N dates" only for someone who may publish them all; otherwise the plain Publish.
   const choice = await seriesPublishChoice(db, project, user);
   const seriesDraftCount = choice.canPublishAll ? choice.draftCount : 0;
+  // "Also apply to the upcoming dates" only on a series date with later live dates this user may all edit.
+  const upcoming = await upcomingEditChoice(db, project, user);
   const starts = details ? splitStockholmDateAndTime(details.startsAt) : { date: '', time: null };
   const ends = details ? splitStockholmDateAndTime(details.endsAt) : { date: '', time: null };
 
@@ -89,6 +91,7 @@ export default async function EditEventPage({ params }: { params: Promise<{ slug
         allowedNext={ALLOWED_TRANSITIONS[project.status]}
         canManage={canManage}
         seriesDraftCount={seriesDraftCount}
+        upcomingCount={upcoming.canApply ? upcoming.count : 0}
         signupCount={signupCount}
         initial={initial}
         projectGroups={projectGroups}
