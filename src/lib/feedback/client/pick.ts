@@ -22,3 +22,13 @@ function outermostSvg(el: Element): Element | null {
   for (let node: Element | null = el; node; node = node.parentElement) if (node.localName === 'svg') svg = node;
   return svg;
 }
+
+/**
+ * Where a pick lands. A click from the keyboard (Enter or Space on a focused control, `detail` 0)
+ * reports (0,0), so the picked element's centre is used instead.
+ */
+export function pickPoint(click: { detail: number; clientX: number; clientY: number }, el: Element): { x: number; y: number } {
+  if (click.detail !== 0) return { x: click.clientX, y: click.clientY };
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}

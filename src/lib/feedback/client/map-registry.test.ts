@@ -50,6 +50,15 @@ describe('mapPointAt', () => {
 });
 
 describe('mapPinAt', () => {
+  it('is null for a point outside the map, even for an element inside it (a keyboard pick of a control off the map area)', () => {
+    const control = document.createElement('a');
+    const { map, container } = stubMap();
+    container.appendChild(control);
+    cleanups.push(registerFeedbackMap(map));
+    expect(mapPinAt(control, 0, 0)).toBeNull();
+    expect(mapPinAt(control, 200, 100)).not.toBeNull();
+  });
+
   it('gives the container, the coordinate and the clicked feature', () => {
     const icon = document.createElement('div');
     const { map, container } = stubMap([

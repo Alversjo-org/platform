@@ -41,7 +41,7 @@ export function watchFeedbackMaps(listener: (maps: LeafletMap[]) => void): () =>
 export function mapPointAt(clientX: number, clientY: number): { lon: number; lat: number } | null {
   for (const map of maps) {
     const r = map.getContainer().getBoundingClientRect();
-    if (clientX >= r.left && clientX < r.right && clientY >= r.top && clientY < r.bottom) return pointOn(map, r, clientX, clientY);
+    if (inside(r, clientX, clientY)) return pointOn(map, r, clientX, clientY);
   }
   return null;
 }
@@ -56,7 +56,10 @@ export function mapPinAt(target: Element, clientX: number, clientY: number):
   for (const map of maps) {
     const container = map.getContainer();
     if (!container.contains(target)) continue;
-    const point = pointOn(map, container.getBoundingClientRect(), clientX, clientY);
+    // A keyboard pick uses the element's centre, which may lie off the map area: no coordinate then.
+    const r = container.getBoundingClientRect();
+    if (!inside(r, clientX, clientY)) return null;
+    const point = pointOn(map, r, clientX, clientY);
     const feature = clickedFeature(map, target);
     const id = feature?.id;
     return {
@@ -66,6 +69,10 @@ export function mapPinAt(target: Element, clientX: number, clientY: number):
     };
   }
   return null;
+}
+
+function inside(r: DOMRect, x: number, y: number): boolean {
+  return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
 }
 
 function pointOn(map: LeafletMap, r: DOMRect, clientX: number, clientY: number): { lon: number; lat: number } {

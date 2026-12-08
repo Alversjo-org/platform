@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import type { FeedbackAnchor } from '@/db/schema';
 import { buildAnchor } from '@/lib/feedback/client/anchor';
 import { type FeedbackMapPoint, mapPinAt } from '@/lib/feedback/client/map-registry';
-import { pickTarget } from '@/lib/feedback/client/pick';
+import { pickPoint, pickTarget } from '@/lib/feedback/client/pick';
 
 /** A picked pin. `element` is kept only to mark the pin on a screenshot taken later. */
 export type PickedPin = { anchor: FeedbackAnchor; map: FeedbackMapPoint | null; element: Element };
@@ -66,10 +66,13 @@ export function PinMode({ onPick, onCancel }: { onPick: (pin: PickedPin) => void
       e.preventDefault();
       e.stopPropagation();
       if (e.type !== 'click') return;
-      const { clientX: x, clientY: y } = e as MouseEvent;
+      const picked = pickTarget(e.target instanceof Element ? e.target : null);
+      if (!picked) return;
+      const { x, y } = pickPoint(e as MouseEvent, picked);
       const target = resolve(e.target, x, y);
       if (!target) return;
-      if (pointerType === 'touch') {
+      // A keyboard pick (detail 0) is exact: no "Use this" step, whatever the last pointer was.
+      if (pointerType === 'touch' && (e as MouseEvent).detail !== 0) {
         const r = target.el.getBoundingClientRect();
         setSelection({ target, x, y, fx: r.width > 0 ? (x - r.left) / r.width : 0.5, fy: r.height > 0 ? (y - r.top) / r.height : 0.5 });
       } else {
