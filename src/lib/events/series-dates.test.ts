@@ -219,4 +219,59 @@ describe('buildSeriesDates', () => {
     const rule: SeriesRule = { freq: 'monthly', until: '2027-01-31' };
     expect(buildSeriesDates(thu10Dec, rule)).toHaveLength(2);
   });
+
+  it('keeps 19:00 local across the start of summer time on 28 Mar 2027 (UTC+1 before, UTC+2 after)', () => {
+    // Thu 18 Mar 2027 19:00 CET.
+    const dates = buildSeriesDates(
+      { startsAt: new Date('2027-03-18T18:00:00Z'), endsAt: new Date('2027-03-18T20:00:00Z') },
+      { freq: 'weekly', count: 3 },
+    );
+    expect(local(dates).map(([s]) => s)).toEqual(['2027-03-18T19:00', '2027-03-25T19:00', '2027-04-01T19:00']);
+    expect(dates.map((d) => d.startsAt.toISOString())).toEqual([
+      '2027-03-18T18:00:00.000Z', // +01:00
+      '2027-03-25T18:00:00.000Z', // +01:00
+      '2027-04-01T17:00:00.000Z', // +02:00
+    ]);
+  });
+
+  it('keeps a 01:30 local end on the day summer time starts', () => {
+    // Sat 20 Mar 2027 22:00 to Sun 21 Mar 01:30 CET; the next one ends 01:30 CET on 28 Mar, before the jump.
+    const late = { startsAt: new Date('2027-03-20T21:00:00Z'), endsAt: new Date('2027-03-21T00:30:00Z') };
+    const dates = buildSeriesDates(late, { freq: 'weekly', count: 2 });
+    expect(local(dates)).toEqual([
+      ['2027-03-20T22:00', '2027-03-21T01:30'],
+      ['2027-03-27T22:00', '2027-03-28T01:30'],
+    ]);
+    expect(dates[1].endsAt.toISOString()).toBe('2027-03-28T00:30:00.000Z');
+  });
+
+  it('keeps a 01:30 local start on the day summer time ends', () => {
+    // Sun 24 Oct 2027 01:30-01:45 CEST; 31 Oct 01:30 is still CEST (the clocks go back at 03:00).
+    const night = { startsAt: new Date('2027-10-23T23:30:00Z'), endsAt: new Date('2027-10-23T23:45:00Z') };
+    const dates = buildSeriesDates(night, { freq: 'weekly', count: 2 });
+    expect(local(dates)).toEqual([
+      ['2027-10-24T01:30', '2027-10-24T01:45'],
+      ['2027-10-31T01:30', '2027-10-31T01:45'],
+    ]);
+    expect(dates.map((d) => d.startsAt.toISOString())).toEqual(['2027-10-23T23:30:00.000Z', '2027-10-30T23:30:00.000Z']);
+  });
+
+  it.each([
+    ['1st (1st Friday)', '2027-01-01', ['2027-01-01', '2027-02-05', '2027-03-05']],
+    ['7th (1st Thursday)', '2027-01-07', ['2027-01-07', '2027-02-04', '2027-03-04']],
+    ['8th (2nd Friday)', '2027-01-08', ['2027-01-08', '2027-02-12', '2027-03-12']],
+    ['28th (4th Thursday)', '2027-01-28', ['2027-01-28', '2027-02-25', '2027-03-25']],
+  ])('monthly from the %s keeps its weekday of the month', (_label, firstDate, expected) => {
+    const first = { startsAt: new Date(`${firstDate}T18:00:00Z`), endsAt: new Date(`${firstDate}T20:00:00Z`) };
+    const dates = buildSeriesDates(first, { freq: 'monthly', count: 3 });
+    expect(local(dates).map(([s]) => s)).toEqual(expected.map((d) => `${d}T19:00`));
+  });
+
+  it.each([
+    ['Fri 29 Jan 2027', '2027-01-29'],
+    ['Sat 30 Jan 2027', '2027-01-30'],
+  ])('refuses a monthly series from %s (a 5th weekday)', (_label, firstDate) => {
+    const first = { startsAt: new Date(`${firstDate}T18:00:00Z`), endsAt: new Date(`${firstDate}T20:00:00Z`) };
+    expectInvalid(() => buildSeriesDates(first, { freq: 'monthly', count: 3 }), "Monthly repeats can't start on a 5th weekday.");
+  });
 });

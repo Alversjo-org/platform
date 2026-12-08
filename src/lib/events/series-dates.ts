@@ -82,6 +82,10 @@ const compareYmd = (a: Ymd, b: Ymd) => formatYmd(a).localeCompare(formatYmd(b));
  * "More than 6 months after" means after the Stockholm calendar day first date + 6 calendar months (same
  * day of month, clamped to the month's last day): from 10 Dec 2026 a date on 10 Jun 2027 is allowed,
  * 11 Jun 2027 is not. Rules that break a limit are refused, never silently shortened.
+ *
+ * A local time that doesn't exist on a given date (02:00-02:59 on the spring clock-change day) is shifted
+ * forward by the hour (02:30 becomes 03:30); one that occurs twice (02:00-02:59 on the autumn clock-change
+ * day) is its first occurrence, in summer time. Both follow `stockholmWallClockToUtc`.
  */
 export function buildSeriesDates(first: { startsAt: Date; endsAt: Date }, rule: SeriesRule): { startsAt: Date; endsAt: Date }[] {
   const start = splitStockholmDateAndTime(first.startsAt);
