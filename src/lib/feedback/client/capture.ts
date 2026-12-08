@@ -1,4 +1,4 @@
-import { snapdom, type CaptureMeta } from '@zumer/snapdom';
+import { snapdom, type CaptureMeta, type SnapdomPlugin } from '@zumer/snapdom';
 import { encodeCanvas } from './encode';
 import { isMasked, maskedElements } from './mask';
 
@@ -6,6 +6,19 @@ const MAX_WIDTH = 1920;
 const MASK_COLOUR = '#9ca3af';
 
 type Box = { x: number; y: number; w: number; h: number };
+
+/**
+ * Photo backdrops are `fixed -z-10` children of body. On the page they paint above the canvas
+ * background, but in snapdom's clone body becomes an ordinary element with its own background,
+ * and without a stacking context of its own the negative-z backdrop paints behind it (the photo
+ * comes out as a pale plain background). Isolating the clone root keeps it in front.
+ */
+const isolateRoot: SnapdomPlugin = {
+  name: 'isolate-root',
+  afterClone(context) {
+    if (context.clone instanceof HTMLElement) context.clone.style.isolation = 'isolate';
+  },
+};
 
 /**
  * Screenshot of what the user sees (the viewport, at CSS-pixel size, at most 1920 wide).
@@ -28,6 +41,7 @@ export async function capturePage(opts: { waitForTiles?: number } = {}): Promise
     exclude: isMasked,
     excludeMode: 'hide',
     backgroundColor: '#ffffff',
+    plugins: [isolateRoot],
   });
   const after = maskedElements(document).map(pageBox);
   const boxes = [...before, ...after].filter((b) => b.w > 0 && b.h > 0);
