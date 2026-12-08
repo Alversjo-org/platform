@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { AppShell } from '@/components/app-shell';
 import { Backdrop } from '@/components/backdrop';
 import { ConfirmSubmit } from '@/components/events/confirm-submit';
+import { SeriesPublishChoice } from '@/components/events/series-publish-choice';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -20,13 +21,13 @@ import { countActiveSignups, listReinvitable } from '@/lib/events/cancellation';
 import { listSignups } from '@/lib/events/signup-service';
 import { oreToSek } from '@/lib/money';
 import { ALLOWED_TRANSITIONS, getProjectBySlug } from '@/lib/projects/service';
-import { canViewEvent, getEventRole } from '@/lib/projects/authorization';
+import { canViewEvent, getEventRole, listVisibleSeriesDates } from '@/lib/projects/authorization';
 import { canSeeMember, visibleName } from '@/lib/members/privacy';
 import { getOrCreateIcalToken } from '@/lib/members/service';
 import { requireEventAccess } from '@/lib/session';
 import { cn } from 'cn';
 import {
-  archiveEventAction, cancelEventAction, cancelSignupAction, closeEventAction, duplicateEventAction, publishAction, reinviteAction, reopenEventAction,
+  archiveEventAction, cancelEventAction, cancelSignupAction, closeEventAction, duplicateEventAction, publishAction, publishSeriesAction, reinviteAction, reopenEventAction,
   restoreEventAction, signUpAction,
 } from './actions';
 
@@ -92,6 +93,12 @@ export default async function EventDetailPage({
   const allowedNext = ALLOWED_TRANSITIONS[project.status];
   const signupCount = canManage && allowedNext.includes('cancelled') ? await countActiveSignups(db, project.id) : 0;
   const peopleCount = `${signupCount} ${signupCount === 1 ? 'person' : 'people'}`;
+  // Only the other dates this viewer may see (drafts to organisers, cancelled/archived to managers).
+  const otherDates = await listVisibleSeriesDates(db, project, user);
+  // "Publish all N dates": N counts the series' draft dates, this one included (all are visible to a lead).
+  const seriesDraftCount = canManage && project.status === 'draft'
+    ? otherDates.filter((d) => d.project.status === 'draft').length + 1
+    : 0;
   const areaNames = [...new Set(bookings.map((b) => areas.find((a) => a.id === b.areaId)?.name ?? b.areaId))];
   // Calendar links carry only title, time, areas and the event page (never an online link).
   const calendarLinks = details && (
@@ -192,6 +199,26 @@ export default async function EventDetailPage({
         </section>
       )}
 
+      {otherDates.length > 0 && (
+        <section aria-labelledby="series-heading" className="glass mt-6 flex flex-col gap-3 rounded-[28px] p-6 md:mx-10 md:p-8">
+          <h2 id="series-heading" className="font-serif text-xl font-bold">
+            Part of a series: {otherDates.length} more {otherDates.length === 1 ? 'date' : 'dates'}
+          </h2>
+          <ul className="flex flex-col">
+            {otherDates.map(({ project: date, details: d }) => (
+              <li key={date.id}>
+                <Link href={`/events/${date.slug}`} className="flex min-h-11 items-center justify-between gap-3 rounded-xl px-2 py-2 text-[15px] font-medium hover:bg-white/10">
+                  <span className="tabular">{formatEventSpan(d.startsAt, d.endsAt)}</span>
+                  {date.status !== 'published' && (
+                    <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">{STATUS_LABEL[date.status] ?? date.status}</span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {(isOrganiser || canManage) && (
         <section className="glass mt-6 flex flex-col gap-4 rounded-[28px] p-6 md:mx-10 md:p-8">
           <h2 className="font-serif text-xl font-bold">Organise</h2>
@@ -199,7 +226,9 @@ export default async function EventDetailPage({
             {isOrganiser && <Button variant="outline" nativeButton={false} render={<Link href={`/events/${slug}/edit`} />}>Edit</Button>}
             {isOrganiser && <form action={duplicateEventAction}><input type="hidden" name="slug" value={slug} /><Button type="submit" variant="outline">Duplicate as new event</Button></form>}
             {isOrganiser && <Button variant="outline" nativeButton={false} render={<a href={`/events/${slug}/signups.csv`} />}>Export sign-ups (CSV)</Button>}
-            {canManage && project.status === 'draft' && allowedNext.includes('published') && <form action={publishAction}><input type="hidden" name="slug" value={slug} /><Button type="submit" className="min-h-11">Publish</Button></form>}
+            {canManage && project.status === 'draft' && allowedNext.includes('published') && (seriesDraftCount > 1
+              ? <SeriesPublishChoice slug={slug} draftCount={seriesDraftCount} publishAll={publishSeriesAction} publishOne={publishAction} />
+              : <form action={publishAction}><input type="hidden" name="slug" value={slug} /><Button type="submit" className="min-h-11">Publish</Button></form>)}
             {canManage && project.status === 'closed' && allowedNext.includes('published') && <form action={reopenEventAction}><input type="hidden" name="slug" value={slug} /><Button type="submit" className="min-h-11">Reopen sign-ups</Button></form>}
             {canManage && allowedNext.includes('draft') && (
               <ConfirmSubmit

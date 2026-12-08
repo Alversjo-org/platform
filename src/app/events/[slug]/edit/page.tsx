@@ -12,7 +12,7 @@ import type { EventFormRaw } from '@/lib/events/event-form';
 import { formatEventSpan } from '@/lib/events/format';
 import { listProjectGroups } from '@/lib/project-groups/service';
 import { assertEventPermission, getEventRole, NotAuthorizedError } from '@/lib/projects/authorization';
-import { ALLOWED_TRANSITIONS, getProjectBySlug } from '@/lib/projects/service';
+import { ALLOWED_TRANSITIONS, getProjectBySlug, listSeriesDates } from '@/lib/projects/service';
 import { requireEventAccess } from '@/lib/session';
 import { oreToSek } from '@/lib/money';
 import { splitStockholmDateAndTime, utcToStockholmWallClock } from '@/lib/timezone';
@@ -40,6 +40,10 @@ export default async function EditEventPage({ params }: { params: Promise<{ slug
   const [details, bookings, areas, projectGroups, signupCount] = await Promise.all([
     getEventDetails(db, project.id), listEventAreas(db, project.id), listAreas(db), listProjectGroups(db), countActiveSignups(db, project.id),
   ]);
+  // A draft series date offers "Publish all N dates", N = the series' draft dates (this one included).
+  const seriesDraftCount = canManage && project.status === 'draft' && project.seriesId
+    ? (await listSeriesDates(db, project.seriesId)).filter((d) => d.project.status === 'draft').length
+    : 0;
   const starts = details ? splitStockholmDateAndTime(details.startsAt) : { date: '', time: null };
   const ends = details ? splitStockholmDateAndTime(details.endsAt) : { date: '', time: null };
 
@@ -85,6 +89,7 @@ export default async function EditEventPage({ params }: { params: Promise<{ slug
         status={project.status}
         allowedNext={ALLOWED_TRANSITIONS[project.status]}
         canManage={canManage}
+        seriesDraftCount={seriesDraftCount}
         signupCount={signupCount}
         initial={initial}
         projectGroups={projectGroups}

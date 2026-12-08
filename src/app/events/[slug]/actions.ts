@@ -11,9 +11,9 @@ import { formatEventSpan } from '@/lib/events/format';
 import { loadEventOrNotFound } from '@/lib/events/load-event';
 import { backOnNotice, cancelledNotice } from '@/lib/events/notices';
 import { cancelSignup, signUp, SignupNotOpenError } from '@/lib/events/signup-service';
-import { assertEventPermission, NotAuthorizedError } from '@/lib/projects/authorization';
+import { assertCanPublishSeries, assertEventPermission, NotAuthorizedError } from '@/lib/projects/authorization';
 import {
-  duplicateEvent, EventCreationBlockedError, getProjectBySlug, IncompleteEventError, InvalidTransitionError, transitionStatus,
+  duplicateEvent, EventCreationBlockedError, getProjectBySlug, IncompleteEventError, InvalidTransitionError, publishSeries, transitionStatus,
 } from '@/lib/projects/service';
 import { requireEventAccess, requirePublicMember } from '@/lib/session';
 import type { ProjectStatus } from '@/db/schema';
@@ -94,6 +94,35 @@ export async function publishAction(formData: FormData) {
   const slug = String(formData.get('slug'));
   await requirePublicMember(await requireEventAccess(), 'events', `/events/${slug}`); // publishing puts your name behind the event
   await transition(slug, 'published');
+}
+
+/**
+ * "Publish all N dates" on a series date's page: a public member with manage on this date and on
+ * every other draft date of the series publishes all draft dates in one transaction.
+ */
+export async function publishSeriesAction(formData: FormData) {
+  const slug = String(formData.get('slug'));
+  const user = await requireEventAccess();
+  await requirePublicMember(user, 'events', `/events/${slug}`); // publishing puts your name behind the events
+  const db = await getDb();
+  const project = await loadEventOrNotFound(db, slug);
+  const seriesId = project.seriesId;
+  if (!seriesId) redirect(`/events/${slug}?error=${encodeURIComponent('This event is not part of a series.')}`);
+  try {
+    await assertEventPermission(db, project.id, user, 'manage');
+    if (project.status !== 'draft') throw new InvalidTransitionError(project.status, 'published');
+    await assertCanPublishSeries(db, seriesId, user);
+    await publishSeries(db, { seriesId, actorUserId: user.id });
+  } catch (e) {
+    if (e instanceof NotAuthorizedError) {
+      redirect(`/events/${slug}?error=${encodeURIComponent('You can only publish all dates if you lead every draft date in this series. Nothing was published.')}`);
+    }
+    if (e instanceof InvalidTransitionError || e instanceof IncompleteEventError) redirect(`/events/${slug}?error=${encodeURIComponent(e.message)}`);
+    throw e;
+  }
+  revalidatePath('/events/[slug]', 'page');
+  revalidatePath('/events');
+  redirect(`/events/${slug}`);
 }
 async function eventNoticeInput(db: Awaited<ReturnType<typeof getDb>>, project: { id: string; title: string }, slug: string) {
   const details = await getEventDetails(db, project.id);

@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
 import type { EventFormValues } from '@/lib/events/event-form';
 import { InvalidSeriesError, type SeriesRule } from '@/lib/events/series-dates';
-import { createEventSeries, EventCreationBlockedError } from './service';
+import { submitEventForm } from '@/lib/events/save-event';
+import type { SessionUser } from '@/lib/session';
+import { assertCanPublishSeries, listVisibleSeriesDates, NotAuthorizedError } from './authorization';
+import { createEventSeries, EventCreationBlockedError, IncompleteEventError, listSeriesDates, publishSeries, transitionStatus } from './service';
 
 // Thursday 10 Dec 2026, 19:00-21:00 Stockholm (CET, UTC+1).
 function values(overrides: Partial<EventFormValues> = {}): EventFormValues {
@@ -119,5 +122,168 @@ describe('createEventSeries', () => {
     const second = await createEventSeries(db, { ownerUserId: 'u1', values: values({ areaIds: [], repeat: rule }), rule });
     expect(second.map((p) => p.slug)).toEqual(['knitting-evening-2026-12-10-2', 'knitting-evening-2026-12-17-2']);
     expect(await db.select().from(schema.eventSeries)).toHaveLength(2);
+  });
+});
+
+describe('publishing and listing a series', () => {
+  let db: Db;
+  const u1: SessionUser = { id: 'u1', email: 'u1@example.org', roles: [] };
+  const u2: SessionUser = { id: 'u2', email: 'u2@example.org', roles: [] };
+  const stranger: SessionUser = { id: 'stranger', email: 'stranger@example.org', roles: [] };
+  const admin: SessionUser = { id: 'admin', email: 'admin@example.org', roles: ['admin'] };
+
+  beforeEach(async () => {
+    db = await createDb('pglite://memory');
+    await db.insert(schema.user).values([
+      { id: 'u1', email: 'u1@example.org' }, { id: 'u2', email: 'u2@example.org' },
+      { id: 'stranger', email: 'stranger@example.org' }, { id: 'admin', email: 'admin@example.org' },
+    ]);
+    await db.insert(schema.area).values({ id: 'a1', name: 'Kitchen' });
+  });
+
+  async function series(count: number) {
+    const rule: SeriesRule = { freq: 'weekly', count };
+    const created = await createEventSeries(db, { ownerUserId: 'u1', values: values({ areaIds: [], repeat: rule }), rule });
+    return { seriesId: created[0].seriesId!, dates: created };
+  }
+  async function statusOf(id: string) {
+    const [row] = await db.select().from(schema.project).where(eq(schema.project.id, id));
+    return row;
+  }
+  async function statusChanges() {
+    return (await db.select().from(schema.decisionLog)).filter((r) => r.action === 'status_change');
+  }
+
+  it('publishSeries publishes every draft of a 4-date series and leaves an archived date alone', async () => {
+    const { seriesId, dates } = await series(4);
+    await transitionStatus(db, { projectId: dates[2].id, to: 'archived', actorUserId: 'u1' });
+    const before = (await statusChanges()).length;
+
+    const published = await publishSeries(db, { seriesId, actorUserId: 'u1' });
+
+    expect(published.map((p) => p.id)).toEqual([dates[0].id, dates[1].id, dates[3].id]);
+    expect(published.every((p) => p.status === 'published' && p.publishedAt instanceof Date)).toBe(true);
+    expect((await statusOf(dates[2].id)).status).toBe('archived');
+    expect((await statusOf(dates[2].id)).publishedAt).toBeNull();
+    for (const i of [0, 1, 3]) expect((await statusOf(dates[i].id)).status).toBe('published');
+    const changes = (await statusChanges()).filter((c) => JSON.parse(c.diff).to === 'published');
+    expect(changes).toHaveLength(3);
+    expect((await statusChanges()).length - before).toBe(3);
+    expect(changes.map((c) => c.entityId).sort()).toEqual([dates[0].id, dates[1].id, dates[3].id].sort());
+    for (const c of changes) {
+      expect(c.actorUserId).toBe('u1');
+      expect(JSON.parse(c.diff)).toEqual({ from: 'draft', to: 'published' });
+    }
+  });
+
+  it('publishSeries leaves already published dates (and their publishedAt) untouched', async () => {
+    const { seriesId, dates } = await series(2);
+    const first = await transitionStatus(db, { projectId: dates[0].id, to: 'published', actorUserId: 'u1' });
+    const published = await publishSeries(db, { seriesId, actorUserId: 'u1' });
+    expect(published.map((p) => p.id)).toEqual([dates[1].id]);
+    expect((await statusOf(dates[0].id)).publishedAt).toEqual(first.publishedAt);
+  });
+
+  it('publishSeries publishes nothing when one draft date cannot be published', async () => {
+    const { seriesId, dates } = await series(4);
+    await db.delete(schema.eventDetails).where(eq(schema.eventDetails.projectId, dates[2].id));
+    const before = (await statusChanges()).length;
+
+    await expect(publishSeries(db, { seriesId, actorUserId: 'u1' })).rejects.toBeInstanceOf(IncompleteEventError);
+
+    for (const d of dates) expect(await statusOf(d.id)).toMatchObject({ status: 'draft', publishedAt: null });
+    expect(await statusChanges()).toHaveLength(before);
+  });
+
+  it('listSeriesDates returns every date with its details, ordered by seriesIndex', async () => {
+    const { seriesId, dates } = await series(3);
+    // Reverse the positions so insertion order and index order differ.
+    for (const [i, d] of dates.entries()) {
+      await db.update(schema.project).set({ seriesIndex: 3 - i }).where(eq(schema.project.id, d.id));
+    }
+    const listed = await listSeriesDates(db, seriesId);
+    expect(listed.map((r) => r.project.id)).toEqual([dates[2].id, dates[1].id, dates[0].id]);
+    expect(listed.map((r) => r.details.projectId)).toEqual([dates[2].id, dates[1].id, dates[0].id]);
+    expect(await listSeriesDates(db, 'no-such-series')).toEqual([]);
+  });
+
+  it('assertCanPublishSeries refuses an actor who does not lead every draft date', async () => {
+    const { seriesId, dates } = await series(3);
+    await db.insert(schema.projectMember).values([
+      { projectId: dates[0].id, userId: 'u2', role: 'lead' }, { projectId: dates[1].id, userId: 'u2', role: 'lead' },
+      { projectId: dates[2].id, userId: 'u2', role: 'cocreator' },
+    ]);
+    await expect(assertCanPublishSeries(db, seriesId, u1)).resolves.toBeUndefined();
+    await expect(assertCanPublishSeries(db, seriesId, admin)).resolves.toBeUndefined();
+    await expect(assertCanPublishSeries(db, seriesId, u2)).rejects.toBeInstanceOf(NotAuthorizedError);
+    await expect(assertCanPublishSeries(db, seriesId, stranger)).rejects.toBeInstanceOf(NotAuthorizedError);
+    // Only draft dates count: once the date u2 does not lead is published, u2 may publish the rest.
+    await transitionStatus(db, { projectId: dates[2].id, to: 'published', actorUserId: 'u1' });
+    await expect(assertCanPublishSeries(db, seriesId, u2)).resolves.toBeUndefined();
+  });
+
+  it('submitEventForm publishSeries by a public member saves this date, then publishes every draft date', async () => {
+    const { dates } = await series(3);
+    const v = values({ areaIds: [], title: 'Knitting night' });
+    v.details = { ...v.details, startsAt: new Date('2026-12-17T18:00:00Z'), endsAt: new Date('2026-12-17T20:00:00Z') };
+    const res = await submitEventForm(db, { projectId: dates[1].id, values: v, actorUserId: 'u1', intent: 'publishSeries', isPublicMember: true });
+    expect(res).toMatchObject({ published: true, publishedCount: 3, needsConsent: false });
+    expect(await statusOf(dates[1].id)).toMatchObject({ status: 'published', title: 'Knitting night' });
+    expect(await statusOf(dates[0].id)).toMatchObject({ status: 'published', title: 'Knitting evening' });
+    expect((await statusOf(dates[2].id)).status).toBe('published');
+  });
+
+  it('submitEventForm publishSeries by a private member saves this date but publishes nothing', async () => {
+    const { dates } = await series(3);
+    const v = values({ areaIds: [], title: 'Knitting night' });
+    v.details = { ...v.details, startsAt: new Date('2026-12-17T18:00:00Z'), endsAt: new Date('2026-12-17T20:00:00Z') };
+    const res = await submitEventForm(db, { projectId: dates[1].id, values: v, actorUserId: 'u1', intent: 'publishSeries', isPublicMember: false });
+    expect(res).toMatchObject({ published: false, needsConsent: true });
+    expect(await statusOf(dates[1].id)).toMatchObject({ status: 'draft', title: 'Knitting night' });
+    for (const d of dates) expect((await statusOf(d.id)).status).toBe('draft');
+  });
+
+  it('submitEventForm publishSeries on a one-off event changes nothing', async () => {
+    const [p] = await db.insert(schema.project).values({ id: 'solo', slug: 'solo', title: 'Solo', kind: 'event', ownerUserId: 'u1' }).returning();
+    await expect(submitEventForm(db, { projectId: p.id, values: values({ areaIds: [] }), actorUserId: 'u1', intent: 'publishSeries', isPublicMember: true }))
+      .rejects.toThrow(/not part of a series/);
+    expect(await statusOf('solo')).toMatchObject({ status: 'draft', title: 'Solo' });
+  });
+
+  describe('listVisibleSeriesDates', () => {
+    // Dates: 1 published (the page being viewed), 2 draft, 3 cancelled, 4 archived, 5 closed.
+    async function mixed() {
+      const { dates } = await series(5);
+      const to = (i: number, s: 'published' | 'cancelled' | 'archived' | 'closed') => transitionStatus(db, { projectId: dates[i].id, to: s, actorUserId: 'u1' });
+      await to(0, 'published');
+      await to(2, 'published'); await to(2, 'cancelled');
+      await to(3, 'archived');
+      await to(4, 'published'); await to(4, 'closed');
+      await db.insert(schema.projectMember).values(dates.map((d) => ({ projectId: d.id, userId: 'u2', role: 'cocreator' as const })));
+      return dates;
+    }
+    const ids = (rows: { project: { id: string } }[]) => rows.map((r) => r.project.id);
+
+    it('shows a member who is not an organiser only the published and closed other dates', async () => {
+      const dates = await mixed();
+      expect(ids(await listVisibleSeriesDates(db, dates[0], stranger))).toEqual([dates[4].id]);
+    });
+
+    it('shows a co-organiser drafts too, but not cancelled or archived dates', async () => {
+      const dates = await mixed();
+      expect(ids(await listVisibleSeriesDates(db, dates[0], u2))).toEqual([dates[1].id, dates[4].id]);
+    });
+
+    it('shows a lead and an admin every other date, never the one being viewed', async () => {
+      const dates = await mixed();
+      const others = [dates[1].id, dates[2].id, dates[3].id, dates[4].id];
+      expect(ids(await listVisibleSeriesDates(db, dates[0], u1))).toEqual(others);
+      expect(ids(await listVisibleSeriesDates(db, dates[0], admin))).toEqual(others);
+    });
+
+    it('is empty for a one-off event', async () => {
+      const [p] = await db.insert(schema.project).values({ id: 'solo', slug: 'solo', title: 'Solo', kind: 'event', ownerUserId: 'u1' }).returning();
+      expect(await listVisibleSeriesDates(db, p, u1)).toEqual([]);
+    });
   });
 });

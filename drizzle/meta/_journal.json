@@ -190,6 +190,13 @@
       "when": 1796719303875,
       "tag": "0026_event_series",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796720165021,
+      "tag": "0027_project_series_index",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import type { EventDetails, Project, ProjectStatus } from '@/db/schema';
 import { bookEventAreas } from '@/lib/areas/booking-service';
@@ -234,3 +234,38 @@ export async function transitionStatus(db: Db, input: { projectId: string; to: P
   return row;
 }
 
+
+/** Every date of a series with its details, in series order (by `seriesIndex`). Empty for an unknown series. */
+export async function listSeriesDates(db: Db, seriesId: string): Promise<{ project: Project; details: EventDetails }[]> {
+  return db.select({ project: schema.project, details: schema.eventDetails })
+    .from(schema.project)
+    .innerJoin(schema.eventDetails, eq(schema.eventDetails.projectId, schema.project.id))
+    .where(eq(schema.project.seriesId, seriesId))
+    .orderBy(asc(schema.project.seriesIndex), asc(schema.eventDetails.startsAt));
+}
+
+/**
+ * "Publish all dates": publishes every `draft` date of a series in one transaction, each through
+ * `transitionStatus` (same rules, publishedAt and decision-log entry as a single publish). Other
+ * statuses are left as they are. If any draft date cannot be published the whole thing rolls back
+ * and the typed error (IncompleteEventError / InvalidTransitionError) propagates. Callers own the
+ * permission and consent checks (see `assertCanPublishSeries`). Returns the published dates in order.
+ */
+export async function publishSeries(db: Db, input: { seriesId: string; actorUserId: string }): Promise<Project[]> {
+  return db.transaction(async (tx) => {
+    const txDb = tx as unknown as Db;
+    const drafts = await txDb.select().from(schema.project)
+      .where(and(eq(schema.project.seriesId, input.seriesId), eq(schema.project.status, 'draft')))
+      .orderBy(asc(schema.project.seriesIndex));
+    const published: Project[] = [];
+    for (const draft of drafts) {
+      try {
+        published.push(await transitionStatus(txDb, { projectId: draft.id, to: 'published', actorUserId: input.actorUserId }));
+      } catch (e) {
+        if (e instanceof IncompleteEventError) throw new IncompleteEventError(`the date ${draft.slug} is missing event details, so no date was published`);
+        throw e;
+      }
+    }
+    return published;
+  });
+}

@@ -29,6 +29,8 @@ type Props = {
   status: ProjectStatus;
   allowedNext: ProjectStatus[];
   canManage: boolean;
+  /** Draft dates in this event's series (this one included); above 1, Publish becomes "Publish all N dates" / "Only this date". */
+  seriesDraftCount?: number;
   /** Going + waitlist sign-ups: the people a cancellation e-mails. */
   signupCount: number;
   /** The saved event as raw form input. */
@@ -42,7 +44,7 @@ type Props = {
  * The edit page: every content field in one form with one Save (and Publish for drafts, which saves
  * first). Tracks unsaved changes: leaving asks first and the status buttons wait for a save.
  */
-export function EventEditForm({ slug, status, allowedNext, canManage, signupCount, initial, projectGroups, bookings, unbookedAreas }: Props) {
+export function EventEditForm({ slug, status, allowedNext, canManage, seriesDraftCount = 0, signupCount, initial, projectGroups, bookings, unbookedAreas }: Props) {
   const [state, formAction, pending] = useActionState<EventEditState, FormData>(saveEventAction, {});
   const formRef = useRef<HTMLFormElement>(null);
   const baseline = useRef<string | null>(null);
@@ -196,13 +198,25 @@ export function EventEditForm({ slug, status, allowedNext, canManage, signupCoun
           <Button type="submit" name="intent" value="save" size="lg" className="min-h-11 w-full sm:w-auto" disabled={pending}>
             {pending ? 'Saving…' : 'Save'}
           </Button>
-          {canManage && status === 'draft' && (
+          {canManage && status === 'draft' && seriesDraftCount <= 1 && (
             <Button type="submit" name="intent" value="publish" size="lg" variant="outline" className="min-h-11 w-full sm:w-auto" disabled={pending}>
               Publish
             </Button>
           )}
+          {canManage && status === 'draft' && seriesDraftCount > 1 && (
+            // A series date: publishing all draft dates is the default, this date alone the alternative. Both save the form first.
+            <fieldset className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+              <legend className="sr-only">Publish this series</legend>
+              <Button type="submit" name="intent" value="publishSeries" size="lg" variant="outline" className="min-h-11 w-full sm:w-auto" disabled={pending}>
+                Publish all {seriesDraftCount} dates
+              </Button>
+              <Button type="submit" name="intent" value="publish" size="lg" variant="ghost" className="min-h-11 w-full sm:w-auto" disabled={pending}>
+                Only this date
+              </Button>
+            </fieldset>
+          )}
           <p role="status" aria-live="polite" className="text-sm font-medium">
-            {showSaved ? (state.published ? 'Saved and published' : 'Saved') : ''}
+            {showSaved ? (state.published ? ((state.publishedCount ?? 1) > 1 ? `Saved and published ${state.publishedCount} dates` : 'Saved and published') : 'Saved') : ''}
           </p>
         </div>
       </form>

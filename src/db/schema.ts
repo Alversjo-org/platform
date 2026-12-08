@@ -160,10 +160,12 @@ export const project = pgTable('project', {
   publishedAt: timestamp('published_at'), // set once, on draft->published; drives the signup-window default (spec §5: "open from publishing until the start")
   projectGroupId: text('project_group_id').references((): AnyPgColumn => projectGroup.id),
   seriesId: text('series_id').references(() => eventSeries.id, { onDelete: 'set null' }), // null = a one-off event
-  seriesIndex: integer('series_index'), // 1-based position in the series; null iff seriesId is null
+  // 1-based position in the series, set together with seriesId. Not cleared if the series row is
+  // deleted (seriesId becomes null), so a one-off event may still carry an old index: check seriesId.
+  seriesIndex: integer('series_index'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
-});
+}, (t) => [index('project_series_idx').on(t.seriesId)]);
 
 export const projectMember = pgTable('project_member', {
   projectId: text('project_id').notNull().references(() => project.id, { onDelete: 'cascade' }),
