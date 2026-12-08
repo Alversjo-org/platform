@@ -77,12 +77,10 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
   const afterClose = useRef<(() => void) | null>(null);
   const ids = useId();
 
-  const replaceShot = useCallback((next: Shot | null) => {
-    setShot((prev) => {
-      if (prev && prev !== next) URL.revokeObjectURL(prev.url);
-      return next;
-    });
-  }, []);
+  // Each screenshot's blob URL lives exactly as long as that screenshot: it is revoked when a new
+  // capture or Remove/Send replaces it, or on unmount, but not when only its shapes change.
+  const shotUrl = shot?.url;
+  useEffect(() => (shotUrl ? () => URL.revokeObjectURL(shotUrl) : undefined), [shotUrl]);
 
   const openFeedback = useCallback((trigger?: HTMLElement | null) => {
     triggerRef.current = trigger ?? null;
@@ -115,7 +113,7 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
     await nextFrame();
     try {
       const raw = await capturePage();
-      replaceShot({ raw, url: URL.createObjectURL(raw), shapes: [], path: pathname });
+      setShot({ raw, url: URL.createObjectURL(raw), shapes: [], path: pathname });
     } catch (e) {
       console.error('Feedback screenshot failed', e);
       setNotice(CAPTURE_FAILED);
@@ -143,7 +141,7 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
       }
       setKind(null);
       setBody('');
-      replaceShot(null);
+      setShot(null);
       setNotice(null);
       setSent(true);
     } catch (err) {
@@ -216,8 +214,8 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
                 <ScreenshotEditor
                   src={pageShot.url}
                   shapes={pageShot.shapes}
-                  onShapesChange={(shapes) => replaceShot({ ...pageShot, shapes })}
-                  onRemove={() => replaceShot(null)}
+                  onShapesChange={(shapes) => setShot({ ...pageShot, shapes })}
+                  onRemove={() => setShot(null)}
                   disabled={sending}
                 />
               ) : (
