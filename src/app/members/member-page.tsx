@@ -65,7 +65,7 @@ export function MemberPage({ member, roles, canManageRoles, canChangeAdminRoles,
       </div>
       {error && <Alert variant="destructive" className="mt-4"><AlertDescription>{error}</AlertDescription></Alert>}
 
-      <form id="member-form" action={updateMemberAction} className="mt-8 grid gap-6 md:grid-cols-[1fr_520px] md:items-start">
+      <form id="member-form" data-feedback-anchor="form-member-form" action={updateMemberAction} className="mt-8 grid gap-6 md:grid-cols-[1fr_520px] md:items-start">
         <input type="hidden" name="id" value={member.id} />
         <div className="flex flex-col gap-6">
           <section className="glass flex flex-col gap-5 rounded-[32px] p-6 md:p-8">

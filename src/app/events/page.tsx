@@ -35,6 +35,7 @@ function EventRow({ event, past = false }: { event: EventSummary; past?: boolean
   return (
     <Link
       href={`/events/${event.slug}`}
+      data-feedback-anchor={`event-${event.slug}`}
       className="glass flex items-center gap-4 rounded-[24px] py-3 pr-5 pl-3 transition-colors hover:bg-night/60 md:gap-5 md:rounded-[30px] md:py-3.5 md:pr-6 md:pl-3.5"
     >
       <DateBlob date={event.startsAt} variant={past ? 'muted' : 'lantern'} />
@@ -107,7 +108,7 @@ export default async function EventsPage() {
             <>
               <Label>Your drafts</Label>
               {drafts.map((e) => (
-                <div key={e.slug} className="glass flex items-center gap-4 rounded-[24px] py-3 pr-3 pl-3 md:gap-5 md:rounded-[30px] md:py-3.5 md:pr-6 md:pl-3.5">
+                <div key={e.slug} data-feedback-anchor={`event-${e.slug}`} className="glass flex items-center gap-4 rounded-[24px] py-3 pr-3 pl-3 md:gap-5 md:rounded-[30px] md:py-3.5 md:pr-6 md:pl-3.5">
                   <DateBlob date={e.startsAt} variant="muted" />
                   <Link href={`/events/${e.slug}`} className="min-w-0 flex-1">
                     <div className="flex min-w-0 items-center gap-2">
@@ -123,7 +124,7 @@ export default async function EventsPage() {
                 </div>
               ))}
               {undated.map((p) => (
-                <Link key={p.id} href={`/events/${p.slug}/edit`} className="glass flex items-center gap-4 rounded-[24px] p-4 md:rounded-[30px]">
+                <Link key={p.id} href={`/events/${p.slug}/edit`} data-feedback-anchor={`event-${p.slug}`} className="glass flex items-center gap-4 rounded-[24px] p-4 md:rounded-[30px]">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-lg font-semibold">{p.title}</p>
                     <p className="text-sm text-sun">Draft · add a date to publish it</p>
@@ -154,7 +155,7 @@ export default async function EventsPage() {
               </summary>
               <div className="mt-2 flex flex-col gap-3">
                 {hidden.map(({ project, details }) => (
-                  <div key={project.id} className="glass flex flex-wrap items-center gap-3 rounded-[24px] p-3 pl-5 md:rounded-[30px]">
+                  <div key={project.id} data-feedback-anchor={`event-${project.slug}`} className="glass flex flex-wrap items-center gap-3 rounded-[24px] p-3 pl-5 md:rounded-[30px]">
                     <Link href={`/events/${project.slug}`} className="min-w-0 flex-1 basis-40">
                       <p className="truncate text-[17px] font-semibold">{project.title}</p>
                       <p className="text-sm text-white/70">

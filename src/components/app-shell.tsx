@@ -130,7 +130,7 @@ export async function AppShell({ user, children, theme = 'light', backdrop, clas
             <form id="sign-out" action={signOutAction} hidden />
           </div>
         </header>
-        <main className={cn('mx-auto w-full max-w-[1440px] flex-1 px-4 pt-14 pb-28 md:px-10 md:pt-11 md:pb-16', className)}>
+        <main data-feedback-anchor="main" className={cn('mx-auto w-full max-w-[1440px] flex-1 px-4 pt-14 pb-28 md:px-10 md:pt-11 md:pb-16', className)}>
           {children}
         </main>
         {tabBar && <TabBar items={paid ? PAID_TABS : UNPAID_TABS} />}

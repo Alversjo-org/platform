@@ -37,7 +37,7 @@ export default async function WikiPageView({ params }: { params: Promise<{ slug:
           {crumbs.map((c) => <span key={c.id}><Link href={`/wiki/${c.slug}`} className="hover:underline">{c.title}</Link> / </span>)}
         </p>
       )}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <div data-feedback-anchor="wiki-header" className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">{page.title}</h1>
         <div className="flex items-center gap-2">
           <Button nativeButton={false} size="sm" variant="ghost" render={<Link href={`/wiki/${page.slug}/history`} />}>History</Button>

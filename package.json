@@ -27,6 +27,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@electric-sql/pglite": "^0.5.8",
     "@geoman-io/leaflet-geoman-free": "^2.20.4",
+    "@medv/finder": "^4.0.2",
     "@turf/point-on-feature": "^7.4.0",
     "@zumer/snapdom": "^3.10.0",
     "better-auth": "^1.7.30",

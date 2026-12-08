@@ -60,7 +60,7 @@ export function ListView({ cards, filters, sort, me, nameOf }: {
               </TableHeader>
               <TableBody>
                 {g.cards.map((card) => (
-                  <TableRow key={card.id}>
+                  <TableRow key={card.id} data-feedback-anchor={`task-${card.id}`}>
                     <TableCell className="max-w-80 whitespace-normal">
                       <Link href={boardHref(filters, card.id)} className="whitespace-pre-wrap font-medium hover:underline">{card.description}</Link>
                       <div className="mt-1 flex flex-wrap gap-1"><CountBadges card={card} /></div>

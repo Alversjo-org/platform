@@ -46,7 +46,7 @@ function LineForm({ line, kind, groups, annualBudgetId, fiscalYear, cancelHref }
 }) {
   return (
     <div className="flex flex-col gap-3 rounded-[24px] bg-white/80 p-3 shadow-[0_4px_24px_rgb(0_0_0/0.06)]">
-      <form id={line ? `line-${line.id}` : 'line-new'} action={line ? updateLineAction : addLineAction} className="grid gap-2 md:grid-cols-[1.6fr_1.3fr_1fr_1fr]">
+      <form id={line ? `line-${line.id}` : 'line-new'} data-feedback-anchor={line ? `form-line-${line.id}` : 'form-line-new'} action={line ? updateLineAction : addLineAction} className="grid gap-2 md:grid-cols-[1.6fr_1.3fr_1fr_1fr]">
         {line && <input type="hidden" name="id" value={line.id} />}
         <input type="hidden" name="annualBudgetId" value={annualBudgetId} />
         <input type="hidden" name="fiscalYear" value={fiscalYear} />

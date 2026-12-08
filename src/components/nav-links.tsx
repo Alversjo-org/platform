@@ -15,7 +15,7 @@ function isActive(pathname: string, item: NavItem): boolean {
 export function DesktopNavLinks({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" className="flex min-w-0 items-center gap-1 overflow-x-auto">
+    <nav aria-label="Main" data-feedback-anchor="nav" className="flex min-w-0 items-center gap-1 overflow-x-auto">
       {items.map((item) => {
         const active = isActive(pathname, item);
         return (
@@ -51,6 +51,7 @@ export function TabBar({ items }: { items: NavItem[] }) {
   return (
     <nav
       aria-label="Main"
+      data-feedback-anchor="tabbar"
       className="glass fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex h-16 items-center gap-0.5 rounded-full p-1 md:hidden"
     >
       {items.map((item) => {
