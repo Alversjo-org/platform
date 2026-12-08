@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { RoleSwitchRow } from '@/components/role-switch-row';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { CheckboxSwitch } from '@/components/ui/checkbox-switch';
@@ -10,18 +11,8 @@ import type { Role, User } from '@/db/schema';
 import { setUserRoleAction } from '@/app/roles/actions';
 import { daysLeft } from '@/lib/members/renewals';
 import { isActiveNow } from '@/lib/members/status';
-import { ADMIN_ONLY_ROLES, GRANTABLE_ROLES, ROLE_LABELS } from '@/lib/roles/labels';
+import { ADMIN_ONLY_ROLES, GRANTABLE_ROLES } from '@/lib/roles/labels';
 import { updateMemberAction } from './actions';
-
-const ROLE_HINTS: Record<Role, string> = {
-  admin: 'Everything, including boxes and roles.',
-  'role-admin': 'Gives and takes roles.',
-  'member-admin': 'Sees and edits members, like this page.',
-  mapper: 'Draws and edits areas on the map.',
-  treasurer: 'Keeps the budget, project groups and Fortnox link.',
-  'wiki-editor': 'Edits the Manual.',
-  'platform-contributor': 'Works on the platform; uses the cloud dev boxes shared with them.',
-};
 
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '');
 const longDate = (d: Date) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Stockholm' }).format(d);
@@ -106,25 +97,10 @@ export function MemberPage({ member, roles, canManageRoles, canChangeAdminRoles,
             <>
               <h2 className={`${label} mt-3`}>Roles</h2>
               <p className="-mt-2 text-xs text-ink-soft">Roles change straight away.</p>
-              {GRANTABLE_ROLES.map((role) => {
-                const held = roles.includes(role);
-                const locked = ADMIN_ONLY_ROLES.includes(role) && !canChangeAdminRoles;
-                return (
-                  <div key={role} className="flex items-center gap-4">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-base font-semibold">{ROLE_LABELS[role]}</p>
-                      <p className="text-sm text-ink-soft">{ROLE_HINTS[role]}</p>
-                    </div>
-                    {/* Each role is its own form (the member form can't nest them), tied in by `form`. */}
-                    <button
-                      type="submit" form={`role-${role}`} role="switch" aria-checked={held} aria-label={ROLE_LABELS[role]} disabled={locked}
-                      className={`relative h-7 w-11 shrink-0 rounded-full border border-ink/10 transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${held ? 'bg-forest' : 'bg-ink/12'}`}
-                    >
-                      <span className={`absolute top-px left-px size-6 rounded-full bg-white shadow transition-transform ${held ? 'translate-x-4' : ''}`} />
-                    </button>
-                  </div>
-                );
-              })}
+              {GRANTABLE_ROLES.map(role => (
+                <RoleSwitchRow key={role} role={role} held={roles.includes(role)}
+                  locked={ADMIN_ONLY_ROLES.includes(role) && !canChangeAdminRoles} formId={`role-${role}`} />
+              ))}
             </>
           )}
         </section>

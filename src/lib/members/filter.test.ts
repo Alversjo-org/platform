@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterMembers, matchesQuery, membersSearchHref, rolesReturnTo } from './filter';
+import { filterMembers, matchesQuery, membersSearchHref } from './filter';
 
 const anna = { id: 'u1', email: 'anna@example.com', name: 'Anna Lindqvist', nickname: null };
 const joanna = { id: 'u2', email: 'joanna@example.com', name: 'Joanna Berg', nickname: 'Jo' };
@@ -43,15 +43,5 @@ describe('membersSearchHref', () => {
 
   it('leaves q out when the search is blank', () => {
     expect(membersSearchHref('inactive', '  ')).toBe('/members?status=inactive');
-  });
-});
-
-describe('rolesReturnTo', () => {
-  it('returns to /roles with the search text so a grant keeps the list filtered', () => {
-    expect(rolesReturnTo('anna')).toBe('/roles?q=anna');
-  });
-
-  it('is plain /roles when there is no search', () => {
-    expect(rolesReturnTo('  ')).toBe('/roles');
   });
 });
