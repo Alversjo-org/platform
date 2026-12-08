@@ -53,6 +53,8 @@ export type MyFeedbackItem = {
   effectiveStatus: FeedbackStatus;
   replies: VisibleComment[];
   hasPin: boolean;
+  /** What the pin points at, e.g. `button "Sign up"` (null without a DOM anchor). */
+  pinLabel: string | null;
   hasScreenshot: boolean;
 };
 
@@ -241,6 +243,7 @@ export async function listMyFeedback(db: Db, userId: string): Promise<MyFeedback
       effectiveStatus: k.status,
       replies,
       hasPin: f.anchor !== null || f.mapLon !== null,
+      pinLabel: f.anchor?.label ?? null,
       hasScreenshot: f.screenshotKey !== null,
     };
   });

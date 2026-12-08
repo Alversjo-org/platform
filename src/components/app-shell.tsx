@@ -1,10 +1,13 @@
 import { eq } from 'drizzle-orm';
 import Image from 'next/image';
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { signOutAction } from '@/app/actions';
 import { getDb, schema } from '@/db';
 import { FeedbackDialogProvider } from '@/components/feedback/feedback-dialog';
 import { FeedbackTrigger } from '@/components/feedback/feedback-trigger';
+import { PagePins } from '@/components/feedback/page-pins';
+import { PinMenuItems } from '@/components/feedback/pin-menu-items';
 import { DesktopNavLinks, TabBar, type NavItem } from '@/components/nav-links';
 import { countFeedbackAttention } from '@/lib/feedback/board';
 import { Avatar } from '@/components/ui/avatar';
@@ -84,6 +87,8 @@ export async function AppShell({ user, children, theme = 'light', backdrop, clas
   const { name, nickname, image } = await loadProfile(user.id);
   const paid = await isPaidMember(user);
   const feedbackCount = await feedbackAttentionFor(user, paid);
+  // The same rule as canUseFeedbackBoard, from values already loaded.
+  const isBoard = paid && hasAnyRole(user, PLATFORM_CONTRIBUTOR_ROLES);
   const displayName = nickname || name || user.email;
 
   return (
@@ -123,6 +128,7 @@ export async function AppShell({ user, children, theme = 'light', backdrop, clas
                 <DropdownMenuSeparator />
                 <DropdownMenuItem render={<Link href="/profile" />}>Edit profile</DropdownMenuItem>
                 <DropdownMenuItem render={<Link href="/feedback/mine" />}>My feedback</DropdownMenuItem>
+                <PinMenuItems isBoard={isBoard} />
                 <DropdownMenuItem nativeButton render={<button type="submit" form="sign-out" />} className="w-full">Sign out</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -135,6 +141,8 @@ export async function AppShell({ user, children, theme = 'light', backdrop, clas
         </main>
         {tabBar && <TabBar items={paid ? PAID_TABS : UNPAID_TABS} />}
       </div>
+      {/* Reads ?feedback=<id>, so it needs its own Suspense boundary. */}
+      <Suspense fallback={null}><PagePins isBoard={isBoard} /></Suspense>
     </FeedbackDialogProvider>
   );
 }

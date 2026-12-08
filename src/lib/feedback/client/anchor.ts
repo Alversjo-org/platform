@@ -23,7 +23,7 @@ export function buildAnchor(el: Element, click: { clientX: number; clientY: numb
     quote,
     fingerprint,
     offset: buildOffset(el, click),
-    label: buildLabel(el, fingerprint, quote?.exact ?? ''),
+    label: buildLabel(el, fingerprint, quote ? labelText(el) : ''),
   };
 }
 
@@ -102,6 +102,22 @@ function visibleTextNodes(root: Element): Text[] {
     result.push(node as Text);
   }
   return result;
+}
+
+/**
+ * The element's visible text for its label: like the quote, but texts of separate elements are
+ * joined with a space ("NOV 29 Sauna", not "NOV29Sauna"). Text nodes sharing a parent (React
+ * splits `{name}’s` into two) stay together. The quote keeps plain concatenation: re-finding
+ * compares it against the page.
+ */
+function labelText(el: Element): string {
+  let text = '';
+  let parent: Element | null = null;
+  for (const node of visibleTextNodes(el)) {
+    text += (parent && node.parentElement !== parent ? ' ' : '') + node.data;
+    parent = node.parentElement;
+  }
+  return collapse(text);
 }
 
 function collapse(text: string): string {

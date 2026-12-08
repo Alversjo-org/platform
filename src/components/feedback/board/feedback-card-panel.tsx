@@ -171,7 +171,7 @@ function MergedReports({ reports, comments }: { reports: MergedReport[]; comment
                 {m.body.length > MERGED_PREVIEW ? `${m.body.slice(0, MERGED_PREVIEW)}…` : m.body}
               </p>
               <p className="text-xs text-muted-foreground">{reporterName} · {KIND_LABELS[m.kind]} · {stockholmTime(m.createdAt)}</p>
-              <PageLink pagePath={m.pagePath} />
+              <PageLink pagePath={m.pagePath} feedbackId={m.id} />
               {m.screenshotKey && (
                 <a href={screenshotUrl(m.id)} target="_blank" rel="noopener noreferrer" className="underline">Screenshot</a>
               )}

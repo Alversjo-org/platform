@@ -69,6 +69,25 @@ describe('buildAnchor', () => {
     expect(label).toBe('div "Account saved"');
   });
 
+  it('puts spaces between the texts of separate elements in the label, not in the quote', () => {
+    document.body.innerHTML = `<a id="card" href="/e"><div><span>NOV</span><span>29</span></div><h3>Sauna and cold plunge</h3><p>Bring a towel</p></a>`;
+
+    const { quote, label } = buildAnchor(byId('card'), click);
+
+    expect(label).toBe('link "NOV 29 Sauna and cold plunge Bring a to…"');
+    // The quote is what re-finding compares against: unchanged.
+    expect(quote?.exact).toBe('NOV29Sauna and cold plungeBring a towel');
+  });
+
+  it('keeps text split only by React (same element) together in the label', () => {
+    const p = document.createElement('p');
+    p.id = 'p';
+    p.append('Anna', '’s note');
+    document.body.replaceChildren(p);
+
+    expect(buildAnchor(byId('p'), click).label).toBe('p "Anna’s note"');
+  });
+
   it('has no quote for form fields or text inside an editor', () => {
     document.body.innerHTML = `
       <label>Name <input id="name" value="secret" /></label>

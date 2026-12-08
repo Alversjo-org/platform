@@ -56,9 +56,10 @@ export function feedbackHref(q: FeedbackBoardQuery, cardId?: string): string {
 
 /**
  * "Open page" link for a report's page path, which the reporter's browser supplied: only a
- * same-site path ("/…", not "//host" or "/\host") becomes a link. (Part 2 adds `?feedback=<id>`
- * here to show the pin.)
+ * same-site path ("/…", not "//host" or "/\host") becomes a link. With `feedbackId`, the page
+ * opens with that item's pin shown (`?feedback=<id>`).
  */
-export function openPageHref(pagePath: string): string | null {
-  return /^\/(?![/\\])/.test(pagePath) ? pagePath : null;
+export function openPageHref(pagePath: string, feedbackId?: string): string | null {
+  if (!/^\/(?![/\\])/.test(pagePath)) return null;
+  return feedbackId ? `${pagePath}?${new URLSearchParams({ feedback: feedbackId })}` : pagePath;
 }

@@ -33,6 +33,11 @@ describe('openPageHref', () => {
     expect(openPageHref('javascript:alert(1)')).toBeNull();
     expect(openPageHref('/\\evil.example')).toBeNull();
   });
+
+  it('adds ?feedback=<id> to show the pin', () => {
+    expect(openPageHref('/events/x', 'f 1')).toBe('/events/x?feedback=f+1');
+    expect(openPageHref('//evil.example', 'f1')).toBeNull();
+  });
 });
 
 describe('describeFeedbackActivity', () => {

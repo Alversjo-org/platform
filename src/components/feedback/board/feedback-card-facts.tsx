@@ -6,9 +6,12 @@ export const stockholmTime = (d: Date) => d.toLocaleString('en-GB', { timeZone: 
 
 export const screenshotUrl = (feedbackId: string) => `/feedback/screenshots/${encodeURIComponent(feedbackId)}`;
 
-/** "Open page" when the stored path is a same-site path; the path itself as text otherwise. */
-export function PageLink({ pagePath }: { pagePath: string }) {
-  const href = openPageHref(pagePath);
+/**
+ * "Open page" (showing this item's pin) when the stored path is a same-site path; the path
+ * itself as text otherwise.
+ */
+export function PageLink({ pagePath, feedbackId }: { pagePath: string; feedbackId: string }) {
+  const href = openPageHref(pagePath, feedbackId);
   return (
     <span className="flex flex-wrap items-center gap-2">
       <code className="break-all text-xs">{pagePath}</code>
@@ -32,7 +35,7 @@ export function FeedbackFacts({ feedback, reporterName, reporterHref }: { feedba
   const rows: Array<[string, React.ReactNode]> = [
     ['Reporter', <Link key="r" href={reporterHref} className="underline" title="Show only this member's feedback">{reporterName}</Link>],
     ['Sent', stockholmTime(feedback.createdAt)],
-    ['Page', <span key="p" className="flex flex-col gap-0.5">{feedback.pageTitle && <span>{feedback.pageTitle}</span>}<PageLink pagePath={feedback.pagePath} /></span>],
+    ['Page', <span key="p" className="flex flex-col gap-0.5">{feedback.pageTitle && <span>{feedback.pageTitle}</span>}<PageLink pagePath={feedback.pagePath} feedbackId={feedback.id} /></span>],
     ['Device', (
       <span key="d" className="flex flex-col gap-0.5">
         <span>{feedback.viewportW} × {feedback.viewportH} at {feedback.dpr}×</span>

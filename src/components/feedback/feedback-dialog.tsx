@@ -16,6 +16,7 @@ import type { FeedbackKind } from '@/db/schema';
 import { capturePage } from '@/lib/feedback/client/capture';
 import { collectContext, isOverlayOpen, pinModeLeft, shouldOpenOnKey } from '@/lib/feedback/client/context';
 import { flattenMarkup, type MarkupShape } from '@/lib/feedback/client/markup';
+import { PINS_CHANGED_EVENT } from '@/lib/feedback/client/pin-state';
 import { FEEDBACK_KINDS } from '@/lib/feedback/labels';
 import { isStaffOnlyPath } from '@/lib/feedback/staff-paths';
 
@@ -196,6 +197,7 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
       setPin(null);
       setNotice(null);
       setSent(true);
+      window.dispatchEvent(new Event(PINS_CHANGED_EVENT));
     } catch (err) {
       console.error('Feedback send failed', err);
       setError(SEND_FAILED);

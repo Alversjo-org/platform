@@ -1,5 +1,6 @@
 import { AppShell } from '@/components/app-shell';
 import { ConfirmSubmit } from '@/components/events/confirm-submit';
+import { UnplacedFeedback } from '@/components/feedback/unplaced-feedback';
 import { Pill } from '@/components/pill';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -38,6 +39,7 @@ export default async function MyFeedbackPage({ searchParams }: { searchParams: P
       {items.length === 0 && (
         <p className="text-sm text-muted-foreground">Nothing yet. Use Feedback in the menu to tell us what’s wrong or what you’d like.</p>
       )}
+      <UnplacedFeedback items={pinnedOpen(items)} />
       <ul className="space-y-3">
         {items.map((item) => <MyFeedbackCard key={item.id} item={item} />)}
       </ul>
@@ -72,7 +74,6 @@ function MyFeedbackCard({ item }: { item: MyFeedbackItem }) {
           {item.replies.map((r) => <Reply key={r.id} reply={r} />)}
         </ul>
       )}
-      <NotFoundPlaceSection />
       <form action={commentOnMyFeedbackAction} className="space-y-2">
         <input type="hidden" name="feedbackId" value={item.id} />
         <Textarea name="body" required maxLength={5000} rows={2} aria-label="Add a comment" placeholder="Add a comment" />
@@ -102,7 +103,9 @@ function Reply({ reply }: { reply: VisibleComment }) {
   );
 }
 
-/** Task 16 adds "Couldn't find its place" here. Renders nothing until then. */
-function NotFoundPlaceSection() {
-  return null;
+/** Items whose pin is still drawn on its page: open, not merged. The browser knows which it couldn't place. */
+function pinnedOpen(items: MyFeedbackItem[]) {
+  return items
+    .filter((i) => i.hasPin && !i.merged && i.status !== 'done' && i.status !== 'wont_do')
+    .map((i) => ({ id: i.id, title: firstLine(i.body), pagePath: i.pagePath, pinLabel: i.pinLabel }));
 }

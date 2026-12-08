@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { Map as LeafletMap } from 'leaflet';
 import { afterEach, describe, expect, it } from 'vitest';
-import { mapPinAt, mapPointAt, registerFeedbackMap } from './map-registry';
+import { mapPinAt, mapPointAt, registerFeedbackMap, watchFeedbackMaps } from './map-registry';
 
 type StubLayer = { feature?: { id?: string | number; properties?: { name?: string } }; getElement?: () => Element | undefined };
 
@@ -83,5 +83,20 @@ describe('mapPinAt', () => {
     const outside = document.createElement('button');
     document.body.appendChild(outside);
     expect(mapPinAt(outside, 200, 100)).toBeNull();
+  });
+});
+
+describe('watchFeedbackMaps', () => {
+  it('reports the registered maps now and whenever one comes or goes, until stopped', () => {
+    const first = stubMap().map;
+    cleanups.push(registerFeedbackMap(first));
+    const seen: number[] = [];
+    const stop = watchFeedbackMaps((maps) => seen.push(maps.length));
+    const second = stubMap().map;
+    const unregister = registerFeedbackMap(second);
+    unregister();
+    stop();
+    cleanups.push(registerFeedbackMap(stubMap().map));
+    expect(seen).toEqual([1, 2, 1]);
   });
 });

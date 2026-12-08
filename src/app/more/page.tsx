@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { signOutAction } from '@/app/actions';
 import { AppShell, feedbackAttentionFor, loadProfile } from '@/components/app-shell';
 import { FeedbackTrigger } from '@/components/feedback/feedback-trigger';
+import { HideNotesRow } from '@/components/feedback/pin-menu-items';
 import { Avatar } from '@/components/ui/avatar';
 import { ROLE_LABELS } from '@/lib/roles/labels';
 import { PLATFORM_CONTRIBUTOR_ROLES, hasAnyRole, isMemberAdmin, isPaidMember, isTreasurer, requireUser } from '@/lib/session';
@@ -76,6 +77,7 @@ export default async function MorePage() {
           }] : []),
         ]}>
           <FeedbackTrigger variant="row" />
+          <HideNotesRow />
         </Group>
         <form action={signOutAction}>
           <button type="submit" className="min-h-12 w-full rounded-full border border-ghost-border bg-ghost px-5 text-[15px] font-semibold text-ink">

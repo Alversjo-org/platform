@@ -6,14 +6,34 @@ import type { Map as LeafletMap } from 'leaflet';
  * Only types come from Leaflet: it touches `window` on import, and this runs during SSR too.
  */
 const maps = new Set<LeafletMap>();
+const watchers = new Set<(maps: LeafletMap[]) => void>();
+
+function notify() {
+  const list = [...maps];
+  for (const w of watchers) w(list);
+}
 
 export type FeedbackMapPoint = { lon: number; lat: number; featureId: string | null };
 
 /** Called by a map component once its Leaflet map exists; returns the matching unregister. */
 export function registerFeedbackMap(map: LeafletMap): () => void {
   maps.add(map);
+  notify();
   return () => {
     maps.delete(map);
+    notify();
+  };
+}
+
+/**
+ * Calls `listener` with the registered maps now and on every change (maps load lazily, so they
+ * often register after whoever wants to draw on them). Returns the matching stop.
+ */
+export function watchFeedbackMaps(listener: (maps: LeafletMap[]) => void): () => void {
+  watchers.add(listener);
+  listener([...maps]);
+  return () => {
+    watchers.delete(listener);
   };
 }
 

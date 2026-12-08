@@ -120,6 +120,7 @@ describe('feedback/service visibility', () => {
     const mine = await listMyFeedback(db, 'u1');
     expect(mine.map((x) => x.id)).toEqual([b.id, a.id]);
     expect(mine.map((x) => [x.hasPin, x.hasScreenshot])).toEqual([[false, true], [true, false]]);
+    expect(mine.map((x) => x.pinLabel)).toEqual([null, 'button "Sign up"']);
     expect(mine[0]).toMatchObject({ merged: false, effectiveStatus: 'new' });
   });
 });
