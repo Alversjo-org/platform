@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { signOutAction } from '@/app/actions';
-import { AppShell, loadProfile } from '@/components/app-shell';
+import { AppShell, feedbackAttentionFor, loadProfile } from '@/components/app-shell';
 import { FeedbackTrigger } from '@/components/feedback/feedback-trigger';
 import { Avatar } from '@/components/ui/avatar';
 import { ROLE_LABELS } from '@/lib/roles/labels';
@@ -34,6 +34,7 @@ export default async function MorePage() {
   const user = await requireUser();
   const { name, nickname, image } = await loadProfile(user.id);
   const paid = await isPaidMember(user);
+  const feedbackCount = await feedbackAttentionFor(user, paid);
   const roles = user.roles.map((r) => ROLE_LABELS[r]).join(' · ');
 
   return (
@@ -68,7 +69,12 @@ export default async function MorePage() {
           { href: '/project-groups', label: 'Project groups', hint: 'Cost centres' },
           { href: '/fortnox', label: 'Fortnox', hint: 'Bookkeeping link' },
         ] : paid ? [{ href: '/budget', label: 'Budget', hint: 'Under construction' }] : []} />
-        <Group title="The app" rows={[{ href: '/feedback/mine', label: 'My feedback', hint: 'What you sent' }]}>
+        <Group title="The app" rows={[
+          { href: '/feedback/mine', label: 'My feedback', hint: 'What you sent' },
+          ...(paid && hasAnyRole(user, PLATFORM_CONTRIBUTOR_ROLES) ? [{
+            href: '/feedback', label: 'Feedback board', hint: feedbackCount > 0 ? `${feedbackCount} to look at` : 'What members sent',
+          }] : []),
+        ]}>
           <FeedbackTrigger variant="row" />
         </Group>
         <form action={signOutAction}>

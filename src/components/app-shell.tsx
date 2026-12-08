@@ -6,6 +6,7 @@ import { getDb, schema } from '@/db';
 import { FeedbackDialogProvider } from '@/components/feedback/feedback-dialog';
 import { FeedbackTrigger } from '@/components/feedback/feedback-trigger';
 import { DesktopNavLinks, TabBar, type NavItem } from '@/components/nav-links';
+import { countFeedbackAttention } from '@/lib/feedback/board';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -28,10 +29,11 @@ export async function loadProfile(userId: string) {
  * Desktop nav links. Unpaid members only get the Manual (the first threshold is a paid membership);
  * staff links are gated by role as before. Budget stands for all three finance pages.
  */
-export function desktopNavItems(user: SessionUser, paid: boolean): NavItem[] {
+export function desktopNavItems(user: SessionUser, paid: boolean, feedbackCount = 0): NavItem[] {
+  const platform = paid && hasAnyRole(user, PLATFORM_CONTRIBUTOR_ROLES);
   return [
     ...(paid ? [{ href: '/events', label: 'Events' }, { href: '/map', label: 'Map' }] : []),
-    ...(paid && hasAnyRole(user, PLATFORM_CONTRIBUTOR_ROLES) ? [{ href: '/boxes', label: 'Boxes' }] : []),
+    ...(platform ? [{ href: '/boxes', label: 'Boxes' }, { href: '/feedback', label: 'Feedback', count: feedbackCount }] : []),
     ...(paid ? [{ href: '/expenses', label: 'Outlays' }] : []),
     { href: '/wiki', label: 'Manual' },
     ...(paid ? [{ href: '/tasks', label: 'Tasks' }, { href: '/wishlist', label: 'Wishlist' }] : []),
@@ -41,6 +43,15 @@ export function desktopNavItems(user: SessionUser, paid: boolean): NavItem[] {
     // Everyone paying sees Budget; non-treasurers get an under-construction page there.
     ...(paid || isTreasurer(user) ? [{ href: '/budget', label: 'Budget', also: ['/project-groups', '/fortnox'] }] : []),
   ];
+}
+
+/**
+ * The feedback board's nav count (New + Needs reply). Only board users (paid, with a platform role)
+ * see the board, so nobody else pays for the query.
+ */
+export async function feedbackAttentionFor(user: SessionUser, paid: boolean): Promise<number> {
+  if (!paid || !hasAnyRole(user, PLATFORM_CONTRIBUTOR_ROLES)) return 0;
+  return countFeedbackAttention(await getDb());
 }
 
 const PAID_TABS: NavItem[] = [
@@ -72,6 +83,7 @@ export async function AppShell({ user, children, theme = 'light', backdrop, clas
 }) {
   const { name, nickname, image } = await loadProfile(user.id);
   const paid = await isPaidMember(user);
+  const feedbackCount = await feedbackAttentionFor(user, paid);
   const displayName = nickname || name || user.email;
 
   return (
@@ -88,7 +100,7 @@ export async function AppShell({ user, children, theme = 'light', backdrop, clas
               <Image src="/alversjo-logo.png" alt="" width={44} height={44} className="size-11" />
               <span className="font-serif text-[22px] font-bold">Alversjö</span>
             </Link>
-            <DesktopNavLinks items={desktopNavItems(user, paid)} />
+            <DesktopNavLinks items={desktopNavItems(user, paid, feedbackCount)} />
             <div className="flex-1" />
             <FeedbackTrigger variant="nav" />
             <DropdownMenu>

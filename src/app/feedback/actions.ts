@@ -140,7 +140,11 @@ type BoardUser = Awaited<ReturnType<typeof requireFeedbackBoard>>;
  * consent first (coming back to the card). The consent redirect and our own redirects are outside the try, so
  * Next's redirect signal is never swallowed. `work` may return a different card to open afterwards.
  */
-async function runBoard(form: FormData, work: (user: BoardUser, feedbackId: string) => Promise<string | void>): Promise<void> {
+async function runBoard(
+  form: FormData,
+  work: (user: BoardUser, feedbackId: string) => Promise<string | void>,
+  opts: { redirectOnSuccess?: boolean } = {},
+): Promise<void> {
   const feedbackId = text(form, 'feedbackId');
   const user = await requireFeedbackBoard();
   const next = `/feedback?card=${encodeURIComponent(feedbackId)}`;
@@ -156,6 +160,7 @@ async function runBoard(form: FormData, work: (user: BoardUser, feedbackId: stri
   }
   if (failure !== null) redirect(withError(next, failure));
   revalidatePath('/feedback');
+  if (opts.redirectOnSuccess === false) return;
   redirect(`/feedback?card=${encodeURIComponent(card)}`);
 }
 
@@ -172,7 +177,7 @@ export async function moveFeedbackAction(form: FormData): Promise<void> {
     const before = await statusOf(feedbackId);
     await moveFeedback(db, { feedbackId, actorUserId: user.id, status, afterId: text(form, 'afterId') || null });
     if (before !== status) await notifyFollowers(db, { feedbackId, actorUserId: user.id, event: 'status' });
-  });
+  }, { redirectOnSuccess: false }); // a kanban drag: stay on the board rather than opening the card
 }
 
 export async function setFeedbackStatusAction(form: FormData): Promise<void> {

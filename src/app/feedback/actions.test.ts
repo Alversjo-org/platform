@@ -93,9 +93,15 @@ describe('board actions: access', () => {
     expect(svc).not.toHaveBeenCalled();
   });
 
-  it.each(boardCases)('%s redirects to the card after success', async (_n, action) => {
+  it.each(boardCases.filter(([n]) => n !== 'moveFeedbackAction'))('%s redirects to the card after success', async (_n, action) => {
     const to = await redirected(action(form()));
     expect(to).toBe(_n === 'mergeFeedbackAction' ? '/feedback?card=f2' : '/feedback?card=f1');
+  });
+
+  it('a drag (move) stays on the board after success, but still reports a typed error on the card', async () => {
+    await expect(actions.moveFeedbackAction(form())).resolves.toBeUndefined();
+    vi.mocked(board.moveFeedback).mockRejectedValueOnce(new FeedbackInputError('Nope'));
+    expect(await redirected(actions.moveFeedbackAction(form()))).toBe('/feedback?card=f1&error=Nope');
   });
 
   it('a typed service error goes back as ?card=&error=', async () => {

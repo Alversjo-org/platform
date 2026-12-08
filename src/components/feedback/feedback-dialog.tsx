@@ -15,17 +15,14 @@ import type { FeedbackKind } from '@/db/schema';
 import { capturePage } from '@/lib/feedback/client/capture';
 import { collectContext, isOverlayOpen, shouldOpenOnKey } from '@/lib/feedback/client/context';
 import { flattenMarkup, type MarkupShape } from '@/lib/feedback/client/markup';
+import { FEEDBACK_KINDS } from '@/lib/feedback/labels';
 import { isStaffOnlyPath } from '@/lib/feedback/staff-paths';
 
 /** Pin mode ("Point at something") arrives in Part 2; until then its button is not shown. */
 const PINS_ENABLED = false;
 
 const MAX_BODY = 5000;
-const KINDS: Array<{ value: FeedbackKind; label: string }> = [
-  { value: 'bug', label: 'Something’s wrong' },
-  { value: 'idea', label: 'Idea for a feature' },
-  { value: 'other', label: 'Other' },
-];
+const KINDS = FEEDBACK_KINDS;
 const SEND_FAILED = 'Something went wrong sending your feedback. Please try again.';
 const CAPTURE_FAILED = 'Couldn’t take a screenshot. You can still send without one.';
 
