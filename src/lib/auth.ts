@@ -54,6 +54,9 @@ export function buildAuth(db: Db, opts: { sendOtp?: (mail: OtpMail) => Promise<v
       emailOTP({
         otpLength: 6,
         expiresIn: 300,
+        // Members change their own email by confirming a code sent to the new address
+        // (Member-Managers change it without one, see src/lib/members/email-change.ts).
+        changeEmail: { enabled: true },
         async sendVerificationOTP({ email, otp, type }) {
           await sendOtp({ to: email, otp, type });
         },

@@ -95,4 +95,30 @@ describe('auth', () => {
     expect(http.headers.get('set-cookie')).toMatch(new RegExp(`session_token=[^;]+;[^,]*Max-Age=${SESSION_MAX_AGE_SECONDS}`));
     expect((await expiry()).getTime()).toBeGreaterThan(twoDaysOld.getTime() + 86_400_000);
   });
+
+  it('changes a member\'s own email after they confirm a code sent to the new address', async () => {
+    const db = await createDb('pglite://memory');
+    const mails: { to: string; otp: string; type: string }[] = [];
+    const auth = buildAuth(db, { sendOtp: async (m) => void mails.push(m) });
+    await auth.api.sendVerificationOTP({ body: { email: 'old@example.org', type: 'sign-in' } });
+    const res = await auth.api.signInEmailOTP({ body: { email: 'old@example.org', otp: mails.at(-1)!.otp }, returnHeaders: true });
+    const token = /session_token=([^;]+)/.exec(res.headers.get('set-cookie') ?? '')![1];
+    const headers = new Headers({ cookie: `better-auth.session_token=${token}` });
+
+    await auth.api.requestEmailChangeEmailOTP({ headers, body: { newEmail: 'New@Example.org' } });
+    expect(mails.at(-1)).toMatchObject({ to: 'new@example.org', type: 'change-email' });
+
+    await expect(auth.api.changeEmailEmailOTP({ headers, body: { newEmail: 'New@Example.org', otp: '000000' } })).rejects.toThrow();
+    const [unchanged] = await db.select().from(schema.user).where(eq(schema.user.id, res.response.user.id));
+    expect(unchanged.email).toBe('old@example.org');
+
+    await auth.api.requestEmailChangeEmailOTP({ headers, body: { newEmail: 'New@Example.org' } });
+    await auth.api.changeEmailEmailOTP({ headers, body: { newEmail: 'New@Example.org', otp: mails.at(-1)!.otp } });
+    const [changed] = await db.select().from(schema.user).where(eq(schema.user.id, res.response.user.id));
+    expect(changed).toMatchObject({ email: 'new@example.org', emailVerified: true });
+
+    await auth.api.sendVerificationOTP({ body: { email: 'new@example.org', type: 'sign-in' } });
+    const signedIn = await auth.api.signInEmailOTP({ body: { email: 'new@example.org', otp: mails.at(-1)!.otp } });
+    expect(signedIn.user.id).toBe(res.response.user.id);
+  });
 });

@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sendRenewalEmail } from './email';
+import { otpSubject, sendRenewalEmail } from './email';
+
+describe('otpSubject', () => {
+  it('names the purpose of the code', () => {
+    expect(otpSubject('sign-in', '123456')).toBe('123456 is your Alversjö login code');
+    expect(otpSubject('change-email', '123456')).toBe('123456 confirms your new Alversjö email address');
+  });
+});
 
 describe('sendRenewalEmail', () => {
   const prevKey = process.env.RESEND_API_KEY;
