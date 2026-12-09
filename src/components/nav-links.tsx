@@ -16,10 +16,10 @@ function isActive(pathname: string, item: NavItem): boolean {
 }
 
 /** The links inside the desktop nav pill. */
-export function DesktopNavLinks({ items }: { items: NavItem[] }) {
+export function DesktopNavLinks({ items, label = 'Main', anchor = 'nav', className }: { items: NavItem[]; label?: string; anchor?: string; className?: string }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" data-feedback-anchor="nav" className="flex min-w-0 items-center gap-1 overflow-x-auto">
+    <nav aria-label={label} data-feedback-anchor={anchor} className={cn('flex min-w-0 items-center gap-1 overflow-x-auto', className)}>
       {items.map((item) => {
         const active = isActive(pathname, item);
         return (
@@ -28,7 +28,7 @@ export function DesktopNavLinks({ items }: { items: NavItem[] }) {
             href={item.href}
             aria-current={active ? 'page' : undefined}
             className={cn(
-              'rounded-full px-4 py-3 text-[15px] font-medium whitespace-nowrap text-foreground/80 transition-colors hover:bg-accent hover:text-foreground',
+              'rounded-full px-3 py-3 text-[15px] xl:px-4 font-medium whitespace-nowrap text-foreground/80 transition-colors hover:bg-accent hover:text-foreground',
               active && 'bg-accent text-foreground',
             )}
           >
