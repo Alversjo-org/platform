@@ -20,7 +20,7 @@ describe('desktopNavItems: Feedback', () => {
     for (const role of ['admin', 'platform-contributor'] as const) {
       const items = desktopNavItems(as(role), true, 4);
       const boxes = items.findIndex((i) => i.href === '/boxes');
-      expect(items[boxes + 1]).toEqual({ href: '/feedback', label: 'Feedback', count: 4 });
+      expect(items[boxes + 1]).toEqual({ href: '/feedback', label: 'Feedback board', count: 4 });
     }
   });
 
