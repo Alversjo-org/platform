@@ -1,26 +1,17 @@
 'use client';
 
-import { MessageSquarePlus } from 'lucide-react';
 import { useFeedbackDialog } from '@/components/feedback/feedback-dialog';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 
 /**
- * Opens the Feedback dialog. `nav` is the button in the desktop header; `row` is the row on the
- * phone's More page (styled like the links around it).
+ * Opens the Feedback dialog. `menu` is the first item of the desktop avatar menu; `row` is the row
+ * on the phone's Menu page (styled like the links around it). The `f` key opens it anywhere.
  */
-export function FeedbackTrigger({ variant }: { variant: 'nav' | 'row' }) {
+export function FeedbackTrigger({ variant }: { variant: 'menu' | 'row' }) {
   const { openFeedback } = useFeedbackDialog();
-  if (variant === 'nav') {
-    return (
-      <button
-        type="button"
-        onClick={(e) => openFeedback(e.currentTarget)}
-        title="Give feedback on the app (F)"
-        className="mr-1 flex shrink-0 items-center gap-2 rounded-full border border-foreground/15 px-4 py-2.5 text-[15px] font-medium whitespace-nowrap text-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
-      >
-        <MessageSquarePlus aria-hidden className="size-4" />
-        Give feedback
-      </button>
-    );
+  if (variant === 'menu') {
+    // The menu closes as the dialog opens, so focus goes back to the avatar button, not this item.
+    return <DropdownMenuItem onClick={() => openFeedback(null)}>Send feedback</DropdownMenuItem>;
   }
   return (
     <button

@@ -57,18 +57,14 @@ export async function feedbackAttentionFor(user: SessionUser, paid: boolean): Pr
   return countFeedbackAttention(await getDb());
 }
 
-const PAID_TABS: NavItem[] = [
-  { href: '/', label: 'Home' },
-  { href: '/events', label: 'Events' },
-  { href: '/map', label: 'Map' },
-  { href: '/more', label: 'More' },
-];
+const MENU_TAB: NavItem = { href: '/more', label: 'Menu', menu: true };
 
-const UNPAID_TABS: NavItem[] = [
-  { href: '/', label: 'Home' },
-  { href: '/wiki', label: 'Manual' },
-  { href: '/more', label: 'More' },
-];
+/** The phone tab bar: the most used pages, then ☰ for the rest (the Menu page, `/more`). */
+export function phoneTabs(paid: boolean): NavItem[] {
+  return paid
+    ? [{ href: '/events', label: 'Events' }, { href: '/tasks', label: 'Tasks' }, { href: '/wiki', label: 'Manual' }, { href: '/map', label: 'Map' }, MENU_TAB]
+    : [{ href: '/wiki', label: 'Manual' }, MENU_TAB];
+}
 
 /**
  * The page frame: a backdrop (photo and wash, or plain snow), the floating glass nav on
@@ -107,7 +103,6 @@ export async function AppShell({ user, children, theme = 'light', backdrop, clas
             </Link>
             <DesktopNavLinks items={desktopNavItems(user, paid, feedbackCount)} />
             <div className="flex-1" />
-            <FeedbackTrigger variant="nav" />
             <DropdownMenu>
               <DropdownMenuTrigger aria-label="Account menu" className="shrink-0 rounded-full">
                 <Avatar image={image} name={name} email={user.email} className="size-11 text-sm font-semibold" />
@@ -126,6 +121,7 @@ export async function AppShell({ user, children, theme = 'light', backdrop, clas
                   </div>
                 )}
                 <DropdownMenuSeparator />
+                <FeedbackTrigger variant="menu" />
                 <DropdownMenuItem render={<Link href="/profile" />}>Edit profile</DropdownMenuItem>
                 <DropdownMenuItem render={<Link href="/feedback/mine" />}>My feedback</DropdownMenuItem>
                 <PinMenuItems isBoard={isBoard} />
@@ -139,7 +135,7 @@ export async function AppShell({ user, children, theme = 'light', backdrop, clas
         <main data-feedback-anchor="main" className={cn('mx-auto w-full max-w-[1440px] flex-1 px-4 pt-14 pb-28 md:px-10 md:pt-11 md:pb-16', className)}>
           {children}
         </main>
-        {tabBar && <TabBar items={paid ? PAID_TABS : UNPAID_TABS} />}
+        {tabBar && <TabBar items={phoneTabs(paid)} />}
       </div>
       {/* Reads ?feedback=<id>, so it needs its own Suspense boundary. */}
       <Suspense fallback={null}><PagePins isBoard={isBoard} /></Suspense>
