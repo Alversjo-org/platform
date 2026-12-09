@@ -10,6 +10,7 @@ export const CONSENT_REASONS = {
   outlays: { doing: 'submit an outlay', source: 'the person who paid and is to be paid back' },
   wishlist: { doing: 'add to the wishlist', source: 'the person who added the item' },
   events: { doing: 'publish an event', source: 'the person who published it' },
+  feedback: { doing: 'reply to feedback on the app', source: 'the person who replied' },
 } as const;
 
 export type ConsentReason = keyof typeof CONSENT_REASONS;

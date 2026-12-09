@@ -21,6 +21,7 @@ export default async function WishlistPage() {
         <h1 className="text-xl font-semibold">Wishlist</h1>
         <Button nativeButton={false} render={<Link href="/wishlist/new" />}>Add item</Button>
       </div>
+      <p className="mb-4 text-sm text-muted-foreground">Things to get for the land. For problems or ideas about this app, use Feedback in the menu.</p>
       {items.length === 0 && <p className="text-sm text-muted-foreground">Nothing on the wishlist.</p>}
       <ul className="space-y-3">
         {items.map((p) => (

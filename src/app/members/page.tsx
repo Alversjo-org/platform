@@ -116,7 +116,7 @@ export default async function MembersPage({
                     <Avatar image={m.image} name={m.name} email={m.email} className={cn('size-11 text-sm', AVATAR_TINTS[i % AVATAR_TINTS.length])} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-base font-semibold">{m.name || m.email}{m.nickname ? ` · ${m.nickname}` : ''}</p>
-                      <p className="truncate text-sm text-ink-soft">{m.email}</p>
+                      <p className="truncate text-sm text-ink-soft" data-feedback-private>{m.email}</p>
                     </div>
                     <div className="hidden w-40 flex-wrap gap-1 lg:flex">
                       {memberRoles.slice(0, 2).map((r) => <Pill key={r}>{ROLE_LABELS[r]}</Pill>)}

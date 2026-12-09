@@ -19,7 +19,7 @@ function List({ items, empty }: { items: ExpenseListItem[]; empty: string }) {
         {items.map((e) => (
           <TableRow key={e.id}>
             <TableCell className="whitespace-nowrap"><Link href={`/expenses/${e.id}`} className="underline">{e.reference}</Link></TableCell>
-            <TableCell>{e.memberName || e.memberEmail}</TableCell>
+            <TableCell data-feedback-private>{e.memberName || e.memberEmail}</TableCell>
             <TableCell>{e.description}{e.bookingError && <span className="block text-xs text-destructive">Fortnox: {e.bookingError}</span>}</TableCell>
             <TableCell className="text-right whitespace-nowrap">{formatSek(e.totalOre)}</TableCell>
             <TableCell><ExpenseStatusBadge status={e.status} /></TableCell>

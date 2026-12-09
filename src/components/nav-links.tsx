@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from 'cn';
 
-export type NavItem = { href: string; label: string; also?: string[] };
+/** `count` shows as a small badge when above 0 (e.g. feedback waiting for the board). */
+export type NavItem = { href: string; label: string; also?: string[]; count?: number };
 
 function isActive(pathname: string, item: NavItem): boolean {
   return [item.href, ...(item.also ?? [])].some((h) => (h === '/' ? pathname === '/' : pathname === h || pathname.startsWith(`${h}/`)));
@@ -14,7 +15,7 @@ function isActive(pathname: string, item: NavItem): boolean {
 export function DesktopNavLinks({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" className="flex min-w-0 items-center gap-1 overflow-x-auto">
+    <nav aria-label="Main" data-feedback-anchor="nav" className="flex min-w-0 items-center gap-1 overflow-x-auto">
       {items.map((item) => {
         const active = isActive(pathname, item);
         return (
@@ -28,6 +29,14 @@ export function DesktopNavLinks({ items }: { items: NavItem[] }) {
             )}
           >
             {item.label}
+            {(item.count ?? 0) > 0 && (
+              <>
+                <span aria-hidden className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground">
+                  {item.count}
+                </span>
+                <span className="sr-only">, {item.count} to look at</span>
+              </>
+            )}
           </Link>
         );
       })}
@@ -42,6 +51,7 @@ export function TabBar({ items }: { items: NavItem[] }) {
   return (
     <nav
       aria-label="Main"
+      data-feedback-anchor="tabbar"
       className="glass fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex h-16 items-center gap-0.5 rounded-full p-1 md:hidden"
     >
       {items.map((item) => {

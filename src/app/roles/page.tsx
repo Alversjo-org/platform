@@ -25,7 +25,7 @@ function Results({ state, results }: { state: DirectoryState; results: Directory
               <Link prefetch={false} href={directoryHref({ ...state, member: m.id })}
                 className="flex items-center justify-between gap-3 rounded-sm px-1 py-3 hover:bg-ink/5">
                 <span className="min-w-0 wrap-anywhere"><strong>{m.name || m.nickname || m.email}</strong>
-                  <span className="block text-sm text-ink-soft">{m.email}</span>
+                  <span data-feedback-private className="block text-sm text-ink-soft">{m.email}</span>
                 </span>
                 <span aria-hidden="true">→</span>
               </Link>
@@ -51,7 +51,7 @@ function MemberRoles({ member, roles, canChangeAdminRoles, returnTo }: {
     <section className="glass space-y-4 rounded-[28px] p-5 md:p-8">
       <div className="wrap-anywhere">
         <h2 className="font-serif text-3xl font-bold">{member.name || member.nickname || member.email}</h2>
-        <p className="text-sm text-ink-soft">{member.email}</p>
+        <p data-feedback-private className="text-sm text-ink-soft">{member.email}</p>
       </div>
       <p>Roles change straight away.</p>
       <ul className="divide-y">
@@ -86,7 +86,7 @@ function PendingRequests({ requests }: { requests: PendingRoleRequest[] }) {
           <li key={req.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
             <div className="min-w-0 wrap-anywhere">
               <strong>{req.userName || req.userEmail}</strong>
-              <p className="text-sm text-ink-soft">{req.userEmail}</p>
+              <p data-feedback-private className="text-sm text-ink-soft">{req.userEmail}</p>
               <p>Requested {ROLE_LABELS[req.role]} · {req.requestedAt.toLocaleDateString()}</p>
             </div>
             <form action={decideRoleRequestAction} className="flex gap-2">

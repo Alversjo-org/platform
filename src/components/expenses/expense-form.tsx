@@ -58,7 +58,7 @@ export function ExpenseForm({ projects, readerEnabled, today }: { projects: Proj
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      <div className="space-y-2">
+      <div className="space-y-2" data-feedback-private>
         <Label htmlFor="receipts">Receipt (photo or PDF)</Label>
         <Input id="receipts" name="receipts" type="file" accept="image/*,application/pdf" multiple required onChange={onFiles} />
         <p className="text-xs text-muted-foreground">

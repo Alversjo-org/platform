@@ -29,7 +29,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     <AppShell user={sessionUser} className="md:px-20">
       <h1 className="mb-6 font-serif text-[36px] leading-tight font-bold md:text-[52px]">Your profile</h1>
       {error && <Alert variant="destructive" className="mb-4"><AlertDescription>{error}</AlertDescription></Alert>}
-      <Card className="max-w-md pt-6">
+      <Card className="max-w-md pt-6" data-feedback-private>
         <CardContent className="space-y-6">
           <div className="flex items-center gap-4">
             <Avatar image={member.image ?? null} name={member.name} email={member.email} className="size-16 text-lg" />
@@ -59,7 +59,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           <p className="text-sm"><Link href="/profile/bank" className="underline">Payout bank account</Link> <span className="text-muted-foreground">— where your outlays are paid back</span></p>
         </CardContent>
       </Card>
-      <Card className="mt-6 max-w-md pt-6">
+      <Card className="mt-6 max-w-md pt-6" data-feedback-private>
         <CardContent className="space-y-4">
           <div>
             <h2 className="font-medium">Passkeys</h2>

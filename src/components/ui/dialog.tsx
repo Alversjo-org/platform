@@ -21,6 +21,7 @@ function DialogPopup({ className, children, ...props }: DialogPrimitive.Popup.Pr
       />
       <DialogPrimitive.Popup
         data-slot="dialog-popup"
+        data-feedback-anchor="dialog"
         className={cn(
           "fixed inset-x-4 bottom-4 top-auto z-50 max-h-[85vh] overflow-y-auto rounded-lg bg-popover p-5 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 sm:inset-x-auto sm:top-1/2 sm:left-1/2 sm:bottom-auto sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2",
           className

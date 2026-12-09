@@ -62,10 +62,10 @@ export default async function ExpensePage({ params, searchParams }: { params: Pr
 
       <Card className="max-w-2xl">
         <CardHeader>
-          <CardTitle className="flex flex-wrap items-center gap-2">{e.description} <ExpenseStatusBadge status={e.status} /></CardTitle>
+          <CardTitle className="flex flex-wrap items-center gap-2"><span data-feedback-private>{e.description}</span> <ExpenseStatusBadge status={e.status} /></CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <dl className="space-y-1">
+          <dl className="space-y-1" data-feedback-private>
             <Row label="Reference">{e.reference}</Row>
             <Row label="Member">{e.memberName || e.memberEmail}</Row>
             <Row label="Amount">{formatSek(e.totalOre)} <span className="text-muted-foreground">(VAT {formatSek(e.vatOre)})</span></Row>
@@ -79,7 +79,7 @@ export default async function ExpensePage({ params, searchParams }: { params: Pr
             {e.bookingError && treasurer && <Row label="Booking error"><span className="text-destructive">{e.bookingError}</span></Row>}
           </dl>
 
-          <div>
+          <div data-feedback-private>
             <p className="mb-1 text-sm font-medium">Receipts</p>
             <ul className="list-inside list-disc text-sm">
               {e.receipts.map((r) => (

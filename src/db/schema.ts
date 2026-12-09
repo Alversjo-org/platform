@@ -472,6 +472,100 @@ export const taskActivity = pgTable('task_activity', {
 }, (t) => [index('task_activity_task_created_idx').on(t.taskId, t.createdAt)]);
 
 // ---------------------------------------------------------------------------------------------
+// Platform feedback: members report bugs and ideas about the app; the contributor board triages them.
+
+export type FeedbackKind = 'bug' | 'idea' | 'other';
+export type FeedbackStatus = 'new' | 'planned' | 'doing' | 'done' | 'wont_do';
+
+export type FeedbackAnchor = {
+  anchorKey: string | null;      // nearest data-feedback-anchor value
+  selector: string | null;       // @medv/finder
+  xpath: string | null;
+  quote: { exact: string; prefix: string; suffix: string } | null;
+  fingerprint: { tag: string; role: string | null; ariaLabel: string | null; index: number };
+  offset: { x: number; y: number }; // click position, 0–1 of the element box
+  label: string;                 // short human description, e.g. 'button "Sign up"'
+};
+
+export const feedback = pgTable('feedback', {
+  id: text('id').primaryKey(),
+  reporterUserId: text('reporter_user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  kind: text('kind', { enum: ['bug', 'idea', 'other'] }).$type<FeedbackKind>().notNull(),
+  body: text('body').notNull(),
+  status: text('status', { enum: ['new', 'planned', 'doing', 'done', 'wont_do'] }).$type<FeedbackStatus>().notNull().default('new'),
+  wontDoReason: text('wont_do_reason'),
+  // Position within the status column on the board; lower sorts first.
+  rank: doublePrecision('rank').notNull().default(0),
+  pagePath: text('page_path').notNull(),
+  pageTitle: text('page_title').notNull(),
+  viewportW: integer('viewport_w').notNull(),
+  viewportH: integer('viewport_h').notNull(),
+  dpr: doublePrecision('dpr').notNull(),
+  userAgent: text('user_agent').notNull(),
+  appVersion: text('app_version').notNull(),
+  anchor: jsonb('anchor').$type<FeedbackAnchor>(),
+  mapLon: doublePrecision('map_lon'),
+  mapLat: doublePrecision('map_lat'),
+  mapFeatureId: text('map_feature_id').references(() => mapFeature.id, { onDelete: 'set null' }),
+  screenshotKey: text('screenshot_key'),
+  mergedIntoId: text('merged_into_id').references((): AnyPgColumn => feedback.id, { onDelete: 'set null' }),
+  // When the item was (last) attached to its current kept item; its reporter sees kept-item replies from then on.
+  mergedAt: timestamp('merged_at'),
+  needsReply: boolean('needs_reply').notNull().default(false),
+  // Set when the status becomes done/wont_do or the item is merged; cleared on reopen.
+  closedAt: timestamp('closed_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+}, (t) => [
+  index('feedback_reporter_idx').on(t.reporterUserId),
+  index('feedback_status_rank_idx').on(t.status, t.rank),
+  index('feedback_page_path_idx').on(t.pagePath),
+]);
+
+export const feedbackComment = pgTable('feedback_comment', {
+  id: text('id').primaryKey(),
+  feedbackId: text('feedback_id').notNull().references(() => feedback.id, { onDelete: 'cascade' }),
+  authorUserId: text('author_user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  body: text('body').notNull(),
+  teamOnly: boolean('team_only').notNull().default(false),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => [index('feedback_comment_feedback_idx').on(t.feedbackId)]);
+
+export const feedbackFollower = pgTable('feedback_follower', {
+  feedbackId: text('feedback_id').notNull().references(() => feedback.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+}, (t) => [primaryKey({ columns: [t.feedbackId, t.userId] })]);
+
+export const feedbackLabel = pgTable('feedback_label', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  color: text('color').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+
+export const feedbackLabelAssignment = pgTable('feedback_label_assignment', {
+  feedbackId: text('feedback_id').notNull().references(() => feedback.id, { onDelete: 'cascade' }),
+  labelId: text('label_id').notNull().references(() => feedbackLabel.id, { onDelete: 'cascade' }),
+}, (t) => [primaryKey({ columns: [t.feedbackId, t.labelId] })]);
+
+export const feedbackActivity = pgTable('feedback_activity', {
+  id: text('id').primaryKey(),
+  feedbackId: text('feedback_id').notNull().references(() => feedback.id, { onDelete: 'cascade' }),
+  actorUserId: text('actor_user_id').references(() => user.id, { onDelete: 'set null' }),
+  kind: text('kind').notNull(),
+  detail: jsonb('detail'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => [index('feedback_activity_feedback_created_idx').on(t.feedbackId, t.createdAt)]);
+
+export const feedbackLink = pgTable('feedback_link', {
+  id: text('id').primaryKey(),
+  feedbackId: text('feedback_id').notNull().references(() => feedback.id, { onDelete: 'cascade' }),
+  url: text('url').notNull(),
+  addedByUserId: text('added_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+
+// ---------------------------------------------------------------------------------------------
 // Wiki. Design: docs/superpowers/specs/2026-11-02-wiki-design.md
 
 export type WikiPageStatus = 'published' | 'deleted';
@@ -645,3 +739,5 @@ export type Expense = typeof expense.$inferSelect;
 export type ExpenseReceipt = typeof expenseReceipt.$inferSelect;
 export type PaymentBatch = typeof paymentBatch.$inferSelect;
 export type ExpenseSettings = typeof expenseSettings.$inferSelect;
+export type Feedback = typeof feedback.$inferSelect;
+export type FeedbackComment = typeof feedbackComment.$inferSelect;

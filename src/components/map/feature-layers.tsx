@@ -99,6 +99,8 @@ export function FeatureLayers({ features, editable = false, interactive = true, 
           .filter((f) => FEATURE_KINDS[f.kind].layer === layer.id)
           .map((f) => ({
             type: 'Feature',
+            // The map_feature id: pin mode reads it from the clicked layer's `feature.id`.
+            id: f.id,
             geometry: f.geometry,
             properties: { id: f.id, kind: f.kind, name: f.name, description: f.description, color: typeof f.properties.color === 'string' ? f.properties.color : undefined } satisfies Props,
           })),

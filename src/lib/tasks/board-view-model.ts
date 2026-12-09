@@ -95,9 +95,9 @@ export function resolveAssignee(sp: Params): Params {
  * - Over a column (empty area): appended to the end of that column.
  * Returns `afterTaskId` (null = top of the column), or null when nothing would change or an id is unknown.
  */
-export function computeDrop(
-  cards: BoardCard[], activeId: string, overId: string, overStatus: TaskStatus | null,
-): { status: TaskStatus; afterTaskId: string | null } | null {
+export function computeDrop<S extends string = TaskStatus>(
+  cards: ReadonlyArray<{ id: string; status: S }>, activeId: string, overId: string, overStatus: S | null,
+): { status: S; afterTaskId: string | null } | null {
   const active = cards.find((c) => c.id === activeId);
   if (!active || activeId === overId) return null;
   const over = cards.find((c) => c.id === overId);

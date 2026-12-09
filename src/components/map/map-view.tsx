@@ -99,7 +99,7 @@ export function MapView({ areas, features, canEditFeatures, canEditOutlines, ini
 
   return (
     <>
-      <div className="fixed inset-0 z-0">
+      <div data-feedback-anchor="map" className="fixed inset-0 z-0">
         <MapViewLeaflet
           areas={areas} features={features} canEditFeatures={canEditFeatures}
           selectedId={selectedId} onSelect={select} layers={layers} areasOn={areasOn} quietAreas={on.includes('sound')} taskPins={taskPins}

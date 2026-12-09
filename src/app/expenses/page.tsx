@@ -39,7 +39,7 @@ export default async function ExpensesPage() {
         Paid for something for Alversjö yourself (utlägg)? Send in the receipt here; once the treasurer approves it, it’s paid back to your bank account.
       </p>
       {account ? (
-        <p className="mb-4 text-sm">Paid to: {maskedLabel(account.kind, account.last4)} · <Link href="/profile/bank" className="underline">change</Link></p>
+        <p className="mb-4 text-sm" data-feedback-private>Paid to: {maskedLabel(account.kind, account.last4)} · <Link href="/profile/bank" className="underline">change</Link></p>
       ) : (
         <Alert className="mb-4"><AlertDescription>Add your <Link href="/profile/bank" className="underline">payout bank account</Link> so approved outlays can be paid.</AlertDescription></Alert>
       )}

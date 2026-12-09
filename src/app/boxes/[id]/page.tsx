@@ -87,7 +87,7 @@ export default async function BoxPage({
             )}
           </CardContent>
         </Card>
-        <Card>
+        <Card data-feedback-private>
           <CardHeader><CardTitle>Access</CardTitle></CardHeader>
           <CardContent className="space-y-4">
             <Table>
