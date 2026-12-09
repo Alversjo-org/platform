@@ -4,6 +4,7 @@ import { getDb, schema } from '@/db';
 import { AppShell } from '@/components/app-shell';
 import { AddPasskeyButton } from '@/components/passkeys/add-passkey-button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { ChangeEmailBox } from '@/components/members/change-email-box';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -57,6 +58,15 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
             <Button type="submit">Save</Button>
           </form>
           <p className="text-sm"><Link href="/profile/bank" className="underline">Payout bank account</Link> <span className="text-muted-foreground">— where your outlays are paid back</span></p>
+        </CardContent>
+      </Card>
+      <Card className="mt-6 max-w-md pt-6" data-feedback-private>
+        <CardContent className="space-y-4">
+          <div>
+            <h2 className="font-medium">Email</h2>
+            <p className="text-sm text-muted-foreground">Where your login codes go. We send a code to the new address to check it is yours.</p>
+          </div>
+          <ChangeEmailBox mode="self" currentEmail={member.email} />
         </CardContent>
       </Card>
       <Card className="mt-6 max-w-md pt-6" data-feedback-private>

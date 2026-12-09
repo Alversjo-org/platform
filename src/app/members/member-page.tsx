@@ -12,6 +12,7 @@ import { setUserRoleAction } from '@/app/roles/actions';
 import { daysLeft } from '@/lib/members/renewals';
 import { isActiveNow } from '@/lib/members/status';
 import { ADMIN_ONLY_ROLES, GRANTABLE_ROLES } from '@/lib/roles/labels';
+import { ChangeEmailBox } from '@/components/members/change-email-box';
 import { updateMemberAction } from './actions';
 
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '');
@@ -105,6 +106,10 @@ export function MemberPage({ member, roles, canManageRoles, canChangeAdminRoles,
           )}
         </section>
       </form>
+      <section className="glass mt-6 flex max-w-xl flex-col gap-4 rounded-[32px] p-6 md:p-8">
+        <h2 className={label}>Email</h2>
+        <ChangeEmailBox mode="admin" memberId={member.id} currentEmail={member.email} />
+      </section>
       {canManageRoles && GRANTABLE_ROLES.map((role) => (
         <form key={role} id={`role-${role}`} action={setUserRoleAction} hidden>
           <input type="hidden" name="userId" value={member.id} />
