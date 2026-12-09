@@ -1,5 +1,6 @@
 'use client';
 
+import { MessageSquarePlus } from 'lucide-react';
 import { useFeedbackDialog } from '@/components/feedback/feedback-dialog';
 
 /**
@@ -13,9 +14,11 @@ export function FeedbackTrigger({ variant }: { variant: 'nav' | 'row' }) {
       <button
         type="button"
         onClick={(e) => openFeedback(e.currentTarget)}
-        className="shrink-0 rounded-full px-4 py-3 text-[15px] font-medium whitespace-nowrap text-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
+        title="Give feedback on the app (F)"
+        className="mr-1 flex shrink-0 items-center gap-2 rounded-full border border-foreground/15 px-4 py-2.5 text-[15px] font-medium whitespace-nowrap text-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
       >
-        Feedback
+        <MessageSquarePlus aria-hidden className="size-4" />
+        Give feedback
       </button>
     );
   }

@@ -36,7 +36,7 @@ export function desktopNavItems(user: SessionUser, paid: boolean, feedbackCount 
   const platform = paid && hasAnyRole(user, PLATFORM_CONTRIBUTOR_ROLES);
   return [
     ...(paid ? [{ href: '/events', label: 'Events' }, { href: '/map', label: 'Map' }] : []),
-    ...(platform ? [{ href: '/boxes', label: 'Boxes' }, { href: '/feedback', label: 'Feedback', count: feedbackCount }] : []),
+    ...(platform ? [{ href: '/boxes', label: 'Boxes' }, { href: '/feedback', label: 'Feedback board', count: feedbackCount }] : []),
     ...(paid ? [{ href: '/expenses', label: 'Outlays' }] : []),
     { href: '/wiki', label: 'Manual' },
     ...(paid ? [{ href: '/tasks', label: 'Tasks' }, { href: '/wishlist', label: 'Wishlist' }] : []),
