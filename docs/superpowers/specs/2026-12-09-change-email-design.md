@@ -59,5 +59,7 @@ endpoints `/email-otp/request-email-change` and `/email-otp/change-email`, OTP t
   fails there, the platform change stands, the error is logged and the member sees
   "Your email is changed, but the payment provider still has the old one — tell a
   Member-Manager." Member-Manager changes do Stripe first, then the platform.
-- Store emails as typed, compare lower-case (as the import and sync already do).
+- Store the new email lower-case and compare lower-case. better-auth looks users up by the
+  lower-cased address (`findUserByEmail`), so an address saved with capitals could not sign
+  in; its own change-email endpoint lower-cases too.
 - Set `emailVerified = true` after either path.
