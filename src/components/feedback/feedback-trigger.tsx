@@ -1,7 +1,7 @@
 'use client';
 
 import { useFeedbackDialog } from '@/components/feedback/feedback-dialog';
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { DropdownMenuItem, DropdownMenuShortcut } from '@/components/ui/dropdown-menu';
 
 /**
  * Opens the Feedback dialog. `menu` is the first item of the desktop avatar menu; `row` is the row
@@ -11,7 +11,13 @@ export function FeedbackTrigger({ variant }: { variant: 'menu' | 'row' }) {
   const { openFeedback } = useFeedbackDialog();
   if (variant === 'menu') {
     // The menu closes as the dialog opens, so focus goes back to the avatar button, not this item.
-    return <DropdownMenuItem onClick={() => openFeedback(null)}>Send feedback</DropdownMenuItem>;
+    return (
+      <DropdownMenuItem onClick={() => openFeedback(null)}>
+        Send feedback
+        {/* The f key opens it from anywhere; the old header button's tooltip used to say so. */}
+        <DropdownMenuShortcut aria-hidden>F</DropdownMenuShortcut>
+      </DropdownMenuItem>
+    );
   }
   return (
     <button
