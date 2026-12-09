@@ -1,6 +1,7 @@
 import { and, eq, ne, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { schema, type Db } from '@/db';
-import type { User } from '@/db/schema';
+import type { Role, User } from '@/db/schema';
 import { UserNotFoundError } from './service';
 
 /** The one Stripe call this module needs, so tests can pass a fake. */
@@ -9,19 +10,21 @@ export type StripeEmailClient = { customers: { update(id: string, params: { emai
 export class InvalidEmailError extends Error { constructor() { super('Not a valid email address.'); this.name = 'InvalidEmailError'; } }
 export class SameEmailError extends Error { constructor() { super('That is already the current email.'); this.name = 'SameEmailError'; } }
 export class EmailInUseError extends Error { constructor() { super('That email is already used by another account.'); this.name = 'EmailInUseError'; } }
+export class RoleHolderEmailError extends Error {
+  constructor() { super('Only a Superadmin can change the email of someone who holds a role.'); this.name = 'RoleHolderEmailError'; }
+}
 export class StripeEmailUpdateError extends Error {
   constructor(cause: unknown) { super("Stripe couldn't be updated, so nothing was changed. Try again later.", { cause }); this.name = 'StripeEmailUpdateError'; }
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 /**
- * Trimmed and lower-case. better-auth finds users by the lower-cased address, so an email saved
- * with capitals could never sign in with a code again.
+ * Trimmed and lower-case, and valid by the same check better-auth applies before sending a login
+ * code (zod's email). better-auth finds users by the lower-cased address, so an email saved with
+ * capitals, or one zod refuses, could never sign in with a code again.
  */
 export function normalizeEmail(raw: string): string {
   const email = raw.trim().toLowerCase();
-  if (!EMAIL_RE.test(email)) throw new InvalidEmailError();
+  if (!z.email().safeParse(email).success) throw new InvalidEmailError();
   return email;
 }
 
@@ -45,9 +48,17 @@ export async function assertEmailAvailable(db: Db, userId: string, email: string
 /**
  * Member-Manager change: no code needed. Stripe first, then the platform, so a Stripe failure
  * leaves everything as it was. `getStripe` is only called for a member linked to a Stripe customer.
+ * Whoever controls an email can sign in as its account, so only a Superadmin may change the email
+ * of someone holding a role (else a Member-Manager could take over a Superadmin or Treasurer).
  */
-export async function changeMemberEmail(db: Db, getStripe: () => StripeEmailClient, input: { id: string; email: string }): Promise<User> {
+export async function changeMemberEmail(
+  db: Db, getStripe: () => StripeEmailClient, input: { actor: { id: string; roles: Role[] }; id: string; email: string },
+): Promise<User> {
   const email = normalizeEmail(input.email);
+  if (!input.actor.roles.includes('admin')) {
+    const [held] = await db.select({ role: schema.userRole.role }).from(schema.userRole).where(eq(schema.userRole.userId, input.id)).limit(1);
+    if (held) throw new RoleHolderEmailError();
+  }
   await assertEmailAvailable(db, input.id, email);
   const user = await findUser(db, input.id);
   if (user.stripeCustomerId) {

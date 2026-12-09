@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
 import {
-  changeMemberEmail, EmailInUseError, InvalidEmailError, normalizeEmail, pushEmailToStripe, SameEmailError,
+  changeMemberEmail, EmailInUseError, RoleHolderEmailError, InvalidEmailError, normalizeEmail, pushEmailToStripe, SameEmailError,
   StripeEmailUpdateError, type StripeEmailClient,
 } from './email-change';
 import { UserNotFoundError } from './service';
@@ -23,6 +23,9 @@ function fakeStripe(db: Db, opts: { fail?: boolean } = {}) {
   };
   return { calls, getStripe: () => client };
 }
+
+const manager = { id: 'manager', roles: ['member-admin' as const] };
+const superadmin = { id: 'boss', roles: ['admin' as const] };
 
 const noStripe = () => { throw new Error('Stripe must not be used'); };
 
@@ -47,42 +50,46 @@ describe('email change', () => {
     expect(normalizeEmail(' Anna@Example.ORG ')).toBe('anna@example.org');
     expect(() => normalizeEmail('nope')).toThrow(InvalidEmailError);
     expect(() => normalizeEmail('a b@example.org')).toThrow(InvalidEmailError);
+    // Anything better-auth's own check (zod) refuses could never get a login code.
+    for (const bad of ['åsa@exempel.se', 'a..b@x.org', 'a!b@x.org', 'anna@example.c']) {
+      expect(() => normalizeEmail(bad), bad).toThrow(InvalidEmailError);
+    }
   });
 
   it('changes the email lower-case, marks it verified and keeps the Stripe link', async () => {
     const { getStripe } = fakeStripe(db);
-    const updated = await changeMemberEmail(db, getStripe, { id: 'linked', email: 'New@Example.org' });
+    const updated = await changeMemberEmail(db, getStripe, { actor: manager, id: 'linked', email: 'New@Example.org' });
     expect(updated).toMatchObject({ email: 'new@example.org', emailVerified: true, stripeCustomerId: 'cus_1', stripeSubscriptionId: 'sub_1' });
   });
 
   it('refuses an address another account has, in any casing, and changes nothing', async () => {
-    await expect(changeMemberEmail(db, noStripe, { id: 'anna', email: 'taken@example.org' })).rejects.toThrow(EmailInUseError);
+    await expect(changeMemberEmail(db, noStripe, { actor: manager, id: 'anna', email: 'taken@example.org' })).rejects.toThrow(EmailInUseError);
     expect((await emailOf(db, 'anna')).email).toBe('anna@example.org');
   });
 
   it("refuses the member's own current address in another casing", async () => {
-    await expect(changeMemberEmail(db, noStripe, { id: 'anna', email: 'ANNA@example.org' })).rejects.toThrow(SameEmailError);
+    await expect(changeMemberEmail(db, noStripe, { actor: manager, id: 'anna', email: 'ANNA@example.org' })).rejects.toThrow(SameEmailError);
   });
 
   it('updates the linked Stripe customer before saving on the platform', async () => {
     const { calls, getStripe } = fakeStripe(db);
-    await changeMemberEmail(db, getStripe, { id: 'linked', email: 'new@example.org' });
+    await changeMemberEmail(db, getStripe, { actor: manager, id: 'linked', email: 'new@example.org' });
     expect(calls).toEqual([{ id: 'cus_1', email: 'new@example.org', dbEmailAtCall: 'linked@example.org' }]);
   });
 
   it('changes nothing when Stripe fails', async () => {
     const { getStripe } = fakeStripe(db, { fail: true });
-    await expect(changeMemberEmail(db, getStripe, { id: 'linked', email: 'new@example.org' })).rejects.toThrow(StripeEmailUpdateError);
+    await expect(changeMemberEmail(db, getStripe, { actor: manager, id: 'linked', email: 'new@example.org' })).rejects.toThrow(StripeEmailUpdateError);
     expect((await emailOf(db, 'linked')).email).toBe('linked@example.org');
   });
 
   it('never touches Stripe for a member without a Stripe customer', async () => {
-    const updated = await changeMemberEmail(db, noStripe, { id: 'anna', email: 'anna2@example.org' });
+    const updated = await changeMemberEmail(db, noStripe, { actor: manager, id: 'anna', email: 'anna2@example.org' });
     expect(updated.email).toBe('anna2@example.org');
   });
 
   it('reports an unknown member', async () => {
-    await expect(changeMemberEmail(db, noStripe, { id: 'ghost', email: 'ghost@example.org' })).rejects.toThrow(UserNotFoundError);
+    await expect(changeMemberEmail(db, noStripe, { actor: manager, id: 'ghost', email: 'ghost@example.org' })).rejects.toThrow(UserNotFoundError);
   });
 
   it('pushes the current email to a linked Stripe customer', async () => {
@@ -98,5 +105,13 @@ describe('email change', () => {
 
   it('has nothing to push for a member without a Stripe customer', async () => {
     expect(await pushEmailToStripe(db, noStripe, 'anna')).toBe(true);
+  });
+
+  it("only lets a Superadmin change the email of someone who holds a role", async () => {
+    await db.insert(schema.userRole).values({ userId: 'anna', role: 'treasurer', grantedByUserId: null });
+    await expect(changeMemberEmail(db, noStripe, { actor: manager, id: 'anna', email: 'thief@example.org' })).rejects.toThrow(RoleHolderEmailError);
+    expect((await emailOf(db, 'anna')).email).toBe('anna@example.org');
+    const updated = await changeMemberEmail(db, noStripe, { actor: superadmin, id: 'anna', email: 'anna2@example.org' });
+    expect(updated.email).toBe('anna2@example.org');
   });
 });

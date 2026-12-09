@@ -33,7 +33,9 @@ endpoints `/email-otp/request-email-change` and `/email-otp/change-email`, OTP t
 - The Stripe link (`stripeCustomerId`, `stripeSubscriptionId`) stays. Checkout and the
   webhook match by customer ID / account ID, and the member sync matches by customer ID
   before email, so syncing and in-platform payments keep working after a change.
-- Who can edit members: `requireMemberAdmin()` as today.
+- Who can edit members: `requireMemberAdmin()` as today. Added after review: only a Superadmin
+  may change the email of someone who holds any role, since whoever controls an email can sign in
+  as that account (a Member-Manager could otherwise take over a Superadmin or Treasurer).
 
 ## Approaches considered
 

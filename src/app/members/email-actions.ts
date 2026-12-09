@@ -10,10 +10,10 @@ import { getStripe } from '@/lib/stripe/client';
 
 /** Member-Manager changes a member's email: no code, the Stripe customer is updated first. */
 export async function changeMemberEmailAction(_prev: EmailChangeState, formData: FormData): Promise<EmailChangeState> {
-  await requireMemberAdmin();
+  const actor = await requireMemberAdmin();
   const id = String(formData.get('id') ?? '');
   try {
-    await changeMemberEmail(await getDb(), getStripe, { id, email: String(formData.get('email') ?? '') });
+    await changeMemberEmail(await getDb(), getStripe, { actor, id, email: String(formData.get('email') ?? '') });
   } catch (e) {
     const error = emailChangeErrorMessage(e);
     if (error === undefined) throw e;
