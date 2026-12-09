@@ -4,8 +4,11 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from 'cn';
 
-/** `count` shows as a small badge when above 0 (e.g. feedback waiting for the board). */
-export type NavItem = { href: string; label: string; also?: string[]; count?: number };
+/**
+ * `count` shows as a small badge when above 0 (e.g. feedback waiting for the board). `menu` marks the
+ * phone's narrow ☰ tab, which lights up on every page without a tab of its own.
+ */
+export type NavItem = { href: string; label: string; also?: string[]; count?: number; menu?: true };
 
 function isActive(pathname: string, item: NavItem): boolean {
   return [item.href, ...(item.also ?? [])].some((h) => (h === '/' ? pathname === '/' : pathname === h || pathname.startsWith(`${h}/`)));

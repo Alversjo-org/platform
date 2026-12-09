@@ -9,7 +9,7 @@ vi.mock('@/components/nav-links', () => ({ DesktopNavLinks: () => null, TabBar: 
 
 import type { Role } from '@/db/schema';
 import { countFeedbackAttention } from '@/lib/feedback/board';
-import { desktopNavItems, feedbackAttentionFor } from './app-shell';
+import { desktopNavItems, feedbackAttentionFor, phoneTabs } from './app-shell';
 
 const as = (...roles: Role[]) => ({ id: 'u1', email: 'u@example.org', roles });
 
@@ -40,5 +40,17 @@ describe('feedbackAttentionFor', () => {
     expect(await feedbackAttentionFor(as('platform-contributor'), false)).toBe(0);
     expect(await feedbackAttentionFor(as(), true)).toBe(0);
     expect(countFeedbackAttention).not.toHaveBeenCalled();
+  });
+});
+
+describe('phoneTabs', () => {
+  const menu = { href: '/more', label: 'Menu', menu: true };
+  it('gives paying members Events, Tasks, Manual, Map and the menu button', () => {
+    expect(phoneTabs(true)).toEqual([
+      { href: '/events', label: 'Events' }, { href: '/tasks', label: 'Tasks' }, { href: '/wiki', label: 'Manual' }, { href: '/map', label: 'Map' }, menu,
+    ]);
+  });
+  it('gives unpaid members the Manual and the menu button', () => {
+    expect(phoneTabs(false)).toEqual([{ href: '/wiki', label: 'Manual' }, menu]);
   });
 });
