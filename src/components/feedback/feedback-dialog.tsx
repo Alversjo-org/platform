@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { submitFeedbackAction } from '@/app/feedback/actions';
+import { DraftBar } from '@/components/feedback/draft-bar';
 import { PinMode, type PickedPin } from '@/components/feedback/pin-mode';
 import { ScreenshotEditor } from '@/components/feedback/screenshot-editor';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import type { FeedbackKind } from '@/db/schema';
 import { capturePage } from '@/lib/feedback/client/capture';
 import { collectContext, isOverlayOpen, pinModeLeft, shouldOpenOnKey } from '@/lib/feedback/client/context';
+import { keepDraft, keptDraft, pointsElsewhere } from '@/lib/feedback/client/draft';
 import { flattenMarkup, type MarkupShape } from '@/lib/feedback/client/markup';
 import { PINS_CHANGED_EVENT } from '@/lib/feedback/client/pin-state';
 import { FEEDBACK_KINDS } from '@/lib/feedback/labels';
@@ -69,19 +71,22 @@ async function screenshotFile(shot: Shot, pin: Pin | null): Promise<File> {
 
 /**
  * Holds the one Feedback dialog for the page and opens it from any `FeedbackTrigger` or the `f`
- * key. The draft lives here, outside the dialog, so it survives the dialog closing while the
- * screenshot is taken (the dialog is masked in screenshots, so it must be off screen then) or
- * while the member points at something.
+ * key. The draft lives outside the dialog, so it survives the dialog closing while the screenshot
+ * is taken (the dialog is masked in screenshots, so it must be off screen then) or while the
+ * member points at something; and it is kept across pages (see `draft.ts`), so the member can put
+ * it aside, go to the page they mean, and point there from the draft bar.
  */
 export function FeedbackDialogProvider({ appVersion, children }: { appVersion: string; children: React.ReactNode }) {
   const pathname = usePathname();
   const staffPage = isStaffOnlyPath(pathname);
   const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<FeedbackKind | null>(null);
-  const [body, setBody] = useState('');
-  const [shot, setShot] = useState<Shot | null>(null);
+  // Picked up from the previous page's provider (each page mounts its own).
+  const [initial] = useState(() => keptDraft<Shot, Pin>());
+  const [kind, setKind] = useState<FeedbackKind | null>(initial.kind as FeedbackKind | null);
+  const [body, setBody] = useState(initial.body);
+  const [shot, setShot] = useState<Shot | null>(initial.shot);
   const pageShot = shot && shot.path === pathname && !staffPage ? shot : null;
-  const [pin, setPin] = useState<Pin | null>(null);
+  const [pin, setPin] = useState<Pin | null>(initial.pin);
   const pagePin = pin && pin.path === pathname && !staffPage ? pin : null;
   // The page pin mode was started on. Leaving that page ends pin mode for good (see below).
   const [pinningOn, setPinningOn] = useState<string | null>(null);
@@ -89,6 +94,9 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
   // Navigating away mid-pin (Back, router.push) ends pin mode: cleared during render so a later
   // Back/Forward to the original page can't re-mount it without the dialog.
   if (pinModeLeft(pinningOn, pathname)) setPinningOn(null);
+  // The draft is put aside while the member goes to the page they mean (the draft bar shows).
+  const [parked, setParked] = useState(initial.parked);
+  const [capturing, setCapturing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -105,14 +113,25 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
     steppedAway.current = false;
   }, [pathname]);
 
+  useEffect(() => {
+    keepDraft<Shot, Pin>({ kind, body, shot, pin, parked });
+  }, [kind, body, shot, pin, parked]);
+
   // Each screenshot's blob URL lives exactly as long as that screenshot: it is revoked when a new
-  // capture or Remove/Send replaces it, or on unmount, but not when only its shapes change.
+  // capture or Remove/Send replaces it, but not when only its shapes change, and not when the page
+  // changes (the next page's provider carries the draft on).
   const shotUrl = shot?.url;
-  useEffect(() => (shotUrl ? () => URL.revokeObjectURL(shotUrl) : undefined), [shotUrl]);
+  const lastUrl = useRef(shotUrl);
+  useEffect(() => {
+    const prev = lastUrl.current;
+    lastUrl.current = shotUrl;
+    if (prev && prev !== shotUrl) URL.revokeObjectURL(prev);
+  }, [shotUrl]);
 
   const openFeedback = useCallback((trigger?: HTMLElement | null) => {
     triggerRef.current = trigger ?? null;
     setPinningOn(null);
+    setParked(false);
     if (sent) setSent(false);
     setError(null);
     setOpen(true);
@@ -132,6 +151,7 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
   async function stepAway() {
     steppedAway.current = true;
     setNotice(null);
+    if (!open) return; // From the draft bar: the dialog is already closed.
     await new Promise<void>((resolve) => {
       afterClose.current = resolve;
       setOpen(false);
@@ -144,11 +164,20 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
 
   function comeBack() {
     steppedAway.current = false;
+    setParked(false);
     setOpen(true);
   }
 
-  async function startPinning() {
+  /** Puts the draft aside so the member can go to the page they mean; the draft bar takes over. */
+  async function park() {
     await stepAway();
+    setParked(true);
+  }
+
+  async function startPinning() {
+    if (pointsElsewhere(pathname)) return park();
+    await stepAway();
+    setParked(false);
     setPinningOn(pathname);
   }
 
@@ -159,7 +188,10 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
   }
 
   async function takeScreenshot() {
+    if (pointsElsewhere(pathname)) return park();
     await stepAway();
+    setCapturing(true); // hides the draft bar, which would be a grey box in the picture
+    await nextFrame();
     try {
       const raw = await capturePage();
       setShot({ raw, url: URL.createObjectURL(raw), shapes: [], path: pathname, pinOf: pagePin, pinMark: pinMark(pagePin) });
@@ -167,6 +199,7 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
       console.error('Feedback screenshot failed', e);
       setNotice(CAPTURE_FAILED);
     } finally {
+      setCapturing(false);
       comeBack();
     }
   }
@@ -196,6 +229,7 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
       setShot(null);
       setPin(null);
       setNotice(null);
+      setParked(false);
       setSent(true);
       window.dispatchEvent(new Event(PINS_CHANGED_EVENT));
     } catch (err) {
@@ -213,6 +247,15 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
     <FeedbackDialogContext.Provider value={ctx}>
       {children}
       {pinning && <PinMode onPick={endPinning} onCancel={() => endPinning(null)} />}
+      {parked && !open && !pinning && !capturing && (
+        <DraftBar
+          staffPage={staffPage}
+          onPoint={startPinning}
+          onScreenshot={takeScreenshot}
+          onOpen={(el) => openFeedback(el)}
+          onClose={() => setParked(false)}
+        />
+      )}
       <Dialog
         open={open}
         onOpenChange={(next) => {
@@ -298,6 +341,17 @@ export function FeedbackDialogProvider({ appVersion, children }: { appVersion: s
                 </div>
               )}
               {staffPage && <p className="text-sm text-muted-foreground">Screenshots and pins are off on staff pages; describe it in words.</p>}
+              {pointsElsewhere(pathname) ? (
+                <p className="text-sm text-muted-foreground">To point at something or take a screenshot, we’ll keep your draft while you go to that page.</p>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  About another page?{' '}
+                  <button type="button" className="underline underline-offset-4 disabled:opacity-50" disabled={sending} onClick={park}>
+                    Go there first
+                  </button>
+                  {' '}and we’ll keep your draft.
+                </p>
+              )}
               {notice && <p className="text-sm text-muted-foreground" role="status">{notice}</p>}
               {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
 
