@@ -1,5 +1,6 @@
 'use client';
 
+import { Menu } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from 'cn';
@@ -47,10 +48,11 @@ export function DesktopNavLinks({ items }: { items: NavItem[] }) {
   );
 }
 
-/** The phone tab bar. Pages that aren't a tab of their own light up More. */
+/** The phone tab bar. Pages that aren't a tab of their own light up the ☰ Menu tab. */
 export function TabBar({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
-  const activeTab = items.find((i) => i.href !== '/more' && isActive(pathname, i))?.href ?? '/more';
+  const menuHref = items.find((i) => i.menu)?.href;
+  const activeTab = items.find((i) => !i.menu && isActive(pathname, i))?.href ?? menuHref;
   return (
     <nav
       aria-label="Main"
@@ -64,12 +66,14 @@ export function TabBar({ items }: { items: NavItem[] }) {
             key={item.href}
             href={item.href}
             aria-current={active ? 'page' : undefined}
+            aria-label={item.menu ? item.label : undefined}
             className={cn(
-              'flex h-14 flex-1 items-center justify-center rounded-full text-sm text-foreground/80',
+              'flex h-14 items-center justify-center rounded-full text-sm text-foreground/80',
+              item.menu ? 'w-12 shrink-0' : 'min-w-0 flex-1',
               active && 'bg-accent font-semibold text-foreground',
             )}
           >
-            {item.label}
+            {item.menu ? <Menu aria-hidden className="size-5" /> : item.label}
           </Link>
         );
       })}

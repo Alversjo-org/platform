@@ -103,7 +103,6 @@ export async function AppShell({ user, children, theme = 'light', backdrop, clas
             </Link>
             <DesktopNavLinks items={desktopNavItems(user, paid, feedbackCount)} />
             <div className="flex-1" />
-            <FeedbackTrigger variant="nav" />
             <DropdownMenu>
               <DropdownMenuTrigger aria-label="Account menu" className="shrink-0 rounded-full">
                 <Avatar image={image} name={name} email={user.email} className="size-11 text-sm font-semibold" />
@@ -122,6 +121,7 @@ export async function AppShell({ user, children, theme = 'light', backdrop, clas
                   </div>
                 )}
                 <DropdownMenuSeparator />
+                <FeedbackTrigger variant="menu" />
                 <DropdownMenuItem render={<Link href="/profile" />}>Edit profile</DropdownMenuItem>
                 <DropdownMenuItem render={<Link href="/feedback/mine" />}>My feedback</DropdownMenuItem>
                 <PinMenuItems isBoard={isBoard} />
