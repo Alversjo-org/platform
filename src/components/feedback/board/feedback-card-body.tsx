@@ -33,7 +33,7 @@ export function FeedbackBadges({ card }: { card: Pick<FeedbackCard, 'kind' | 'ne
 export function FeedbackCardBody({ card, href, onLinkClick }: { card: FeedbackCard; href: string; onLinkClick?: (e: React.MouseEvent) => void }) {
   return (
     <div className="flex flex-col gap-1.5 rounded-lg border bg-card p-2.5 text-sm shadow-xs">
-      <Link href={href} draggable={false} onClick={onLinkClick} className="line-clamp-3 whitespace-pre-wrap break-words font-medium hover:underline">
+      <Link href={href} draggable={false} onClick={onLinkClick} className="line-clamp-3 select-none whitespace-pre-wrap break-words font-medium [-webkit-touch-callout:none] hover:underline">
         {card.bodyPreview}
       </Link>
       <div className="flex flex-wrap gap-1"><FeedbackBadges card={card} /></div>
