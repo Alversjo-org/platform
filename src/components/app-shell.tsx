@@ -29,23 +29,27 @@ export async function loadProfile(userId: string) {
 }
 
 /**
- * Desktop nav links. Unpaid members only get the Manual (the first threshold is a paid membership);
- * staff links are gated by role as before. Budget stands for all three finance pages.
+ * Desktop nav links, in two groups. `main` holds the pages every paying member uses, most used first,
+ * at the left; `staff` holds the role-gated tools, at the right next to the avatar. Unpaid members only
+ * get the Manual (the first threshold is a paid membership). Budget stands for all three finance pages.
  */
-export function desktopNavItems(user: SessionUser, paid: boolean, feedbackCount = 0): NavItem[] {
+export function desktopNavItems(user: SessionUser, paid: boolean, feedbackCount = 0): { main: NavItem[]; staff: NavItem[] } {
   const platform = paid && hasAnyRole(user, PLATFORM_CONTRIBUTOR_ROLES);
-  return [
-    ...(paid ? [{ href: '/events', label: 'Events' }, { href: '/map', label: 'Map' }] : []),
-    ...(platform ? [{ href: '/boxes', label: 'Boxes' }, { href: '/feedback', label: 'Feedback board', count: feedbackCount }] : []),
-    ...(paid ? [{ href: '/expenses', label: 'Outlays' }] : []),
-    { href: '/wiki', label: 'Manual' },
-    ...(paid ? [{ href: '/tasks', label: 'Tasks' }, { href: '/wishlist', label: 'Wishlist' }] : []),
-    ...(isMemberAdmin(user) ? [{ href: '/members', label: 'Members' }] : []),
-    ...(hasAnyRole(user, ['admin', 'mapper']) ? [{ href: '/areas', label: 'Areas' }] : []),
-    ...(hasAnyRole(user, ['admin', 'role-admin']) ? [{ href: '/roles', label: 'Roles' }] : []),
-    // Everyone paying sees Budget; non-treasurers get an under-construction page there.
-    ...(paid || isTreasurer(user) ? [{ href: '/budget', label: 'Budget', also: ['/project-groups', '/fortnox'] }] : []),
-  ];
+  return {
+    main: [
+      ...(paid ? [{ href: '/events', label: 'Events' }, { href: '/map', label: 'Map' }, { href: '/tasks', label: 'Tasks' }, { href: '/wishlist', label: 'Wishlist' }] : []),
+      { href: '/wiki', label: 'Manual' },
+      ...(paid ? [{ href: '/expenses', label: 'Outlays' }] : []),
+      // Everyone paying sees Budget; non-treasurers get an under-construction page there.
+      ...(paid || isTreasurer(user) ? [{ href: '/budget', label: 'Budget', also: ['/project-groups', '/fortnox'] }] : []),
+    ],
+    staff: [
+      ...(platform ? [{ href: '/boxes', label: 'Boxes' }, { href: '/feedback', label: 'Feedback board', count: feedbackCount }] : []),
+      ...(isMemberAdmin(user) ? [{ href: '/members', label: 'Members' }] : []),
+      ...(hasAnyRole(user, ['admin', 'mapper']) ? [{ href: '/areas', label: 'Areas' }] : []),
+      ...(hasAnyRole(user, ['admin', 'role-admin']) ? [{ href: '/roles', label: 'Roles' }] : []),
+    ],
+  };
 }
 
 /**
@@ -86,6 +90,7 @@ export async function AppShell({ user, children, theme = 'light', backdrop, clas
   // The same rule as canUseFeedbackBoard, from values already loaded.
   const isBoard = paid && hasAnyRole(user, PLATFORM_CONTRIBUTOR_ROLES);
   const displayName = nickname || name || user.email;
+  const nav = desktopNavItems(user, paid, feedbackCount);
 
   return (
     // The running build's git SHA goes with every feedback item ('dev' locally).
@@ -101,8 +106,16 @@ export async function AppShell({ user, children, theme = 'light', backdrop, clas
               <Image src="/alversjo-logo.png" alt="" width={44} height={44} className="size-11" />
               <span className="font-serif text-[22px] font-bold">Alversjö</span>
             </Link>
-            <DesktopNavLinks items={desktopNavItems(user, paid, feedbackCount)} />
-            <div className="flex-1" />
+            {/* Everyday pages keep their room; the tools group scrolls first when space runs out. */}
+            <DesktopNavLinks items={nav.main} className="shrink-0" />
+            <div className="min-w-4 flex-1" />
+            {nav.staff.length > 0 && (
+              <>
+                {/* A thin rule, so the role tools read as their own group when the gap is small. */}
+                <span aria-hidden className="mx-2 h-7 w-px shrink-0 bg-foreground/15" />
+                <DesktopNavLinks items={nav.staff} label="Tools" anchor="nav-tools" />
+              </>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger aria-label="Account menu" className="shrink-0 rounded-full">
                 <Avatar image={image} name={name} email={user.email} className="size-11 text-sm font-semibold" />

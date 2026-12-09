@@ -15,19 +15,32 @@ const as = (...roles: Role[]) => ({ id: 'u1', email: 'u@example.org', roles });
 
 beforeEach(() => vi.clearAllMocks());
 
+describe('desktopNavItems', () => {
+  it('puts everyday pages at the left and role tools at the right', () => {
+    const { main, staff } = desktopNavItems(as('admin'), true, 4);
+    expect(main.map((i) => i.label)).toEqual(['Events', 'Map', 'Tasks', 'Wishlist', 'Manual', 'Outlays', 'Budget']);
+    expect(staff.map((i) => i.label)).toEqual(['Boxes', 'Feedback board', 'Members', 'Areas', 'Roles']);
+  });
+
+  it('gives a paid member without roles no tools, and an unpaid one only the Manual', () => {
+    expect(desktopNavItems(as(), true).staff).toEqual([]);
+    expect(desktopNavItems(as(), false)).toEqual({ main: [{ href: '/wiki', label: 'Manual' }], staff: [] });
+  });
+});
+
 describe('desktopNavItems: Feedback', () => {
   it('shows Feedback right after Boxes, with its count, to paid platform contributors', () => {
     for (const role of ['admin', 'platform-contributor'] as const) {
-      const items = desktopNavItems(as(role), true, 4);
+      const items = desktopNavItems(as(role), true, 4).staff;
       const boxes = items.findIndex((i) => i.href === '/boxes');
       expect(items[boxes + 1]).toEqual({ href: '/feedback', label: 'Feedback board', count: 4 });
     }
   });
 
   it('hides Feedback from unpaid contributors and from paid members without the role', () => {
-    expect(desktopNavItems(as('platform-contributor'), false, 4).some((i) => i.href === '/feedback')).toBe(false);
-    expect(desktopNavItems(as(), true, 4).some((i) => i.href === '/feedback')).toBe(false);
-    expect(desktopNavItems(as('treasurer'), true).some((i) => i.href === '/feedback')).toBe(false);
+    expect(desktopNavItems(as('platform-contributor'), false, 4).staff.some((i) => i.href === '/feedback')).toBe(false);
+    expect(desktopNavItems(as(), true, 4).staff.some((i) => i.href === '/feedback')).toBe(false);
+    expect(desktopNavItems(as('treasurer'), true).staff.some((i) => i.href === '/feedback')).toBe(false);
   });
 });
 
