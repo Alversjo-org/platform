@@ -1,4 +1,4 @@
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { schema, type Db } from '@/db';
 import type { Role, User } from '@/db/schema';
@@ -11,8 +11,15 @@ export class InvalidEmailError extends Error { constructor() { super('Not a vali
 export class SameEmailError extends Error { constructor() { super('That is already the current email.'); this.name = 'SameEmailError'; } }
 export class EmailInUseError extends Error { constructor() { super('That email is already used by another account.'); this.name = 'EmailInUseError'; } }
 export class RoleHolderEmailError extends Error {
-  constructor() { super('Only a Superadmin can change the email of someone who holds a role.'); this.name = 'RoleHolderEmailError'; }
+  constructor() { super('Only a Superadmin can change the email of a Superadmin, Role-Manager, Treasurer or Member-Manager.'); this.name = 'RoleHolderEmailError'; }
 }
+/**
+ * Whoever controls an email can sign in as its account. These roles would give a Member-Manager
+ * more than they have (a Role-Manager can grant Superadmin; a Treasurer sees bank details and
+ * Fortnox), or let them take over a peer, so only a Superadmin changes these members' emails.
+ */
+export const EMAIL_PROTECTED_ROLES: Role[] = ['admin', 'role-admin', 'treasurer', 'member-admin'];
+
 export class StripeEmailUpdateError extends Error {
   constructor(cause: unknown) { super("Stripe couldn't be updated, so nothing was changed. Try again later.", { cause }); this.name = 'StripeEmailUpdateError'; }
 }
@@ -48,15 +55,14 @@ export async function assertEmailAvailable(db: Db, userId: string, email: string
 /**
  * Member-Manager change: no code needed. Stripe first, then the platform, so a Stripe failure
  * leaves everything as it was. `getStripe` is only called for a member linked to a Stripe customer.
- * Whoever controls an email can sign in as its account, so only a Superadmin may change the email
- * of someone holding a role (else a Member-Manager could take over a Superadmin or Treasurer).
+ * Only a Superadmin may change the email of someone holding an EMAIL_PROTECTED_ROLES role.
  */
 export async function changeMemberEmail(
   db: Db, getStripe: () => StripeEmailClient, input: { actor: { id: string; roles: Role[] }; id: string; email: string },
 ): Promise<User> {
   const email = normalizeEmail(input.email);
   if (!input.actor.roles.includes('admin')) {
-    const [held] = await db.select({ role: schema.userRole.role }).from(schema.userRole).where(eq(schema.userRole.userId, input.id)).limit(1);
+    const [held] = await db.select({ role: schema.userRole.role }).from(schema.userRole).where(and(eq(schema.userRole.userId, input.id), inArray(schema.userRole.role, EMAIL_PROTECTED_ROLES))).limit(1);
     if (held) throw new RoleHolderEmailError();
   }
   await assertEmailAvailable(db, input.id, email);

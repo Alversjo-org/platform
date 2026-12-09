@@ -107,6 +107,46 @@ describe('email change', () => {
     expect(await pushEmailToStripe(db, noStripe, 'anna')).toBe(true);
   });
 
+  it('only lets a Superadmin change the email of a Superadmin, Role-Manager, Treasurer or Member-Manager', async () => {
+    for (const role of ['admin', 'role-admin', 'treasurer', 'member-admin'] as const) {
+      await db.delete(schema.userRole).where(eq(schema.userRole.userId, 'anna'));
+      await db.insert(schema.userRole).values({ userId: 'anna', role, grantedByUserId: null });
+      await expect(changeMemberEmail(db, noStripe, { actor: manager, id: 'anna', email: 'thief@example.org' }), role).rejects.toThrow(RoleHolderEmailError);
+    }
+    expect((await emailOf(db, 'anna')).email).toBe('anna@example.org');
+    const updated = await changeMemberEmail(db, noStripe, { actor: superadmin, id: 'anna', email: 'anna2@example.org' });
+    expect(updated.email).toBe('anna2@example.org');
+  });
+
+  it('lets a Member-Manager change the email of a Mapper, Manual editor or platform contributor', async () => {
+    await db.insert(schema.userRole).values([
+      { userId: 'anna', role: 'mapper', grantedByUserId: null },
+      { userId: 'anna', role: 'wiki-editor', grantedByUserId: null },
+      { userId: 'anna', role: 'platform-contributor', grantedByUserId: null },
+    ]);
+    const updated = await changeMemberEmail(db, noStripe, { actor: manager, id: 'anna', email: 'anna2@example.org' });
+    expect(updated.email).toBe('anna2@example.org');
+  });
+
+  it('reports an unknown member', async () => {
+    await expect(changeMemberEmail(db, noStripe, { actor: manager, id: 'ghost', email: 'ghost@example.org' })).rejects.toThrow(UserNotFoundError);
+  });
+
+  it('pushes the current email to a linked Stripe customer', async () => {
+    const { calls, getStripe } = fakeStripe(db);
+    expect(await pushEmailToStripe(db, getStripe, 'linked')).toBe(true);
+    expect(calls.map(({ id, email }) => ({ id, email }))).toEqual([{ id: 'cus_1', email: 'linked@example.org' }]);
+  });
+
+  it('reports a failed Stripe push as false', async () => {
+    const { getStripe } = fakeStripe(db, { fail: true });
+    expect(await pushEmailToStripe(db, getStripe, 'linked')).toBe(false);
+  });
+
+  it('has nothing to push for a member without a Stripe customer', async () => {
+    expect(await pushEmailToStripe(db, noStripe, 'anna')).toBe(true);
+  });
+
   it("only lets a Superadmin change the email of someone who holds a role", async () => {
     await db.insert(schema.userRole).values({ userId: 'anna', role: 'treasurer', grantedByUserId: null });
     await expect(changeMemberEmail(db, noStripe, { actor: manager, id: 'anna', email: 'thief@example.org' })).rejects.toThrow(RoleHolderEmailError);

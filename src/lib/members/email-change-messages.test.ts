@@ -8,7 +8,7 @@ describe('emailChangeErrorMessage', () => {
     expect(emailChangeErrorMessage(new InvalidEmailError())).toBe('Not a valid email address.');
     expect(emailChangeErrorMessage(new SameEmailError())).toBe('That is already the current email.');
     expect(emailChangeErrorMessage(new EmailInUseError())).toBe('That email is already used by another account.');
-    expect(emailChangeErrorMessage(new RoleHolderEmailError())).toBe('Only a Superadmin can change the email of someone who holds a role.');
+    expect(emailChangeErrorMessage(new RoleHolderEmailError())).toBe('Only a Superadmin can change the email of a Superadmin, Role-Manager, Treasurer or Member-Manager.');
     expect(emailChangeErrorMessage(new StripeEmailUpdateError(new Error('x')))).toBe("Stripe couldn't be updated, so nothing was changed. Try again later.");
   });
 

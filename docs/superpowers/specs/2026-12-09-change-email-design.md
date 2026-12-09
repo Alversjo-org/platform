@@ -34,8 +34,9 @@ endpoints `/email-otp/request-email-change` and `/email-otp/change-email`, OTP t
   webhook match by customer ID / account ID, and the member sync matches by customer ID
   before email, so syncing and in-platform payments keep working after a change.
 - Who can edit members: `requireMemberAdmin()` as today. Added after review: only a Superadmin
-  may change the email of someone who holds any role, since whoever controls an email can sign in
-  as that account (a Member-Manager could otherwise take over a Superadmin or Treasurer).
+  may change the email of a Superadmin, Role-Manager, Treasurer or Member-Manager, since whoever
+  controls an email can sign in as that account. Other roles (Mapper, Manual editor, platform
+  contributor) are changed by Member-Managers like anyone else.
 
 ## Approaches considered
 
