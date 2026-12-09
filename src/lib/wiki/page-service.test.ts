@@ -3,6 +3,11 @@ import { eq } from 'drizzle-orm';
 import { createDb, schema } from '@/db';
 import { createPage, deletePage, listDeletedPages, getPageBySlug, getPageTree, InvalidMoveError, movePage, PageConflictError, PageHasChildrenError, restorePage, updatePage } from './page-service';
 
+// The local test database's clock has millisecond steps, and reused databases fill freed heap
+// slots, so two rows written in the same millisecond can come back in either order. Step the clock.
+const nextMs = () => new Promise((r) => setTimeout(r, 2));
+
+
 describe('createPage / getPageBySlug', () => {
   it('creates a page with version 1 and an initial revision', async () => {
     const db = await createDb('pglite://memory');
@@ -141,6 +146,7 @@ describe('listDeletedPages / restore under a deleted parent', () => {
     const a = await createPage(db, { title: 'A', content: [], createdByUserId: 'u1' });
     const b = await createPage(db, { title: 'B', content: [], createdByUserId: 'u1' });
     await deletePage(db, a.id);
+    await nextMs();
     await deletePage(db, b.id);
     const deleted = await listDeletedPages(db);
     expect(deleted.map((p) => p.title)).toEqual(['B', 'A']);
