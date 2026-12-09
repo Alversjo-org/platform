@@ -19,9 +19,3 @@ export function membersSearchHref(status: string, query: string): string {
   const q = query.trim();
   return `/members?status=${status}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
 }
-
-/** Where a role grant should land, so the roles list stays filtered to the same search. */
-export function rolesReturnTo(query: string): string {
-  const q = query.trim();
-  return q ? `/roles?q=${encodeURIComponent(q)}` : '/roles';
-}

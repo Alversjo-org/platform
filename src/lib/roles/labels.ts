@@ -18,3 +18,13 @@ export const ROLE_LABELS: Record<Role, string> = {
   'wiki-editor': 'Manual editor',
   'platform-contributor': 'Platform development contributor',
 };
+
+export const ROLE_HINTS: Record<Role, string> = {
+  admin: 'Everything, including boxes and roles.',
+  'role-admin': 'Gives and takes roles.',
+  'member-admin': 'Sees and edits members.',
+  mapper: 'Draws and edits areas on the map.',
+  treasurer: 'Keeps the budget, project groups and Fortnox link.',
+  'wiki-editor': 'Edits the Manual.',
+  'platform-contributor': 'Works on the platform; uses the cloud dev boxes shared with them.',
+};

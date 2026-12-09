@@ -1,24 +1,30 @@
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Inter, Newsreader } from "next/font/google";
+import localFont from "next/font/local";
 import { SessionRefresh } from "@/components/session-refresh";
 import "./globals.css";
 
-const inter = Inter({
+// Fonts are in the repo (src/app/fonts), so a build never downloads them.
+const inter = localFont({
   variable: "--font-sans",
-  subsets: ["latin"],
+  src: "./fonts/inter-latin-wght-normal.woff2",
+  weight: "100 900",
 });
 
 // Stand-in for Iowan Old Style (Apple-only), which the design was drawn in.
-const newsreader = Newsreader({
+const newsreader = localFont({
   variable: "--font-newsreader",
-  subsets: ["latin"],
-  weight: ["600", "700"],
-  style: ["normal", "italic"],
+  src: [
+    { path: "./fonts/newsreader-latin-600-normal.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/newsreader-latin-600-italic.woff2", weight: "600", style: "italic" },
+    { path: "./fonts/newsreader-latin-700-normal.woff2", weight: "700", style: "normal" },
+    { path: "./fonts/newsreader-latin-700-italic.woff2", weight: "700", style: "italic" },
+  ],
 });
 
-const geistMono = Geist_Mono({
+const geistMono = localFont({
   variable: "--font-mono",
-  subsets: ["latin"],
+  src: "./fonts/geist-mono-latin-wght-normal.woff2",
+  weight: "100 900",
 });
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";

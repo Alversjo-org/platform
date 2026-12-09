@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { BoardCard } from '@/lib/tasks/board';
 import { CountBadges, DueChip, LabelChip } from './badges';
 
-/** The compact card body shared by the sortable card and (if ever added) a drag overlay. */
+/** The compact card body shared by the sortable card and the drag overlay. */
 export function KanbanCard({ card, href, assignee, onLinkClick }: {
   card: BoardCard;
   href: string;
@@ -12,7 +12,7 @@ export function KanbanCard({ card, href, assignee, onLinkClick }: {
 }) {
   return (
     <div data-feedback-anchor={`task-${card.id}`} className="flex flex-col gap-1.5 rounded-lg border bg-card p-2.5 text-sm shadow-xs">
-      <Link href={href} draggable={false} onClick={onLinkClick} className="line-clamp-3 whitespace-pre-wrap break-words font-medium hover:underline">
+      <Link href={href} draggable={false} onClick={onLinkClick} className="line-clamp-3 select-none whitespace-pre-wrap break-words font-medium [-webkit-touch-callout:none] hover:underline">
         {card.description}
       </Link>
       {card.placeLabel && <p className="text-xs text-muted-foreground">📍 {card.placeLabel}</p>}

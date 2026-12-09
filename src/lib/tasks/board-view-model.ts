@@ -1,5 +1,5 @@
 import type { TaskStatus } from '@/db/schema';
-import type { BoardCard } from './board';
+import type { BoardCard, BoardFilters } from './board';
 
 export type CardGroup = { key: string; title: string; cards: BoardCard[] };
 export type SortKey = 'status' | 'place' | 'due' | 'title' | 'updated';
@@ -119,4 +119,62 @@ export function computeDrop<S extends string = TaskStatus>(
     if ((at > 0 ? column[at - 1].id : null) === afterTaskId) return null;
   }
   return { status, afterTaskId };
+}
+
+export type Move = { id: string; status: TaskStatus; afterTaskId: string | null };
+
+/** Moves one card in the flat, display-ordered list (`afterTaskId` null = top of its column). */
+export function applyMove(cards: BoardCard[], m: Move): BoardCard[] {
+  const card = cards.find((c) => c.id === m.id);
+  if (!card) return cards;
+  const rest = cards.filter((c) => c.id !== m.id);
+  const moved = { ...card, status: m.status };
+  const after = m.afterTaskId ? rest.findIndex((c) => c.id === m.afterTaskId) : -1;
+  let at: number;
+  if (after >= 0) at = after + 1;
+  else {
+    const first = rest.findIndex((c) => c.status === m.status);
+    at = first >= 0 ? first : rest.length;
+  }
+  return [...rest.slice(0, at), moved, ...rest.slice(at)];
+}
+
+/** A card's column and the card above it. */
+function positionOf(cards: BoardCard[], id: string): Omit<Move, 'id'> | null {
+  const card = cards.find((c) => c.id === id);
+  if (!card) return null;
+  const column = cards.filter((c) => c.status === card.status);
+  const at = column.findIndex((c) => c.id === id);
+  return { status: card.status, afterTaskId: at > 0 ? column[at - 1].id : null };
+}
+
+/**
+ * While dragging: once the card is over another list, show it in that list (so the list opens a
+ * gap where it will land). Within one list the board is returned unchanged; the sortable list
+ * animates that itself.
+ */
+export function dragOver(cards: BoardCard[], activeId: string, overId: string, overStatus: TaskStatus | null): BoardCard[] {
+  const active = cards.find((c) => c.id === activeId);
+  const target = cards.find((c) => c.id === overId)?.status ?? overStatus;
+  if (!active || !target || target === active.status) return cards;
+  const drop = computeDrop(cards, activeId, overId, overStatus);
+  return drop ? applyMove(cards, { id: activeId, ...drop }) : cards;
+}
+
+/**
+ * The move to save when the card is let go: `preview` is the board as `dragOver` left it. A last
+ * reorder inside the list is applied on top; null when the card ends where it started.
+ */
+export function dropMove(original: BoardCard[], preview: BoardCard[], activeId: string, overId: string, overStatus: TaskStatus | null): Move | null {
+  const drop = computeDrop(preview, activeId, overId, overStatus);
+  const final = positionOf(drop ? applyMove(preview, { id: activeId, ...drop }) : preview, activeId);
+  const start = positionOf(original, activeId);
+  if (!final || !start || (final.status === start.status && final.afterTaskId === start.afterTaskId)) return null;
+  return { id: activeId, ...final };
+}
+
+/** How many filters in the Filters panel are on (search is always visible, so it isn't counted). */
+export function activeFilterCount(filters: BoardFilters, showDeleted: boolean): number {
+  return [filters.mine || filters.unassigned, filters.place, filters.label, filters.due, filters.view !== 'kanban', showDeleted]
+    .filter(Boolean).length;
 }

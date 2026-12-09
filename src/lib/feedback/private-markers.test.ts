@@ -28,8 +28,9 @@ export const PRIVATE_MARKERS: Array<{ file: string; what: string; mustContain: R
   { file: 'src/app/expenses/payments/page.tsx', what: 'waiting members list (emails)', mustContain: /<p [^>]*data-feedback-private>\s*Waiting for the member/ },
   { file: 'src/app/expenses/payments/page.tsx', what: 'payment file links', mustContain: /<TableCell [^>]*data-feedback-private><a href=\{`\/expenses\/payments\/\$\{b\.id\}\/file`\}/ },
   { file: 'src/app/expenses/review/page.tsx', what: 'member name/email cell', mustContain: /<TableCell data-feedback-private>\{e\.memberName \|\| e\.memberEmail\}<\/TableCell>/ },
-  { file: 'src/app/roles/roles-table.tsx', what: 'member email cell', mustContain: /<TableCell data-feedback-private>\{m\.email\}<\/TableCell>/ },
-  { file: 'src/app/roles/page.tsx', what: 'requester email cell', mustContain: /<TableCell data-feedback-private>\{req\.userEmail\}<\/TableCell>/ },
+  { file: 'src/app/roles/page.tsx', what: 'member email in search results', mustContain: /<span data-feedback-private className="block text-sm text-ink-soft">\{m\.email\}<\/span>/ },
+  { file: 'src/app/roles/page.tsx', what: 'member email on the member view', mustContain: /<p data-feedback-private className="text-sm text-ink-soft">\{member\.email\}<\/p>/ },
+  { file: 'src/app/roles/page.tsx', what: 'requester email', mustContain: /<p data-feedback-private className="text-sm text-ink-soft">\{req\.userEmail\}<\/p>/ },
   { file: 'src/app/boxes/[id]/page.tsx', what: 'box access card (member emails)', mustContain: /<Card data-feedback-private>\s*<CardHeader><CardTitle>Access<\/CardTitle>/ },
 ];
 
