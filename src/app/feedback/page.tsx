@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { AppShell } from '@/components/app-shell';
 import { FeedbackCardBody } from '@/components/feedback/board/feedback-card-body';
 import { FeedbackCardPanel, type MergedReport } from '@/components/feedback/board/feedback-card-panel';
-import { FeedbackFilters, FeedbackViewSwitcher } from '@/components/feedback/board/feedback-filters';
+import { FeedbackFilters } from '@/components/feedback/board/feedback-filters';
 import { FeedbackKanban } from '@/components/feedback/board/feedback-kanban';
 import { FeedbackList } from '@/components/feedback/board/feedback-list';
 import { Button } from '@/components/ui/button';
@@ -74,8 +74,7 @@ export default async function FeedbackBoardPage({ searchParams }: { searchParams
       {!cardId && error && (
         <p role="alert" className="mb-4 rounded-md border border-destructive/50 bg-destructive/10 p-2 text-sm text-destructive">{error}</p>
       )}
-      <div className="mb-4 flex flex-col gap-3">
-        <FeedbackViewSwitcher query={query} />
+      <div className="mb-4">
         <FeedbackFilters query={query} labels={labels} pagePaths={pagePaths} reporterName={reporterName} />
       </div>
       {query.view === 'kanban' ? <FeedbackKanban cards={cards} hrefs={hrefs} /> : <FeedbackList cards={cards} hrefs={hrefs} />}

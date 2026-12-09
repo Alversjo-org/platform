@@ -121,10 +121,12 @@ export function computeDrop<S extends string = TaskStatus>(
   return { status, afterTaskId };
 }
 
-export type Move = { id: string; status: TaskStatus; afterTaskId: string | null };
+/** Anything a kanban board can move: the task board and the feedback board both use these helpers. */
+export type Movable<S extends string = string> = { id: string; status: S };
+export type Move<S extends string = TaskStatus> = { id: string; status: S; afterTaskId: string | null };
 
 /** Moves one card in the flat, display-ordered list (`afterTaskId` null = top of its column). */
-export function applyMove(cards: BoardCard[], m: Move): BoardCard[] {
+export function applyMove<C extends Movable>(cards: C[], m: Move<C['status']>): C[] {
   const card = cards.find((c) => c.id === m.id);
   if (!card) return cards;
   const rest = cards.filter((c) => c.id !== m.id);
@@ -140,7 +142,7 @@ export function applyMove(cards: BoardCard[], m: Move): BoardCard[] {
 }
 
 /** A card's column and the card above it. */
-function positionOf(cards: BoardCard[], id: string): Omit<Move, 'id'> | null {
+function positionOf<S extends string>(cards: Movable<S>[], id: string): Omit<Move<S>, 'id'> | null {
   const card = cards.find((c) => c.id === id);
   if (!card) return null;
   const column = cards.filter((c) => c.status === card.status);
@@ -153,11 +155,11 @@ function positionOf(cards: BoardCard[], id: string): Omit<Move, 'id'> | null {
  * gap where it will land). Within one list the board is returned unchanged; the sortable list
  * animates that itself.
  */
-export function dragOver(cards: BoardCard[], activeId: string, overId: string, overStatus: TaskStatus | null): BoardCard[] {
+export function dragOver<C extends Movable>(cards: C[], activeId: string, overId: string, overStatus: C['status'] | null): C[] {
   const active = cards.find((c) => c.id === activeId);
   const target = cards.find((c) => c.id === overId)?.status ?? overStatus;
   if (!active || !target || target === active.status) return cards;
-  const drop = computeDrop(cards, activeId, overId, overStatus);
+  const drop = computeDrop<C['status']>(cards, activeId, overId, overStatus);
   return drop ? applyMove(cards, { id: activeId, ...drop }) : cards;
 }
 
@@ -165,10 +167,10 @@ export function dragOver(cards: BoardCard[], activeId: string, overId: string, o
  * The move to save when the card is let go: `preview` is the board as `dragOver` left it. A last
  * reorder inside the list is applied on top; null when the card ends where it started.
  */
-export function dropMove(original: BoardCard[], preview: BoardCard[], activeId: string, overId: string, overStatus: TaskStatus | null): Move | null {
-  const drop = computeDrop(preview, activeId, overId, overStatus);
-  const final = positionOf(drop ? applyMove(preview, { id: activeId, ...drop }) : preview, activeId);
-  const start = positionOf(original, activeId);
+export function dropMove<C extends Movable>(original: C[], preview: C[], activeId: string, overId: string, overStatus: C['status'] | null): Move<C['status']> | null {
+  const drop = computeDrop<C['status']>(preview, activeId, overId, overStatus);
+  const final = positionOf<C['status']>(drop ? applyMove(preview, { id: activeId, ...drop }) : preview, activeId);
+  const start = positionOf<C['status']>(original, activeId);
   if (!final || !start || (final.status === start.status && final.afterTaskId === start.afterTaskId)) return null;
   return { id: activeId, ...final };
 }
