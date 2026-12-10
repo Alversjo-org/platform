@@ -1,0 +1,114 @@
+import { ServerBlockNoteEditor } from '@blocknote/server-util';
+
+export class UnresolvedLinkError extends Error {
+  constructor(public readonly file: string) {
+    super(`Unresolved link to ${file}`);
+    this.name = 'UnresolvedLinkError';
+  }
+}
+
+const LINK_ITEM = /^\s*[-*+]\s+\[[^\]]*\]\(([^)\s]+)\)\s*$/;
+const BULLET = /^\s*[-*+]\s/;
+
+function decode(target: string): string {
+  try {
+    return decodeURIComponent(target);
+  } catch {
+    return target;
+  }
+}
+
+/**
+ * Removes a leading list made only of single links (tight or loose). Items that link to a page
+ * the importer skips are kept, as a new list in the same place.
+ */
+export function dropLeadingLinkList(body: string, skippedRedirects: Record<string, string>): string {
+  const lines = body.split('\n');
+  let i = 0;
+  while (i < lines.length && lines[i].trim() === '') i++;
+  const items: string[] = [];
+  let end = i;
+  while (end < lines.length) {
+    if (BULLET.test(lines[end])) {
+      items.push(lines[end]);
+      end++;
+    } else if (lines[end].trim() === '') {
+      let next = end;
+      while (next < lines.length && lines[next].trim() === '') next++;
+      if (next < lines.length && BULLET.test(lines[next])) end = next;
+      else break;
+    } else break;
+  }
+  if (items.length === 0) return body;
+  const targets = items.map((l) => LINK_ITEM.exec(l)?.[1]);
+  if (targets.some((t) => t === undefined)) return body;
+  const kept = items.filter((_, n) => decode(targets[n]!) in skippedRedirects);
+  const rest = lines.slice(end).join('\n').replace(/^\n+/, '');
+  return kept.length ? `${kept.join('\n')}\n\n${rest}` : rest;
+}
+
+export function rewriteLinks(
+  markdown: string,
+  slugByFile: Map<string, string>,
+  redirects: Record<string, string>,
+): string {
+  return markdown.replace(/\]\(([^)\s]+?\.md)(#[^)\s]*)?\)/g, (match, target: string, hash?: string) => {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(target)) return match;
+    const file = decode(target);
+    const slug = slugByFile.get(file);
+    if (slug !== undefined) return `](/wiki/${slug}${hash ?? ''})`;
+    const redirect = redirects[file];
+    if (redirect !== undefined) return `](${redirect})`;
+    throw new UnresolvedLinkError(file);
+  });
+}
+
+export async function markdownToBlocks(md: string) {
+  const editor = ServerBlockNoteEditor.create();
+  return editor.tryParseMarkdownToBlocks(md);
+}
+
+type AnyBlock = {
+  type: string;
+  props?: Record<string, unknown>;
+  children?: AnyBlock[];
+  [key: string]: unknown;
+};
+
+const FILENAME_LIKE = /\.(png|jpe?g|webp|avif|gif|heic)$/i;
+
+export function placeImages<B extends AnyBlock>(
+  blocks: B[],
+  opts: { urlByFile: Map<string, string>; widths: number[] | null },
+): { blocks: B[]; widthsApplied: boolean } {
+  let count = 0;
+  const countImages = (list: AnyBlock[]) => {
+    for (const b of list) {
+      if (b.type === 'image') count++;
+      if (b.children) countImages(b.children);
+    }
+  };
+  countImages(blocks);
+  const widthsApplied = opts.widths !== null && opts.widths.length === count;
+
+  let index = 0;
+  const walk = (list: B[]): B[] =>
+    list.map((b) => {
+      const children = b.children ? (walk(b.children as B[]) as AnyBlock[]) : b.children;
+      if (b.type !== 'image') return { ...b, children };
+      const props = { ...b.props };
+      const url = String(props.url ?? '');
+      const file = decode(url.split('/').pop() ?? url);
+      props.url = opts.urlByFile.get(file) ?? opts.urlByFile.get(url) ?? url;
+      for (const key of ['caption', 'name'] as const) {
+        const v = props[key];
+        if (typeof v === 'string' && FILENAME_LIKE.test(v)) props[key] = '';
+      }
+      const w = widthsApplied ? opts.widths![index] : undefined;
+      if (w !== undefined && w < 0.95) props.previewWidth = Math.round(w * 730);
+      index++;
+      return { ...b, props, children };
+    }) as B[];
+
+  return { blocks: walk(blocks), widthsApplied };
+}
