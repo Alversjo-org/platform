@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import {
   UnresolvedLinkError,
@@ -62,12 +61,12 @@ describe('placeImages', () => {
     const { blocks, widthsApplied } = placeImages(await make(), { urlByFile: urls, widths: [1.0, 0.5] });
     const imgs = blocks.filter((b) => b.type === 'image');
     expect(widthsApplied).toBe(true);
-    expect(imgs[0].props.url).toBe('/u/a');
-    expect(imgs[0].props.previewWidth).toBeUndefined();
-    expect(imgs[1].props.url).toBe('/u/b');
-    expect(imgs[1].props.previewWidth).toBe(365);
-    expect(imgs[0].props.caption).toBe('');
-    expect(imgs[0].props.name).toBe('');
+    expect(imgs[0]!.props.url).toBe('/u/a');
+    expect(imgs[0]!.props.previewWidth).toBeUndefined();
+    expect(imgs[1]!.props.url).toBe('/u/b');
+    expect(imgs[1]!.props.previewWidth).toBe(365);
+    expect(imgs[0]!.props.caption).toBe('');
+    expect(imgs[0]!.props.name).toBe('');
   });
 
   it('applies no widths when counts differ', async () => {

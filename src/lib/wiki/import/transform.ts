@@ -1,5 +1,3 @@
-import { ServerBlockNoteEditor } from '@blocknote/server-util';
-
 export class UnresolvedLinkError extends Error {
   constructor(public readonly file: string) {
     super(`Unresolved link to ${file}`);
@@ -63,14 +61,32 @@ export function rewriteLinks(
   });
 }
 
-export async function markdownToBlocks(md: string) {
-  const editor = ServerBlockNoteEditor.create();
-  return editor.tryParseMarkdownToBlocks(md);
+type Editor = {
+  tryParseMarkdownToBlocks(md: string): Promise<Awaited<ReturnType<ParseFn>>>;
+};
+type ParseFn = (md: string) => Promise<AnyBlock[]>;
+
+let editorPromise: Promise<Editor> | undefined;
+
+// Dynamic imports so Node's ESM loader resolves these packages' `import` export condition even when
+// this file is loaded as CommonJS (plain `tsx` runs). The /dom entry gives the editor a document
+// without DOM globals.
+function getEditor(): Promise<Editor> {
+  editorPromise ??= (async () => {
+    const { ServerBlockNoteEditor } = await import('@blocknote/server-util');
+    const { getDocument } = await import('@blocknote/server-util/dom');
+    return ServerBlockNoteEditor.create({}, getDocument()) as unknown as Editor;
+  })();
+  return editorPromise;
+}
+
+export async function markdownToBlocks(md: string): Promise<AnyBlock[]> {
+  return (await getEditor()).tryParseMarkdownToBlocks(md);
 }
 
 type AnyBlock = {
   type: string;
-  props?: Record<string, unknown>;
+  props: Record<string, unknown>;
   children?: AnyBlock[];
   [key: string]: unknown;
 };
