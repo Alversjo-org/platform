@@ -20,6 +20,7 @@ export async function restoreRevision(
   return updatePage(db, {
     pageId: input.pageId,
     title: revision.title,
+    icon: revision.icon,
     content: revision.content,
     expectedVersion: input.expectedVersion,
     editedByUserId: input.editedByUserId,

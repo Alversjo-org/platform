@@ -22,11 +22,11 @@ export class InvalidMoveError extends Error {
   constructor(message = 'A page cannot be moved under itself or one of its sub-pages') { super(message); this.name = 'InvalidMoveError'; }
 }
 
-export type WikiPageTreeNode = { id: string; slug: string; title: string; children: WikiPageTreeNode[] };
+export type WikiPageTreeNode = { id: string; slug: string; title: string; icon: string | null; children: WikiPageTreeNode[] };
 
 export async function createPage(
   db: Db,
-  input: { title: string; content: unknown; parentId?: string | null; createdByUserId: string },
+  input: { title: string; icon?: string | null; content: unknown; parentId?: string | null; createdByUserId: string },
 ): Promise<WikiPage> {
   const slug = await uniqueWikiSlug(db, slugify(input.title));
   return db.transaction(async (tx) => {
@@ -34,6 +34,7 @@ export async function createPage(
       id: randomUUID(),
       slug,
       title: input.title,
+      icon: input.icon ?? null,
       content: input.content,
       searchText: extractPlainText(input.content),
       parentId: input.parentId ?? null,
@@ -41,7 +42,7 @@ export async function createPage(
       createdByUserId: input.createdByUserId,
     }).returning();
     await tx.insert(schema.wikiPageRevision).values({
-      id: randomUUID(), pageId: page.id, title: page.title, content: page.content, editedByUserId: input.createdByUserId,
+      id: randomUUID(), pageId: page.id, title: page.title, icon: page.icon, content: page.content, editedByUserId: input.createdByUserId,
     });
     return page;
   });
@@ -67,19 +68,20 @@ export async function getPageTree(db: Db): Promise<WikiPageTreeNode[]> {
     byParent.set(r.parentId, list);
   }
   const build = (parentId: string | null): WikiPageTreeNode[] =>
-    (byParent.get(parentId) ?? []).map((p) => ({ id: p.id, slug: p.slug, title: p.title, children: build(p.id) }));
+    (byParent.get(parentId) ?? []).map((p) => ({ id: p.id, slug: p.slug, title: p.title, icon: p.icon, children: build(p.id) }));
   return build(null);
 }
 
 /** Optimistic-locked save: rejects with PageConflictError unless `expectedVersion` is still current. Writes a full revision snapshot. */
 export async function updatePage(
   db: Db,
-  input: { pageId: string; title: string; content: unknown; expectedVersion: number; editedByUserId: string },
+  input: { pageId: string; title: string; icon?: string | null; content: unknown; expectedVersion: number; editedByUserId: string },
 ): Promise<WikiPage> {
   return db.transaction(async (tx) => {
     const [page] = await tx.update(schema.wikiPage)
       .set({
         title: input.title,
+        ...(input.icon !== undefined ? { icon: input.icon } : {}),
         content: input.content,
         searchText: extractPlainText(input.content),
         version: sql`${schema.wikiPage.version} + 1`,
@@ -96,7 +98,7 @@ export async function updatePage(
       throw exists ? new PageConflictError() : new PageNotFoundError();
     }
     await tx.insert(schema.wikiPageRevision).values({
-      id: randomUUID(), pageId: page.id, title: page.title, content: page.content, editedByUserId: input.editedByUserId,
+      id: randomUUID(), pageId: page.id, title: page.title, icon: page.icon, content: page.content, editedByUserId: input.editedByUserId,
     });
     return page;
   });

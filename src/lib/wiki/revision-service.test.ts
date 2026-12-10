@@ -33,4 +33,14 @@ describe('listRevisions / restoreRevision', () => {
     const [revOfB] = await listRevisions(db, b.id);
     await expect(restoreRevision(db, { pageId: a.id, revisionId: revOfB.id, expectedVersion: 1, editedByUserId: 'u1' })).rejects.toThrow(PageNotFoundError);
   });
+
+  it('restoring a revision restores its icon', async () => {
+    const db = await createDb('pglite://memory');
+    await db.insert(schema.user).values({ id: 'u1', email: 'u1@example.org' });
+    const page = await createPage(db, { title: 'X', icon: '🛖', content: [], createdByUserId: 'u1' });
+    const first = (await listRevisions(db, page.id))[0];
+    await updatePage(db, { pageId: page.id, title: 'X', icon: '🐑', content: [], expectedVersion: 1, editedByUserId: 'u1' });
+    const restored = await restoreRevision(db, { pageId: page.id, revisionId: first.id, expectedVersion: 2, editedByUserId: 'u1' });
+    expect(restored.icon).toBe('🛖');
+  });
 });

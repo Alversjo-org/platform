@@ -48,7 +48,7 @@ describe('getPageTree', () => {
     const deleted = await createPage(db, { title: 'Gone', content: [], parentId: root.id, createdByUserId: 'u1' });
     await db.update(schema.wikiPage).set({ status: 'deleted' }).where(eq(schema.wikiPage.id, deleted.id));
     const tree = await getPageTree(db);
-    expect(tree).toEqual([{ id: root.id, slug: 'buildings', title: 'Buildings', children: [{ id: child.id, slug: 'big-barn', title: 'Big Barn', children: [] }] }]);
+    expect(tree).toEqual([{ id: root.id, slug: 'buildings', title: 'Buildings', icon: null, children: [{ id: child.id, slug: 'big-barn', title: 'Big Barn', icon: null, children: [] }] }]);
   });
 
   it('orders siblings by position', async () => {
@@ -172,5 +172,20 @@ describe('listDeletedPages / restore under a deleted parent', () => {
     const child = await createPage(db, { title: 'Child', content: [], parentId: parent.id, createdByUserId: 'u1' });
     await deletePage(db, child.id);
     expect((await restorePage(db, child.id)).parentId).toBe(parent.id);
+  });
+
+  it('stores the icon and snapshots it in the revision', async () => {
+    const db = await createDb('pglite://memory');
+    await db.insert(schema.user).values({ id: 'u1', email: 'u1@example.org' });
+    const page = await createPage(db, { title: 'Big Barn', icon: '🛖', content: [], createdByUserId: 'u1' });
+    expect(page.icon).toBe('🛖');
+    const revs = () => db.select().from(schema.wikiPageRevision).where(eq(schema.wikiPageRevision.pageId, page.id));
+    expect((await revs())[0].icon).toBe('🛖');
+    const updated = await updatePage(db, { pageId: page.id, title: 'Big Barn', icon: '🐑', content: [], expectedVersion: 1, editedByUserId: 'u1' });
+    expect(updated.icon).toBe('🐑');
+    expect((await revs()).map((r) => r.icon).sort()).toEqual(['🐑', '🛖']);
+    const kept = await updatePage(db, { pageId: page.id, title: 'Big Barn', content: [], expectedVersion: 2, editedByUserId: 'u1' });
+    expect(kept.icon).toBe('🐑');
+    expect((await getPageTree(db))[0].icon).toBe('🐑');
   });
 });
