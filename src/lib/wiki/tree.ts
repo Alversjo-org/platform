@@ -1,3 +1,4 @@
+import { slugCandidates } from '@/lib/slug';
 import type { WikiPageTreeNode } from '@/lib/wiki/page-service';
 
 /** Root-to-node path (inclusive) for the page with this slug, or null. */
@@ -6,6 +7,15 @@ export function findPath(tree: WikiPageTreeNode[], slug: string, trail: WikiPage
     const here = [...trail, n];
     if (n.slug === slug) return here;
     const hit = findPath(n.children, slug, here);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** Like findPath, for a slug as it arrives in a URL (raw, percent-decoded or non-ASCII spelling). */
+export function findPathBySlugCandidates(tree: WikiPageTreeNode[], rawSlug: string): WikiPageTreeNode[] | null {
+  for (const candidate of slugCandidates(rawSlug)) {
+    const hit = findPath(tree, candidate);
     if (hit) return hit;
   }
   return null;

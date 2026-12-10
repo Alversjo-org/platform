@@ -173,7 +173,9 @@ describe('listDeletedPages / restore under a deleted parent', () => {
     await deletePage(db, child.id);
     expect((await restorePage(db, child.id)).parentId).toBe(parent.id);
   });
+});
 
+describe('page icons', () => {
   it('stores the icon and snapshots it in the revision', async () => {
     const db = await createDb('pglite://memory');
     await db.insert(schema.user).values({ id: 'u1', email: 'u1@example.org' });
@@ -187,5 +189,14 @@ describe('listDeletedPages / restore under a deleted parent', () => {
     const kept = await updatePage(db, { pageId: page.id, title: 'Big Barn', content: [], expectedVersion: 2, editedByUserId: 'u1' });
     expect(kept.icon).toBe('🐑');
     expect((await getPageTree(db))[0].icon).toBe('🐑');
+  });
+
+  it('clears the icon when updated with icon: null', async () => {
+    const db = await createDb('pglite://memory');
+    await db.insert(schema.user).values({ id: 'u1', email: 'u1@example.org' });
+    const page = await createPage(db, { title: 'Big Barn', icon: '🛖', content: [], createdByUserId: 'u1' });
+    const cleared = await updatePage(db, { pageId: page.id, title: 'Big Barn', icon: null, content: [], expectedVersion: 1, editedByUserId: 'u1' });
+    expect(cleared.icon).toBeNull();
+    expect((await getPageTree(db))[0].icon).toBeNull();
   });
 });

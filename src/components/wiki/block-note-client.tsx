@@ -7,7 +7,7 @@ import dynamic from 'next/dynamic';
 // `ssr: false` must sit in a client module, hence this wrapper.
 
 function Placeholder({ className }: { className: string }) {
-  return <div aria-busy="true" aria-label="Loading page content" className={`animate-pulse rounded-md bg-muted/40 ${className}`} />;
+  return <div role="status" aria-busy="true" aria-label="Loading page content" className={`animate-pulse rounded-md bg-muted/40 ${className}`} />;
 }
 
 /** Read-only page content, rendered in the browser only. */

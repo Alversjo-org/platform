@@ -6,6 +6,9 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogPopup, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 
+// Self-hosted emojibase data (src/app/api/emoji); the default points at a third-party CDN.
+const EMOJI_DATA_URL = '/api/emoji';
+
 export function IconPicker({ name, defaultValue }: { name: string; defaultValue: string | null }) {
   const [icon, setIcon] = useState<string | null>(defaultValue);
   const [open, setOpen] = useState(false);
@@ -24,6 +27,7 @@ export function IconPicker({ name, defaultValue }: { name: string; defaultValue:
           <DialogTitle>Page icon</DialogTitle>
           <EmojiPicker.Root
             className="flex h-80 flex-col"
+            emojibaseUrl={EMOJI_DATA_URL}
             onEmojiSelect={({ emoji }) => {
               setIcon(emoji);
               setOpen(false);

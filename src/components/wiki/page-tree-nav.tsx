@@ -1,24 +1,22 @@
 'use client';
 
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Dialog, DialogPopup, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import type { WikiPageTreeNode } from '@/lib/wiki/page-service';
-import { defaultOpenIds, findPath } from '@/lib/wiki/tree';
+import { defaultOpenIds, findPathBySlugCandidates } from '@/lib/wiki/tree';
 
 const STORAGE_KEY = 'manual-tree-open';
 const DEFAULT_ICON = '📄';
 
+/** The slug segment of /wiki/<slug>, as it appears in the URL (maybe percent-encoded or non-ASCII). */
 function currentSlugFrom(pathname: string): string | null {
-  const raw = pathname.match(/^\/wiki\/([^/]+)/)?.[1];
-  if (!raw) return null;
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
+  return pathname.match(/^\/wiki\/([^/]+)/)?.[1] ?? null;
 }
+
+// The page whose ancestors were last unfolded on arrival (shared by the phone and desktop copies of the nav).
+let revealedFor: string | null = null;
 
 type Saved = { open: string[]; closed: string[] };
 
@@ -55,10 +53,10 @@ function writeSaved(next: Saved) {
   listeners.forEach((l) => l());
 }
 
-function Branch({ nodes, open, currentSlug, onToggle }: {
+function Branch({ nodes, open, currentId, onToggle }: {
   nodes: WikiPageTreeNode[];
   open: Set<string>;
-  currentSlug: string | null;
+  currentId: string | null;
   onToggle: (id: string) => void;
 }) {
   return (
@@ -66,7 +64,7 @@ function Branch({ nodes, open, currentSlug, onToggle }: {
       {nodes.map((n) => {
         const hasChildren = n.children.length > 0;
         const isOpen = open.has(n.id);
-        const isCurrent = n.slug === currentSlug;
+        const isCurrent = n.id === currentId;
         return (
           <li key={n.id}>
             <div className={`flex items-center gap-1 rounded-md ${isCurrent ? 'bg-muted font-medium' : ''}`}>
@@ -92,7 +90,7 @@ function Branch({ nodes, open, currentSlug, onToggle }: {
                 <span className="truncate">{n.title}</span>
               </Link>
             </div>
-            {hasChildren && isOpen && <Branch nodes={n.children} open={open} currentSlug={currentSlug} onToggle={onToggle} />}
+            {hasChildren && isOpen && <Branch nodes={n.children} open={open} currentId={currentId} onToggle={onToggle} />}
           </li>
         );
       })}
@@ -101,15 +99,25 @@ function Branch({ nodes, open, currentSlug, onToggle }: {
 }
 
 function NavBody({ tree, canEdit }: { tree: WikiPageTreeNode[]; canEdit: boolean }) {
-  const currentSlug = currentSlugFrom(usePathname());
+  const slug = currentSlugFrom(usePathname());
+  const path = useMemo(() => (slug ? findPathBySlugCandidates(tree, slug) : null), [tree, slug]);
+  const currentId = path?.at(-1)?.id ?? null;
+  const ancestorIds = useMemo(() => (path ?? []).slice(0, -1).map((n) => n.id), [path]);
   const raw = useSyncExternalStore(subscribe, getRaw, () => ''); // '' on the server and first render: no hydration mismatch
   const saved = useMemo(() => parseSaved(raw), [raw]);
 
-  // Saved folds apply on top of the defaults, but the current page's ancestors always stay open.
-  const alwaysOpen = new Set((currentSlug ? findPath(tree, currentSlug) ?? [] : []).slice(0, -1).map((n) => n.id));
-  const open = new Set(defaultOpenIds(tree, currentSlug));
+  // Arriving on a page shows it: unfold its ancestors the user had folded. Afterwards the user's folds win.
+  useEffect(() => {
+    if (!currentId || revealedFor === currentId) return;
+    revealedFor = currentId;
+    const now = parseSaved(getRaw());
+    if (now.closed.some((id) => ancestorIds.includes(id))) writeSaved({ ...now, closed: now.closed.filter((id) => !ancestorIds.includes(id)) });
+  }, [currentId, ancestorIds]);
+
+  // Defaults (top level, current page's ancestors) plus the user's saved folds, which win.
+  const open = new Set(defaultOpenIds(tree, path?.at(-1)?.slug ?? null));
   for (const id of saved.open) open.add(id);
-  for (const id of saved.closed) if (!alwaysOpen.has(id)) open.delete(id);
+  for (const id of saved.closed) open.delete(id);
 
   function toggle(id: string) {
     const opening = !open.has(id);
@@ -131,15 +139,15 @@ function NavBody({ tree, canEdit }: { tree: WikiPageTreeNode[]; canEdit: boolean
           <Link href="/wiki/trash" className="block text-sm text-muted-foreground hover:text-foreground">Trash</Link>
         </div>
       )}
-      {tree.length === 0 ? <p className="text-sm text-muted-foreground">No pages yet.</p> : <Branch nodes={tree} open={open} currentSlug={currentSlug} onToggle={toggle} />}
+      {tree.length === 0 ? <p className="text-sm text-muted-foreground">No pages yet.</p> : <Branch nodes={tree} open={open} currentId={currentId} onToggle={toggle} />}
     </nav>
   );
 }
 
 export function PageTreeNav({ tree, canEdit }: { tree: WikiPageTreeNode[]; canEdit: boolean }) {
   const pathname = usePathname();
-  const currentSlug = currentSlugFrom(pathname);
-  const current = currentSlug ? findPath(tree, currentSlug)?.at(-1) : undefined;
+  const slug = currentSlugFrom(pathname);
+  const current = slug ? findPathBySlugCandidates(tree, slug)?.at(-1) : undefined;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [openedAt, setOpenedAt] = useState(pathname);
   if (openedAt !== pathname) {
