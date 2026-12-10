@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { AskToEditButton } from '@/components/wiki/ask-to-edit-button';
-import { BlockNoteReadOnly } from '@/components/wiki/block-note-view';
+import { BlockNoteReadOnly } from '@/components/wiki/block-note-client';
 import { CommentThread } from '@/components/wiki/comment-thread';
 import { SubPageCards } from '@/components/wiki/sub-page-cards';
 import { getDb } from '@/db';

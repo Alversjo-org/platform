@@ -3,7 +3,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { BlockNoteEditor } from '@/components/wiki/block-note-editor';
+import { BlockNoteEditor } from '@/components/wiki/block-note-client';
 import { IconPicker } from '@/components/wiki/icon-picker';
 import { ParentSelect } from '@/components/wiki/parent-select';
 import { getDb } from '@/db';
