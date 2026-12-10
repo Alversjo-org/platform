@@ -140,13 +140,15 @@ this section; its pipeline shape (parse → clean → tree → links → images 
 blocks → write) still applies.
 
 ### 5.2 What's imported and what isn't
-- **Skipped:** `Stuff-Wish-List.md` (the wishlist module covers it),
-  `Areas.md` (the map/areas modules), `Events.md`, `Calendar.md` (events
-  module), the vault's own `00-Start-Here.md`, `Review-Dashboard.md`, and
-  the `land manual/` folder (Obsidian scratch notes).
-- **Pages marked `review_status: remove`** in frontmatter are skipped too
-  (today none are; the field is honoured so the owner can keep using the
-  review flow up to import day).
+- **Skipped — already on the platform** (owner, 2026-12-10):
+  `Stuff-Wish-List.md` (Wishlist), `Areas.md` (Map/Areas), `Events.md` and
+  `Calendar.md` (Events), `Work-Weekends.md` (Tasks: it is mostly a dated
+  log of done chores). The owner already moved what mattered from Events
+  (who can make events, permits) into the root page. Also skipped: the
+  vault's own `00-Start-Here.md`, `Review-Dashboard.md`, and the
+  `land manual/` folder (Obsidian scratch notes).
+- The `review_status` frontmatter is ignored (unused). The owner's content
+  edits in the vault are the source of truth.
 - **Removed from every page:** frontmatter, the leading `# Title` (it's the
   page title), the `[Original page](…) · Saved …` line, the
   `## Image sources` section, the `## Editorial review` section and the
@@ -155,7 +157,8 @@ blocks → write) still applies.
 - **Removed when it's only a repeat of the tree:** a page's leading list of
   links (the bullet list right after the header line, before any other
   content) is dropped, since §4.4's cards replace it. Exception: links in
-  it to skipped pages (on the root page: Events, Stuff Wish List, Areas)
+  it to skipped pages (on the root page: Events, Work Weekends, Stuff Wish
+  List, Areas)
   are kept as a short list, redirected per §5.4, so the root still points
   to those modules.
 
@@ -189,7 +192,7 @@ On import an image block gets `previewWidth = round(fraction × 730)` (the
 - Internal links `(Some-Page.md)` → `/wiki/<slug>` using the final,
   deduplicated slugs. Links to skipped pages are redirected:
   Stuff Wish List → `/wishlist`, Areas → `/map`, Events/Calendar →
-  `/events` (my call: better than dead text). Anything else unresolved
+  `/events`, Work Weekends → `/tasks` (my call: better than dead text). Anything else unresolved
   fails the run.
 - Images: every referenced image must exist on disk (missing → fail).
   Each goes through `prepareImageUpload` and `ImageStorage.put` under
@@ -226,7 +229,7 @@ Two PRs, in order:
 2. **Import** (§5) + the capture script and `coda-layout.json` (private
    tools). Checked by a full dry run against the real vault, then an
    `--apply` into a local PGlite database and screenshots of a few pages
-   (Big Barn, Toilets manual, Infrastructure, Work Weekends) next to Coda.
+   (Big Barn, Toilets manual, Infrastructure, Visiting the Land) next to Coda.
 
 Then the production import, run by or with the owner.
 
