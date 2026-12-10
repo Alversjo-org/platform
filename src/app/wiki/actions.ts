@@ -9,6 +9,7 @@ import { addComment, CommentForbiddenError, CommentNotFoundError, deleteComment 
 import {
   createPage, deletePage, InvalidMoveError, movePage, PageConflictError, PageHasChildrenError, PageNotFoundError, restorePage, updatePage,
 } from '@/lib/wiki/page-service';
+import { normalizeIcon } from '@/lib/wiki/icon';
 import { restoreRevision } from '@/lib/wiki/revision-service';
 
 const safeSlug = (v: FormDataEntryValue | null) => encodeURIComponent(String(v ?? ''));
@@ -55,7 +56,7 @@ export async function createPageAction(formData: FormData) {
   const title = String(formData.get('title') ?? '').trim();
   if (!title) redirect(withError('/wiki/new', 'Give the page a title'));
   const parentId = String(formData.get('parentId') ?? '') || null;
-  const page = await createPage(await getDb(), { title, content: EMPTY_DOC, parentId, createdByUserId: actor.id });
+  const page = await createPage(await getDb(), { title, icon: normalizeIcon(formData.get('icon')), content: EMPTY_DOC, parentId, createdByUserId: actor.id });
   revalidatePath('/wiki', 'layout');
   redirect(`/wiki/${page.slug}/edit`);
 }
@@ -72,7 +73,7 @@ export async function savePageAction(formData: FormData) {
   if (!title || !content) redirect(withError(editPath, 'The page needs a title and valid content'));
 
   try {
-    await updatePage(db, { pageId, title, content, expectedVersion: Number(formData.get('expectedVersion')), editedByUserId: actor.id });
+    await updatePage(db, { pageId, title, icon: normalizeIcon(formData.get('icon')), content, expectedVersion: Number(formData.get('expectedVersion')), editedByUserId: actor.id });
     const parentId = String(formData.get('parentId') ?? '') || null;
     const position = Number.parseInt(String(formData.get('position') ?? '0'), 10) || 0;
     await movePage(db, { pageId, parentId, position });
