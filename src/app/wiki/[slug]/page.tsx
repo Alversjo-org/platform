@@ -7,18 +7,10 @@ import { CommentThread } from '@/components/wiki/comment-thread';
 import { getDb } from '@/db';
 import { hasPendingRequest } from '@/lib/roles/request-service';
 import { hasAnyRole, requireUser, WIKI_EDITOR_ROLES } from '@/lib/session';
-import { getPageBySlug, getPageTree, type WikiPageTreeNode } from '@/lib/wiki/page-service';
+import { getPageBySlug, getPageTree } from '@/lib/wiki/page-service';
+import { findPath } from '@/lib/wiki/tree';
 
 export const dynamic = 'force-dynamic';
-
-function pathTo(nodes: WikiPageTreeNode[], id: string, trail: WikiPageTreeNode[] = []): WikiPageTreeNode[] | null {
-  for (const n of nodes) {
-    if (n.id === id) return [...trail, n];
-    const hit = pathTo(n.children, id, [...trail, n]);
-    if (hit) return hit;
-  }
-  return null;
-}
 
 export default async function WikiPageView({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -27,7 +19,7 @@ export default async function WikiPageView({ params }: { params: Promise<{ slug:
   if (!page) notFound();
   const user = await requireUser();
   const canEdit = hasAnyRole(user, WIKI_EDITOR_ROLES); // a private editor is asked for consent when they open the editor
-  const crumbs = (pathTo(await getPageTree(db), page.id) ?? []).slice(0, -1);
+  const crumbs = (findPath(await getPageTree(db), page.slug) ?? []).slice(0, -1);
   const pending = !canEdit ? await hasPendingRequest(db, { userId: user.id, role: 'wiki-editor' }) : false;
 
   return (
