@@ -581,6 +581,8 @@ export const wikiPage = pgTable('wiki_page', {
   position: integer('position').notNull().default(0),
   status: text('status', { enum: ['published', 'deleted'] }).$type<WikiPageStatus>().notNull().default('published'),
   version: integer('version').notNull().default(1),
+  importSourceFile: text('import_source_file').unique(),
+  importSourceUrl: text('import_source_url'),
   createdByUserId: text('created_by_user_id').notNull().references(() => user.id),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),

@@ -26,7 +26,7 @@ export type WikiPageTreeNode = { id: string; slug: string; title: string; icon: 
 
 export async function createPage(
   db: Db,
-  input: { title: string; icon?: string | null; content: unknown; parentId?: string | null; createdByUserId: string },
+  input: { title: string; icon?: string | null; content: unknown; parentId?: string | null; createdByUserId: string; importSourceFile?: string | null; importSourceUrl?: string | null },
 ): Promise<WikiPage> {
   const slug = await uniqueWikiSlug(db, slugify(input.title));
   return db.transaction(async (tx) => {
@@ -39,6 +39,8 @@ export async function createPage(
       searchText: extractPlainText(input.content),
       parentId: input.parentId ?? null,
       version: 1,
+      importSourceFile: input.importSourceFile ?? null,
+      importSourceUrl: input.importSourceUrl ?? null,
       createdByUserId: input.createdByUserId,
     }).returning();
     await tx.insert(schema.wikiPageRevision).values({
@@ -55,6 +57,12 @@ export async function getPageBySlug(db: Db, slug: string): Promise<WikiPage | nu
     if (row) return row;
   }
   return null;
+}
+
+/** Finds the page imported from `file`, in any status (including deleted). */
+export async function getPageByImportSource(db: Db, file: string): Promise<WikiPage | null> {
+  const [row] = await db.select().from(schema.wikiPage).where(eq(schema.wikiPage.importSourceFile, file));
+  return row ?? null;
 }
 
 export async function getPageTree(db: Db): Promise<WikiPageTreeNode[]> {
