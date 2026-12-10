@@ -326,15 +326,21 @@
   opacity: 0.75;
 }
 
-/* Manual reading view: Coda-like links and images (specificity beats BlockNote's .bn-editor rules). */
-.manual-read .bn-editor a {
+/* Manual reading view: Coda-like links and images. `.bn-shadcn .bn-editor a` (BlockNote, loaded
+   after this file) reverts link styles, so the link rules need one more class to win. */
+.manual-read .bn-shadcn .bn-editor a {
   color: var(--primary);
   text-decoration: underline;
   text-underline-offset: 2px;
   text-decoration-thickness: 1px;
 }
-.manual-read .bn-editor a:hover {
+.manual-read .bn-shadcn .bn-editor a:hover {
   text-decoration-thickness: 2px;
+}
+/* No white card: the text sits on the page like Coda's, aligned with the title above it. */
+.manual-read .bn-editor {
+  background-color: transparent;
+  padding-inline: 0;
 }
 .manual-read .bn-editor img {
   border-radius: 0.5rem;
