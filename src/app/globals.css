@@ -325,3 +325,18 @@
   margin: -4.5px 0 0 -4.5px !important;
   opacity: 0.75;
 }
+
+/* Manual reading view: Coda-like links and images (specificity beats BlockNote's .bn-editor rules). */
+.manual-read .bn-editor a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+}
+.manual-read .bn-editor a:hover {
+  text-decoration-thickness: 2px;
+}
+.manual-read .bn-editor img {
+  border-radius: 0.5rem;
+  max-width: 100%;
+}

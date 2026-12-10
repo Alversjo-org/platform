@@ -26,7 +26,7 @@ export function BlockNoteReadOnly({ content }: { content: unknown }) {
   }
 
   return (
-    <div ref={containerRef} onClick={onClick} className="[&_[data-content-type=image]_img]:cursor-zoom-in">
+    <div ref={containerRef} onClick={onClick} className="manual-read [&_[data-content-type=image]_img]:cursor-zoom-in">
       <BlockNoteView editor={editor} editable={false} theme="light" />
       {viewerIndex !== null && (
         <ImageViewer slides={slides} index={viewerIndex} onClose={() => setViewerIndex(null)} />

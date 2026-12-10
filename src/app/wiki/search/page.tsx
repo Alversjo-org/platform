@@ -18,7 +18,7 @@ export default async function WikiSearchPage({ searchParams }: { searchParams: P
         <p className="text-sm text-muted-foreground">No pages match “{q}”.</p>
       ) : (
         <ul className="space-y-2">
-          {results.map((p) => <li key={p.id}><Link href={`/wiki/${p.slug}`} className="font-medium hover:underline">{p.title}</Link></li>)}
+          {results.map((p) => <li key={p.id}><Link href={`/wiki/${p.slug}`} className="font-medium hover:underline">{p.icon ? `${p.icon} ` : ''}{p.title}</Link></li>)}
         </ul>
       )}
     </div>
