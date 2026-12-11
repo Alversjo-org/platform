@@ -198,5 +198,9 @@ describe('importManual', () => {
     const rootFailed = layout();
     rootFailed.pages[0].error = 'timeout';
     expect((await run(false, rootFailed)).widthFallbacks).toEqual([]);
+    // Coda showed an image the vault's Root doesn't have.
+    const rootHadImage = layout();
+    rootHadImage.pages[0].imageWidths = [0.5];
+    expect((await run(false, rootHadImage)).widthFallbacks).toEqual(['Root.md']);
   });
 });

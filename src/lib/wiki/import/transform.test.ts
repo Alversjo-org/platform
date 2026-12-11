@@ -4,6 +4,7 @@ import {
   dropLeadingLinkList,
   markdownToBlocks,
   placeImages,
+  UnmappedImageError,
   rewriteLinks,
 } from './transform';
 
@@ -73,5 +74,18 @@ describe('placeImages', () => {
     const { blocks, widthsApplied } = placeImages(await make(), { urlByFile: urls, widths: [1.0] });
     expect(widthsApplied).toBe(false);
     expect(blocks.filter((b) => b.type === 'image').every((b) => b.props.previewWidth === undefined)).toBe(true);
+  });
+
+  it('matches a percent-encoded image in a subfolder to its decoded vault path', async () => {
+    const blocks = await markdownToBlocks('![x](sub/My%20pic.webp)');
+    const { blocks: placed } = placeImages(blocks, { urlByFile: new Map([['sub/My pic.webp', '/u/pic']]), widths: null });
+    expect(placed[0]!.props.url).toBe('/u/pic');
+  });
+
+  it('throws for a relative image with no uploaded URL, and leaves absolute ones alone', async () => {
+    const two = await make();
+    expect(() => placeImages(two, { urlByFile: new Map([['a.webp', '/u/a']]), widths: null })).toThrow(UnmappedImageError);
+    const external = await markdownToBlocks('![x](https://example.org/x.webp)');
+    expect(placeImages(external, { urlByFile: new Map(), widths: null }).blocks[0]!.props.url).toBe('https://example.org/x.webp');
   });
 });

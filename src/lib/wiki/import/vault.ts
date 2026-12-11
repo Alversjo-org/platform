@@ -1,5 +1,6 @@
 import { readdir, readFile, access } from "node:fs/promises";
 import path from "node:path";
+import { normaliseImagePath } from "./transform";
 
 export const SKIPPED_FILES: ReadonlySet<string> = new Set([
   "Stuff-Wish-List.md",
@@ -82,13 +83,7 @@ function localImages(body: string): string[] {
   for (const m of body.matchAll(/!\[[^\]]*\]\(([^)\s]+)[^)]*\)/g)) {
     const target = m[1];
     if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith("//")) continue;
-    let name = target;
-    try {
-      name = decodeURIComponent(target);
-    } catch {
-      // keep raw
-    }
-    images.push(name);
+    images.push(normaliseImagePath(target));
   }
   return images;
 }

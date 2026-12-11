@@ -1,4 +1,4 @@
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { copyFile, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -42,6 +42,19 @@ describe("readVault", () => {
       const err = await readVault(tmp).catch((e) => e);
       expect(err).toBeInstanceOf(MissingImageError);
       expect(err.message).toContain("Child-image-01.webp");
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("lists a subfolder image with a percent-encoded name by its decoded path", async () => {
+    const tmp = await mkdtemp(path.join(os.tmpdir(), "vault-"));
+    try {
+      await mkdir(path.join(tmp, "sub"));
+      await copyFile(path.join(fixture, "Child-image-01.webp"), path.join(tmp, "sub", "My pic.webp"));
+      await writeFile(path.join(tmp, "Page.md"), '---\ntitle: "Page"\n---\n\n![x](./sub/My%20pic.webp)\n');
+      const [page] = await readVault(tmp);
+      expect(page.images).toEqual(["sub/My pic.webp"]);
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }

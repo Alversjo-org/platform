@@ -63,7 +63,7 @@ export type ImportReport = {
     /** Uploaded by this run (always 0 in a dry run). */
     uploaded: number;
   };
-  /** Pages with images that fall back to full width (layout image count differs, or the capture failed). */
+  /** Pages whose image widths weren't applied: image count differs from the layout (either way), or the capture failed on a page with images. */
   widthFallbacks: string[];
   treeWarnings: string[];
 };
@@ -267,7 +267,9 @@ export async function importManual(
     for (const image of p.vault.images) urls.set(image, await imageUrl(image));
     const blocks = await markdownToBlocks(markdown.get(p.vault.file)!);
     const placed = placeImages(blocks, { urlByFile: urls, widths: p.layout.error ? null : p.layout.imageWidths });
-    if (!placed.widthsApplied && p.vault.images.length > 0) widthFallbacks.push(p.vault.file);
+    // Listed when images lose their widths, or Coda showed images the vault page doesn't have.
+    const codaHadImages = !p.layout.error && p.layout.imageWidths.length > 0;
+    if (!placed.widthsApplied && (p.vault.images.length > 0 || codaHadImages)) widthFallbacks.push(p.vault.file);
     p.content = placed.blocks;
     const e = p.existing;
     if (!e) p.action = 'create';

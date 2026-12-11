@@ -1,8 +1,22 @@
+import path from 'node:path';
 export class UnresolvedLinkError extends Error {
   constructor(public readonly file: string) {
     super(`Unresolved link to ${file}`);
     this.name = 'UnresolvedLinkError';
   }
+}
+
+/** An image the page points to by a relative path that has no uploaded URL. */
+export class UnmappedImageError extends Error {
+  constructor(public readonly url: string) {
+    super(`No uploaded image for ${url}`);
+    this.name = 'UnmappedImageError';
+  }
+}
+
+/** Vault-relative image path in one spelling: percent-decoded, `./` and `a/../` folded. */
+export function normaliseImagePath(target: string): string {
+  return path.posix.normalize(decode(target));
 }
 
 const LINK_ITEM = /^\s*[-*+]\s+\[[^\]]*\]\(([^)\s]+)\)\s*$/;
@@ -114,8 +128,10 @@ export function placeImages<B extends AnyBlock>(
       if (b.type !== 'image') return { ...b, children };
       const props = { ...b.props };
       const url = String(props.url ?? '');
-      const file = decode(url.split('/').pop() ?? url);
-      props.url = opts.urlByFile.get(file) ?? opts.urlByFile.get(url) ?? url;
+      const absolute = /^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('/');
+      const mapped = opts.urlByFile.get(url) ?? opts.urlByFile.get(normaliseImagePath(url));
+      if (mapped === undefined && !absolute) throw new UnmappedImageError(url);
+      props.url = mapped ?? url;
       for (const key of ['caption', 'name'] as const) {
         const v = props[key];
         if (typeof v === 'string' && FILENAME_LIKE.test(v)) props[key] = '';

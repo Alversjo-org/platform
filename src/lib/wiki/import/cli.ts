@@ -1,4 +1,4 @@
-// Usage: npm run wiki:import -- <vaultDir> <layout.json> [--apply] [--as <email>] [--allow-local-images]
+// Usage: DATABASE_URL=… npm run wiki:import -- <vaultDir> <layout.json> [--apply] [--as <email>] [--allow-local-images]
 // Dry run unless --apply. Writes as the user with --as, else the first ADMIN_EMAILS address.
 // Never migrates the database: it refuses to run while migrations are pending.
 // A PGlite DATABASE_URL must not be open in a running dev server at the same time.
@@ -8,7 +8,7 @@ import { createDb, pendingMigrations, schema } from '@/db';
 import { getImageStorage, LocalImageStorage, TigrisImageStorage, type ImageStorage } from '@/lib/images/storage';
 import { importManual, type CodaLayout, type ImportReport } from './import-manual';
 
-const USAGE = 'Usage: wiki:import <vaultDir> <layout.json> [--apply] [--as <email>] [--allow-local-images]';
+const USAGE = 'Usage: DATABASE_URL=<url> wiki:import <vaultDir> <layout.json> [--apply] [--as <email>] [--allow-local-images]';
 
 function parseArgs(argv: string[]): { vaultDir: string; layoutFile: string; apply: boolean; as?: string; allowLocalImages: boolean } {
   const positional: string[] = [];
@@ -59,13 +59,18 @@ async function main() {
   const email = args.as ?? process.env.ADMIN_EMAILS?.split(',').map((e) => e.trim()).find(Boolean);
   if (!email) throw new Error('No actor: pass --as <email> or set ADMIN_EMAILS');
   const storage = getImageStorage();
-  const usesPostgres = process.env.DATABASE_URL?.startsWith('postgres') ?? false;
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) throw new Error(`DATABASE_URL must be set (postgres://… or pglite://<folder>). ${USAGE}`);
+  const usesPostgres = databaseUrl.startsWith('postgres');
   if (args.apply && usesPostgres && storage instanceof LocalImageStorage && !args.allowLocalImages) {
     throw new Error('Refusing --apply: DATABASE_URL is Postgres but images would go to local disk (no AWS_* credentials). Set them, or pass --allow-local-images.');
   }
-  const db = await createDb(process.env.DATABASE_URL, { migrate: false });
+  const db = await createDb(databaseUrl, { migrate: false });
   const pending = await pendingMigrations(db);
-  if (pending.length) throw new Error(`The database has ${pending.length} pending migration(s) (${pending.join(', ')}); run npm run db:migrate first`);
+  if (pending.length) {
+    const fix = usesPostgres ? 'deploy this branch first (the release step runs migrations)' : 'run npm run db:migrate first';
+    throw new Error(`The database has ${pending.length} pending migration(s) (${pending.join(', ')}); ${fix}`);
+  }
   const [actor] = await db.select({ id: schema.user.id }).from(schema.user).where(eq(schema.user.email, email));
   if (!actor) throw new Error(`No user with email ${email}`);
   const report = await importManual(db, { vaultDir: args.vaultDir, layout, storage, actorUserId: actor.id, apply: args.apply });
