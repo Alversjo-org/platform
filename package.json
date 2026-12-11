@@ -11,6 +11,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed-map-areas": "tsx src/db/seed-map-areas.ts",
+    "wiki:import": "tsx src/lib/wiki/import/cli.ts",
     "db:check": "drizzle-kit generate && git add -N drizzle && git diff --exit-code --quiet -- drizzle"
   },
   "dependencies": {
