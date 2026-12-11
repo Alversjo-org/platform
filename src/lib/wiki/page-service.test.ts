@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createDb, schema } from '@/db';
-import { createPage, deletePage, listDeletedPages, getPageBySlug, getPageTree, InvalidMoveError, movePage, PageConflictError, PageHasChildrenError, restorePage, updatePage } from './page-service';
+import { createPage, deletePage, listDeletedPages, getPageByImportSource, getPageBySlug, getPageTree, InvalidMoveError, movePage, PageConflictError, PageHasChildrenError, restorePage, updatePage } from './page-service';
 
 // The local test database's clock has millisecond steps, and reused databases fill freed heap
 // slots, so two rows written in the same millisecond can come back in either order. Step the clock.
@@ -198,5 +198,20 @@ describe('page icons', () => {
     const cleared = await updatePage(db, { pageId: page.id, title: 'Big Barn', icon: null, content: [], expectedVersion: 1, editedByUserId: 'u1' });
     expect(cleared.icon).toBeNull();
     expect((await getPageTree(db))[0].icon).toBeNull();
+  });
+});
+
+describe('import provenance', () => {
+  it('finds a page by its import source file', async () => {
+    const db = await createDb('pglite://memory');
+    await db.insert(schema.user).values({ id: 'u1', email: 'u1@example.org' });
+    const page = await createPage(db, {
+      title: 'Big Barn', content: [], createdByUserId: 'u1',
+      importSourceFile: 'Big-Barn.md', importSourceUrl: 'https://example.org/Big-Barn',
+    });
+    expect(page.importSourceUrl).toBe('https://example.org/Big-Barn');
+    expect((await getPageByImportSource(db, 'Big-Barn.md'))?.id).toBe(page.id);
+    expect(await getPageByImportSource(db, 'Nope.md')).toBeNull();
+    await expect(createPage(db, { title: 'Other', content: [], createdByUserId: 'u1', importSourceFile: 'Big-Barn.md' })).rejects.toThrow();
   });
 });

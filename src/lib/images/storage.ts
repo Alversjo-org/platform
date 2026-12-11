@@ -33,7 +33,7 @@ export function resolveImagePath(base: string, key: string): string {
 }
 
 export class LocalImageStorage implements ImageStorage {
-  constructor(private readonly baseDir: string = DEFAULT_LOCAL_IMAGE_DIR) {}
+  constructor(readonly baseDir: string = DEFAULT_LOCAL_IMAGE_DIR) {}
 
   async put(key: string, buffer: Buffer, _contentType: string): Promise<string> {
     const file = resolveImagePath(this.baseDir, key);
@@ -59,7 +59,7 @@ export class LocalImageStorage implements ImageStorage {
 
 export class TigrisImageStorage implements ImageStorage {
   private readonly client: S3Client;
-  private readonly bucket: string;
+  readonly bucket: string;
 
   constructor({ bucket }: { bucket: string }) {
     this.bucket = bucket;

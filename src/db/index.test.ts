@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createDb, getDb, schema } from './index';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createDb, getDb, pendingMigrations, schema } from './index';
 
 describe('createDb', () => {
   // These tests are the ones that exercise the real migrations, so they opt out of the
@@ -64,6 +67,26 @@ describe('getDb', () => {
     } finally {
       if (prev === undefined) delete process.env.DATABASE_URL;
       else process.env.DATABASE_URL = prev;
+    }
+  });
+});
+
+describe('pendingMigrations', () => {
+  it('is empty for a migrated database', async () => {
+    expect(await pendingMigrations(await createDb('pglite://memory'))).toEqual([]);
+  });
+
+  it('lists every migration for a database opened without migrating', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'pending-migrations-'));
+    try {
+      const db = await createDb(`pglite://${dir}`, { migrate: false });
+      const pending = await pendingMigrations(db);
+      expect(pending[0]).toBe('0000_lumpy_aaron_stack');
+      expect(pending.length).toBeGreaterThan(10);
+      expect(await db.execute(`select to_regclass('public.user') as t`)).toMatchObject({ rows: [{ t: null }] });
+      await (db as unknown as { $client: { close(): Promise<void> } }).$client.close();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
     }
   });
 });
