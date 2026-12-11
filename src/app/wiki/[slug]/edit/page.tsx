@@ -3,7 +3,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { BlockNoteEditor } from '@/components/wiki/block-note-editor';
+import { BlockNoteEditor } from '@/components/wiki/block-note-client';
+import { IconPicker } from '@/components/wiki/icon-picker';
 import { ParentSelect } from '@/components/wiki/parent-select';
 import { getDb } from '@/db';
 import { requireWikiEditor } from '@/lib/session';
@@ -31,7 +32,7 @@ export default async function EditWikiPage({ params, searchParams }: { params: P
       <form action={savePageAction} className="space-y-4">
         <input type="hidden" name="pageId" value={page.id} />
         <input type="hidden" name="expectedVersion" value={page.version} />
-        <div className="space-y-2"><Label htmlFor="title">Title</Label><Input id="title" name="title" defaultValue={page.title} required /></div>
+        <div className="space-y-2"><Label htmlFor="title">Title</Label><div className="flex gap-2"><IconPicker name="icon" defaultValue={page.icon} /><Input id="title" name="title" defaultValue={page.title} required /></div></div>
         <div className="flex flex-wrap gap-4">
           <div className="space-y-2"><Label>Parent page</Label><ParentSelect tree={tree} value={page.parentId ?? ''} excludeId={page.id} /></div>
           <div className="space-y-2"><Label htmlFor="position">Position</Label><Input id="position" name="position" type="number" defaultValue={page.position} className="w-24" /></div>
