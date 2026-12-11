@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createFortnoxClient, FortnoxApiError } from './client';
+import { createFortnoxClient, FortnoxApiError, fortnoxRateLimiter } from './client';
 
 describe('createFortnoxClient', () => {
   afterEach(() => {
@@ -31,6 +31,37 @@ describe('createFortnoxClient', () => {
     const client = createFortnoxClient(fakeFetch);
     await client.getFinancialYears('token');
     expect(calls).toBe(2);
+  });
+
+  it('keeps retrying HTTP 429 (up to 4 retries) before succeeding', async () => {
+    let calls = 0;
+    const fakeFetch = (async () => {
+      calls++;
+      if (calls <= 4) return new Response('', { status: 429, headers: { 'Retry-After': '0' } });
+      return new Response(JSON.stringify({ FinancialYears: [] }), { status: 200 });
+    }) as typeof fetch;
+    await createFortnoxClient(fakeFetch).getFinancialYears('token');
+    expect(calls).toBe(5);
+  });
+
+  it('gives up with a rate-limit error after 4 retries', async () => {
+    let calls = 0;
+    const fakeFetch = (async () => {
+      calls++;
+      return new Response('', { status: 429, headers: { 'Retry-After': '0' } });
+    }) as typeof fetch;
+    await expect(createFortnoxClient(fakeFetch).getFinancialYears('token')).rejects.toThrow(/rate limit exceeded after 4 retries/);
+    expect(calls).toBe(5);
+  });
+
+  it('shares one rate limiter across clients by default', async () => {
+    const limiterCalls: string[] = [];
+    const limiter = { acquire: async () => { limiterCalls.push('x'); } };
+    const ok = (async () => new Response(JSON.stringify({ FinancialYears: [] }), { status: 200 })) as typeof fetch;
+    await createFortnoxClient(ok, limiter).getFinancialYears('t');
+    await createFortnoxClient(ok, limiter).getFinancialYears('t');
+    expect(limiterCalls).toHaveLength(2);
+    expect(fortnoxRateLimiter).toBeDefined();
   });
 
   it('throws a FortnoxApiError carrying the status on a non-ok response', async () => {

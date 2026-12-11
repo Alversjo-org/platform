@@ -1,4 +1,4 @@
-import { createRateLimiter } from './rate-limiter';
+import { createRateLimiter, type RateLimiter } from './rate-limiter';
 
 export class FortnoxApiError extends Error {
   constructor(public readonly status: number, public readonly path: string, body: string) {
@@ -79,9 +79,18 @@ function tokensFromResponse(body: { access_token: string; refresh_token: string;
   };
 }
 
-/** Process-wide-shaped Fortnox client; `fetchImpl` is injectable so tests avoid real network calls. */
-export function createFortnoxClient(fetchImpl: typeof fetch = fetch): FortnoxClient {
-  const limiter = createRateLimiter();
+/**
+ * One limiter for every Fortnox call in this process. Fortnox allows 25 calls per 5 seconds per
+ * token; clients used to get a limiter each, so an import overlapping another Fortnox call could
+ * go over the limit. 20 leaves headroom.
+ */
+export const fortnoxRateLimiter: RateLimiter = createRateLimiter({ maxCalls: 20, windowMs: 5000 });
+
+/** Retries after a 429 before giving up. Waits grow 2s, 4s, 8s, 16s unless Fortnox says otherwise. */
+const MAX_RATE_LIMIT_RETRIES = 4;
+
+/** Fortnox client; `fetchImpl` and `limiter` are injectable so tests avoid real network calls and waits. */
+export function createFortnoxClient(fetchImpl: typeof fetch = fetch, limiter: RateLimiter = fortnoxRateLimiter): FortnoxClient {
 
   async function fetchJson(path: string, accessToken: string, init: RequestInit = {}): Promise<unknown> {
     await limiter.acquire();
@@ -114,13 +123,16 @@ export function createFortnoxClient(fetchImpl: typeof fetch = fetch): FortnoxCli
   }
 
   async function fetchWithRetry(url: string, init: RequestInit): Promise<Response> {
-    const res = await fetchImpl(url, init);
-    if (res.status !== 429) return res;
-    const retryAfterSeconds = Number(res.headers.get('Retry-After') ?? '1');
-    await new Promise((resolve) => setTimeout(resolve, retryAfterSeconds * 1000));
-    const retryRes = await fetchImpl(url, init);
-    if (retryRes.status === 429) throw new Error('Fortnox API rate limit exceeded after one retry');
-    return retryRes;
+    for (let attempt = 0; ; attempt++) {
+      const res = await fetchImpl(url, init);
+      if (res.status !== 429) return res;
+      if (attempt >= MAX_RATE_LIMIT_RETRIES) {
+        throw new Error(`Fortnox API rate limit exceeded after ${MAX_RATE_LIMIT_RETRIES} retries`);
+      }
+      const retryAfter = Number(res.headers.get('Retry-After'));
+      const waitMs = Number.isFinite(retryAfter) && res.headers.has('Retry-After') ? retryAfter * 1000 : 2000 * 2 ** attempt;
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
   }
 
   async function exchangeToken(body: Record<string, string>): Promise<FortnoxTokens> {
