@@ -53,6 +53,11 @@ describe("cleanBody", () => {
     const md = "---\ntitle: \"T\"\n---\n\n# T\n\nbody\n\n---\n\n## Editorial review\n\n## Image sources\n";
     expect(cleanBody(md)).toBe("body");
   });
+
+  it("drops empty headings, also when one sat just before the trailing rule", () => {
+    const md = "# T\n\n### How to\n\n### \n\n- item\n\n### Photos\n\n###\n\n---\n";
+    expect(cleanBody(md)).toBe("### How to\n\n- item\n\n### Photos");
+  });
 });
 
 describe("skip lists", () => {

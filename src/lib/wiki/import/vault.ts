@@ -66,6 +66,11 @@ export function cleanBody(markdown: string): string {
   const original = lines.findIndex((l) => /^\[Original page\]\([^)]*\) · Saved /.test(l));
   if (original !== -1) lines.splice(original, 1);
 
+  // Coda leaves empty headings ("###") where a toggle or gallery was.
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (/^#{1,6}[ \t]*$/.test(lines[i])) lines.splice(i, lines[i + 1]?.trim() === "" ? 2 : 1);
+  }
+
   let body = lines.join("\n").trim();
   body = body.replace(/(?:\n\s*---\s*)+$/, "").trim();
   if (body === "---") body = "";
