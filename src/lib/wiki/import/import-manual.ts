@@ -8,6 +8,7 @@ import type { WikiPage } from '@/db/schema';
 import { prepareImageUpload } from '@/lib/images/resize';
 import type { ImageStorage } from '@/lib/images/storage';
 import { slugify } from '@/lib/slug';
+import { normalizeIcon } from '../icon';
 import { createPage, getPageByImportSource, movePage, restorePage, updatePage } from '../page-service';
 import { RESERVED_WIKI_SLUGS } from '../slug';
 import { dropLeadingLinkList, markdownToBlocks, placeImages, rewriteLinks } from './transform';
@@ -89,6 +90,8 @@ export function normaliseUrl(url: string): string {
 type LayoutPage = CodaLayout['pages'][number];
 type PlannedPage = {
   vault: VaultPage;
+  /** The vault title, minus a leading emoji that became the icon. */
+  title: string;
   layout: LayoutPage;
   parentFile: string | null;
   position: number;
@@ -100,6 +103,17 @@ type PlannedPage = {
   internalLinks: number;
   redirectedLinks: { target: string; to: string }[];
 };
+
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+/** Splits "🔨 Tools" into the emoji and the rest; null when the title doesn't start with one emoji grapheme. */
+export function splitLeadingEmoji(title: string): { icon: string; title: string } | null {
+  const first = graphemes.segment(title)[Symbol.iterator]().next().value?.segment;
+  const icon = first ? normalizeIcon(first) : null;
+  if (!icon) return null;
+  const rest = title.slice(first!.length).replace(/^\s+/, '');
+  return rest ? { icon, title: rest } : null;
+}
 
 function decode(target: string): string {
   try {
@@ -150,12 +164,15 @@ export async function importManual(
         treeWarnings.push(`${page.file}: layout parent ${lp.parentUrl ?? '(none)'} is not an imported page; placed under ${rootFile}`);
       }
     }
+    const layoutIcon = lp.codaIcon ? (layout.emoji[lp.codaIcon] ?? null) : null;
+    const fromTitle = layoutIcon ? null : splitLeadingEmoji(page.title);
     plan.set(page.file, {
       vault: page,
+      title: fromTitle?.title ?? page.title,
       layout: lp,
       parentFile,
       position: lp.position,
-      icon: lp.codaIcon ? (layout.emoji[lp.codaIcon] ?? null) : null,
+      icon: layoutIcon ?? fromTitle?.icon ?? null,
       slug: '',
       existing: await getPageByImportSource(db, page.file),
       internalLinks: 0,
@@ -197,7 +214,7 @@ export async function importManual(
   const clashes = new Set<string>();
   const planned = new Set<string>();
   for (const p of ordered) {
-    p.slug = p.existing?.slug ?? slugify(p.vault.title);
+    p.slug = p.existing?.slug ?? slugify(p.title);
     if (planned.has(p.slug)) clashes.add(p.slug);
     planned.add(p.slug);
     if (p.existing) continue;
@@ -254,7 +271,7 @@ export async function importManual(
     p.content = placed.blocks;
     const e = p.existing;
     if (!e) p.action = 'create';
-    else if (e.status !== 'published' || e.title !== p.vault.title || e.icon !== p.icon || !sameContent(e.content, p.content)) p.action = 'update';
+    else if (e.status !== 'published' || e.title !== p.title || e.icon !== p.icon || !sameContent(e.content, p.content)) p.action = 'update';
     else {
       // A parent that is about to be created has no id yet, so the page certainly moves.
       const parent = p.parentFile ? plan.get(p.parentFile)!.existing : null;
@@ -271,7 +288,7 @@ export async function importManual(
       let id: string;
       if (!p.existing) {
         const page = await createPage(db, {
-          title: p.vault.title,
+          title: p.title,
           icon: p.icon,
           content: p.content,
           parentId,
@@ -287,7 +304,7 @@ export async function importManual(
           if (p.existing.status !== 'published') await restorePage(db, id);
           await updatePage(db, {
             pageId: id,
-            title: p.vault.title,
+            title: p.title,
             icon: p.icon,
             content: p.content,
             expectedVersion: p.existing.version,
@@ -303,7 +320,7 @@ export async function importManual(
   return {
     pages: ordered.map((p) => ({
       file: p.vault.file,
-      title: p.vault.title,
+      title: p.title,
       slug: p.slug,
       parentFile: p.parentFile,
       position: p.position,

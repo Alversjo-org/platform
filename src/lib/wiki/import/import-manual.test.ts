@@ -169,6 +169,23 @@ describe('importManual', () => {
     expect(report.treeWarnings).toEqual([expect.stringContaining('Child.md')]);
   });
 
+  it('turns a leading title emoji into the icon when the layout gives none', async () => {
+    const rootFile = path.join(vaultDir, 'Root.md');
+    await writeFile(rootFile, (await readFile(rootFile, 'utf8')).replace(/title: "Root page"/, 'title: "🔨 Root page"'));
+    const report = await run(true);
+    expect(report.pages[0]).toMatchObject({ title: 'Root page', icon: '🔨', slug: 'root-page' });
+    const [root] = await db.select().from(schema.wikiPage).where(eq(schema.wikiPage.importSourceFile, 'Root.md'));
+    expect(root).toMatchObject({ title: 'Root page', icon: '🔨' });
+    expect((await run(false)).pages.map((p) => p.action)).toEqual(['unchanged', 'unchanged']);
+  });
+
+  it('keeps a leading title emoji when the layout already gives an icon', async () => {
+    const childFile = path.join(vaultDir, 'Child.md');
+    await writeFile(childFile, (await readFile(childFile, 'utf8')).replace('title: "Child page"', 'title: "🔨 Child page"'));
+    const report = await run(false);
+    expect(report.pages[1]).toMatchObject({ title: '🔨 Child page', icon: '🧻' });
+  });
+
   it('falls back to full-width images when the layout image count differs or the capture failed', async () => {
     const l = layout();
     l.pages[1].imageWidths = [0.5, 0.4];
