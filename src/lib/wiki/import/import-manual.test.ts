@@ -56,8 +56,13 @@ describe('importManual', () => {
       ['Root.md', 'root-page', null, null, 'create'],
       ['Child.md', 'child-page', 'Root.md', '🧻', 'create'],
     ]);
-    expect(report.imagesUploaded).toBe(0);
+    expect(report.images).toEqual({ referenced: 1, notInStorage: 1, uploaded: 0 });
     expect(report.widthFallbacks).toEqual([]);
+    const [root, child] = report.pages;
+    expect(root.internalLinks).toBe(0);
+    expect(root.redirectedLinks).toEqual([{ target: 'Events.md', to: '/events' }, { target: 'Stuff-Wish-List.md', to: '/wishlist' }]);
+    expect(child.internalLinks).toBe(1);
+    expect(child.redirectedLinks).toEqual([]);
     expect(await db.select().from(schema.wikiPage)).toHaveLength(0);
     expect(await countFiles(imageDir)).toBe(0);
   });
@@ -65,7 +70,7 @@ describe('importManual', () => {
   it('apply creates the root at top level and the child under it', async () => {
     const report = await run(true);
     expect(report.pages.map((p) => p.action)).toEqual(['create', 'create']);
-    expect(report.imagesUploaded).toBe(1);
+    expect(report.images).toEqual({ referenced: 1, notInStorage: 1, uploaded: 1 });
     expect(await countFiles(imageDir)).toBe(1);
 
     const pages = await db.select().from(schema.wikiPage);
@@ -94,7 +99,7 @@ describe('importManual', () => {
     const before = await db.select().from(schema.wikiPageRevision);
     const report = await run(true);
     expect(report.pages.map((p) => p.action)).toEqual(['unchanged', 'unchanged']);
-    expect(report.imagesUploaded).toBe(0);
+    expect(report.images).toEqual({ referenced: 1, notInStorage: 0, uploaded: 0 });
     expect(await db.select().from(schema.wikiPage)).toHaveLength(2);
     expect(await db.select().from(schema.wikiPageRevision)).toHaveLength(before.length);
     // A dry run after an apply also sees nothing to do.
@@ -120,6 +125,35 @@ describe('importManual', () => {
     expect(await db.select().from(schema.wikiPage)).toHaveLength(1);
   });
 
+  it('refuses a planned slug that is a reserved wiki route', async () => {
+    const childFile = path.join(vaultDir, 'Child.md');
+    await writeFile(childFile, (await readFile(childFile, 'utf8')).replace('title: "Child page"', 'title: "Search"'));
+    await expect(run(false)).rejects.toMatchObject({ name: 'SlugClashError', slugs: ['search'] });
+  });
+
+  it('restores a soft-deleted imported page on the next apply', async () => {
+    await run(true);
+    const [child] = await db.select().from(schema.wikiPage).where(eq(schema.wikiPage.importSourceFile, 'Child.md'));
+    await db.update(schema.wikiPage).set({ status: 'deleted' }).where(eq(schema.wikiPage.id, child.id));
+    const report = await run(true);
+    expect(report.pages.map((p) => p.action)).toEqual(['unchanged', 'update']);
+    const [after] = await db.select().from(schema.wikiPage).where(eq(schema.wikiPage.id, child.id));
+    expect(after).toMatchObject({ status: 'published', version: 2 });
+  });
+
+  it('reports a page whose only change is its place in the tree as a move, without a revision', async () => {
+    await run(true);
+    const revisions = (await db.select().from(schema.wikiPageRevision)).length;
+    const l = layout();
+    l.pages[1].position = 3;
+    const report = await run(true, l);
+    expect(report.pages.map((p) => [p.file, p.action])).toEqual([['Root.md', 'unchanged'], ['Child.md', 'move']]);
+    const [child] = await db.select().from(schema.wikiPage).where(eq(schema.wikiPage.importSourceFile, 'Child.md'));
+    expect(child).toMatchObject({ position: 3, version: 1 });
+    expect(await db.select().from(schema.wikiPageRevision)).toHaveLength(revisions);
+    expect((await run(false, l)).pages.map((p) => p.action)).toEqual(['unchanged', 'unchanged']);
+  });
+
   it('refuses when a vault page is missing from the layout', async () => {
     const l = layout();
     l.pages = l.pages.filter((p) => !p.url.includes('Child'));
@@ -141,6 +175,11 @@ describe('importManual', () => {
     expect((await run(false, l)).widthFallbacks).toEqual(['Child.md']);
     const failed = layout();
     failed.pages[1].error = 'timeout';
-    expect((await run(false, failed)).widthFallbacks).toEqual(['Child.md']);
+    const report = await run(false, failed);
+    expect(report.widthFallbacks).toEqual(['Child.md']);
+    // Root has no images, so a failed capture there falls back to nothing.
+    const rootFailed = layout();
+    rootFailed.pages[0].error = 'timeout';
+    expect((await run(false, rootFailed)).widthFallbacks).toEqual([]);
   });
 });

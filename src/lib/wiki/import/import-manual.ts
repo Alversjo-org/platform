@@ -36,13 +36,33 @@ export type CodaLayout = {
   emoji: Record<string, string>;
 };
 
-export type ImportAction = 'create' | 'update' | 'unchanged';
+/** `move`: content unchanged, only the parent or position differs. */
+export type ImportAction = 'create' | 'update' | 'move' | 'unchanged';
 
 export type ImportReport = {
   /** Parent-first, siblings in layout order. */
-  pages: { file: string; title: string; slug: string; parentFile: string | null; position: number; icon: string | null; action: ImportAction }[];
-  imagesUploaded: number;
-  /** Pages whose images fall back to full width (layout image count differs, or the capture failed). */
+  pages: {
+    file: string;
+    title: string;
+    slug: string;
+    parentFile: string | null;
+    position: number;
+    icon: string | null;
+    action: ImportAction;
+    /** Links to other imported pages, rewritten to /wiki/<slug>. */
+    internalLinks: number;
+    /** Links to skipped vault pages, sent to platform pages instead. */
+    redirectedLinks: { target: string; to: string }[];
+  }[];
+  images: {
+    /** Distinct image files the imported pages reference. */
+    referenced: number;
+    /** Of those, how many aren't in storage yet (a dry run would upload these). */
+    notInStorage: number;
+    /** Uploaded by this run (always 0 in a dry run). */
+    uploaded: number;
+  };
+  /** Pages with images that fall back to full width (layout image count differs, or the capture failed). */
   widthFallbacks: string[];
   treeWarnings: string[];
 };
@@ -77,6 +97,8 @@ type PlannedPage = {
   existing: WikiPage | null;
   content?: unknown;
   action?: ImportAction;
+  internalLinks: number;
+  redirectedLinks: { target: string; to: string }[];
 };
 
 function decode(target: string): string {
@@ -136,6 +158,8 @@ export async function importManual(
       icon: lp.codaIcon ? (layout.emoji[lp.codaIcon] ?? null) : null,
       slug: '',
       existing: await getPageByImportSource(db, page.file),
+      internalLinks: 0,
+      redirectedLinks: [],
     });
   }
 
@@ -185,10 +209,21 @@ export async function importManual(
   const slugByFile = new Map(ordered.map((p) => [p.vault.file, p.slug]));
 
   // 3. Content. Links first, so an unresolved link fails the run before any upload.
-  const markdown = new Map(ordered.map((p) => [p.vault.file, rewriteLinks(dropLeadingLinkList(p.vault.body, SKIP_REDIRECTS), slugByFile, SKIP_REDIRECTS)]));
+  const markdown = new Map<string, string>();
+  for (const p of ordered) {
+    const body = dropLeadingLinkList(p.vault.body, SKIP_REDIRECTS);
+    markdown.set(p.vault.file, rewriteLinks(body, slugByFile, SKIP_REDIRECTS));
+    // Same targets rewriteLinks matches; it has already thrown on any it can't resolve.
+    for (const m of body.matchAll(/\]\(([^)\s]+?\.md)(?:#[^)\s]*)?\)/g)) {
+      if (/^[a-z][a-z0-9+.-]*:/i.test(m[1])) continue;
+      const target = decode(m[1]);
+      if (slugByFile.has(target)) p.internalLinks++;
+      else p.redirectedLinks.push({ target, to: SKIP_REDIRECTS[target] });
+    }
+  }
 
   // Keyed by the source bytes, so re-runs give the same URL and find the image already stored.
-  let imagesUploaded = 0;
+  const images = { referenced: 0, notInStorage: 0, uploaded: 0 };
   const urlByImage = new Map<string, string>();
   const imageUrl = async (file: string): Promise<string> => {
     const known = urlByImage.get(file);
@@ -196,10 +231,14 @@ export async function importManual(
     const bytes = await readFile(path.join(opts.vaultDir, file));
     const key = `wiki/import/${createHash('sha256').update(bytes).digest('hex')}.webp`;
     let url = `/images/${key}`;
-    if (apply && !(await storage.get(key))) {
-      const { buffer, contentType } = await prepareImageUpload(bytes);
-      url = await storage.put(key, buffer, contentType);
-      imagesUploaded++;
+    images.referenced++;
+    if (!(await storage.get(key))) {
+      images.notInStorage++;
+      if (apply) {
+        const { buffer, contentType } = await prepareImageUpload(bytes);
+        url = await storage.put(key, buffer, contentType);
+        images.uploaded++;
+      }
     }
     urlByImage.set(file, url);
     return url;
@@ -211,12 +250,17 @@ export async function importManual(
     for (const image of p.vault.images) urls.set(image, await imageUrl(image));
     const blocks = await markdownToBlocks(markdown.get(p.vault.file)!);
     const placed = placeImages(blocks, { urlByFile: urls, widths: p.layout.error ? null : p.layout.imageWidths });
-    if (!placed.widthsApplied) widthFallbacks.push(p.vault.file);
+    if (!placed.widthsApplied && p.vault.images.length > 0) widthFallbacks.push(p.vault.file);
     p.content = placed.blocks;
     const e = p.existing;
-    p.action = !e ? 'create'
-      : e.status === 'published' && e.title === p.vault.title && e.icon === p.icon && sameContent(e.content, p.content) ? 'unchanged'
-      : 'update';
+    if (!e) p.action = 'create';
+    else if (e.status !== 'published' || e.title !== p.vault.title || e.icon !== p.icon || !sameContent(e.content, p.content)) p.action = 'update';
+    else {
+      // A parent that is about to be created has no id yet, so the page certainly moves.
+      const parent = p.parentFile ? plan.get(p.parentFile)!.existing : null;
+      const sameParent = p.parentFile ? parent !== null && e.parentId === parent.id : e.parentId === null;
+      p.action = sameParent && e.position === p.position ? 'unchanged' : 'move';
+    }
   }
 
   // 4. Write, parents first.
@@ -265,8 +309,10 @@ export async function importManual(
       position: p.position,
       icon: p.icon,
       action: p.action!,
+      internalLinks: p.internalLinks,
+      redirectedLinks: p.redirectedLinks,
     })),
-    imagesUploaded,
+    images,
     widthFallbacks,
     treeWarnings,
   };

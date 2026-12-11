@@ -1,9 +1,11 @@
 import { PGlite } from '@electric-sql/pglite';
+import { sql } from 'drizzle-orm';
 import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres';
 import { migrate as migratePg } from 'drizzle-orm/node-postgres/migrator';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
 import { migrate as migratePglite } from 'drizzle-orm/pglite/migrator';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
 import * as schema from './schema';
@@ -13,8 +15,12 @@ export { schema };
 
 const migrationsFolder = path.join(process.cwd(), 'drizzle');
 
-/** Opens a database for the given URL and applies pending migrations. */
-export async function createDb(url: string | undefined = process.env.DATABASE_URL): Promise<Db> {
+/**
+ * Opens a database for the given URL and applies pending migrations. `migrate: false` opens it
+ * as-is (for tools that must not write, such as an import dry run; check `pendingMigrations`).
+ */
+export async function createDb(url: string | undefined = process.env.DATABASE_URL, opts: { migrate?: boolean } = {}): Promise<Db> {
+  const runMigrations = opts.migrate ?? true;
   // PGlite is a dev-box convenience: silently falling back to a local file in
   // production would mean a fresh, empty database on every machine.
   if (process.env.NODE_ENV === 'production' && !url?.startsWith('postgres')) {
@@ -26,7 +32,7 @@ export async function createDb(url: string | undefined = process.env.DATABASE_UR
     // listener node-postgres re-emits that as an uncaught exception on the process.
     pool.on('error', (e) => console.error('pg pool error', e));
     const db = drizzlePg({ client: pool, schema });
-    await migratePg(db, { migrationsFolder });
+    if (runMigrations) await migratePg(db, { migrationsFolder });
     return db as unknown as Db;
   }
   const target = url && url.startsWith('pglite://') ? url.slice('pglite://'.length) : '.pglite';
@@ -41,8 +47,26 @@ export async function createDb(url: string | undefined = process.env.DATABASE_UR
   }
   const client = target === 'memory' ? new PGlite() : new PGlite(path.resolve(process.cwd(), target));
   const db = drizzlePglite({ client, schema });
-  await migratePglite(db, { migrationsFolder });
+  if (runMigrations) await migratePglite(db, { migrationsFolder });
   return db as unknown as Db;
+}
+
+/**
+ * Tags of migrations in the journal that the database hasn't applied yet. Mirrors drizzle's
+ * migrator: a migration is applied when its timestamp is at most the latest `created_at`
+ * in `drizzle.__drizzle_migrations`.
+ */
+export async function pendingMigrations(db: Db): Promise<string[]> {
+  const journal = JSON.parse(await readFile(path.join(migrationsFolder, 'meta', '_journal.json'), 'utf8')) as { entries: { tag: string; when: number }[] };
+  type Rows = { rows?: Record<string, unknown>[] } | Record<string, unknown>[];
+  const rowsOf = (res: unknown) => { const r = res as Rows; return Array.isArray(r) ? r : (r.rows ?? []); };
+  let last = -Infinity;
+  const [table] = rowsOf(await db.execute(sql`select to_regclass('drizzle.__drizzle_migrations') as t`));
+  if (table?.t) {
+    const [row] = rowsOf(await db.execute(sql`select created_at from drizzle.__drizzle_migrations order by created_at desc limit 1`));
+    if (row) last = Number(row.created_at);
+  }
+  return journal.entries.filter((e) => e.when > last).map((e) => e.tag);
 }
 
 /**
