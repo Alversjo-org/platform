@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { getDb } from '@/db';
 import { AppShell } from '@/components/app-shell';
-import { Backdrop } from '@/components/backdrop';
 import { AVATAR_TINTS, Pill } from '@/components/pill';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Avatar } from '@/components/ui/avatar';
@@ -44,14 +43,13 @@ export default async function MembersPage({
   const canManageRoles = hasAnyRole(admin, ['admin', 'role-admin']);
   const canChangeAdminRoles = hasAnyRole(admin, ['admin']);
   const { synced, created, matched, error, edit, roles, q, asked, status: statusRaw } = await searchParams;
-  const backdrop = <Backdrop photo="winterSun" blur={14} wash="rgb(246 244 238 / 0.45)" />;
 
   // ?edit= (and the old ?roles=) show one member as a full page; resolved from the unfiltered
   // list so it works whatever status tab the link came from.
   const target = resolveDialogTarget(allMembers, { edit, roles });
   if (target) {
     return (
-      <AppShell user={admin} backdrop={backdrop}>
+      <AppShell user={admin}>
         <div className="md:px-10"><MemberPage member={target} roles={rolesByUserId.get(target.id) ?? []} canManageRoles={canManageRoles} canChangeAdminRoles={canChangeAdminRoles} error={error} /></div>
       </AppShell>
     );
@@ -68,7 +66,7 @@ export default async function MembersPage({
   const dueIds = new Set(due.map((m) => m.id));
 
   return (
-    <AppShell user={admin} backdrop={backdrop}>
+    <AppShell user={admin}>
       <div className="flex flex-wrap items-start gap-4 md:px-10">
         <div className="min-w-0 flex-1">
           <h1 className="font-serif text-[44px] leading-none font-bold md:text-[64px]">Members</h1>

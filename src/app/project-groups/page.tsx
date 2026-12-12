@@ -1,7 +1,6 @@
 import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import Link from 'next/link';
 import { AppShell } from '@/components/app-shell';
-import { Backdrop } from '@/components/backdrop';
 import { FinanceTabs } from '@/components/finance-tabs';
 import { Pill } from '@/components/pill';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -67,7 +66,7 @@ export default async function ProjectGroupsPage({ searchParams }: { searchParams
   );
 
   return (
-    <AppShell user={treasurer} backdrop={<Backdrop photo="square" blur={12} wash="rgb(246 244 238 / 0.5)" />}>
+    <AppShell user={treasurer}>
       <div className="md:px-10">
         <h1 className="font-serif text-[40px] leading-none font-bold md:text-[64px]">Project groups</h1>
         <p className="mt-3 text-[17px] text-ink-soft">How events and budget lines add up. Codes are Fortnox cost centres.</p>

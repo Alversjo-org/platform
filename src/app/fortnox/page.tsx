@@ -39,7 +39,7 @@ export default async function FortnoxPage({ searchParams }: { searchParams: Prom
     : [];
 
   return (
-    <AppShell user={treasurer} theme="dark" backdrop={<Backdrop photo="bonfire" blur={5} wash="linear-gradient(180deg, rgb(10 6 26 / 0.2) 0%, rgb(10 6 26 / 0.7) 100%)" />}>
+    <AppShell user={treasurer} theme="dark" backdrop={<Backdrop photo="bonfire" wash="linear-gradient(180deg, rgb(10 6 26 / 0.2) 0%, rgb(10 6 26 / 0.7) 100%)" />}>
       <div className="md:px-10">
         <h1 className="font-serif text-[44px] leading-none font-bold md:text-[64px]">Fortnox</h1>
         <p className="mt-3 text-[17px] text-white/85">A read-only copy of the bookkeeping, refreshed once a day.</p>
