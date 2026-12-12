@@ -2,13 +2,14 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
 import { bookEventAreas } from './booking-service';
 import { listEventAreas } from './booking-service';
+import { insertAreas } from '@/lib/areas/service';
 
 describe('bookEventAreas', () => {
   let db: Db;
   beforeEach(async () => {
     db = await createDb('pglite://memory');
     await db.insert(schema.user).values({ id: 'u1', email: 'u1@example.org' });
-    await db.insert(schema.area).values([{ id: 'kitchen', name: 'Kitchen' }, { id: 'hall', name: 'Hall' }]);
+    await insertAreas(db, [{ id: 'kitchen', name: 'Kitchen' }, { id: 'hall', name: 'Hall' }]);
     await db.insert(schema.project).values([
       { id: 'e1', slug: 'e1', title: 'Breakfast', kind: 'event', status: 'published', ownerUserId: 'u1' },
       { id: 'e2', slug: 'e2', title: 'Lunch', kind: 'event', status: 'published', ownerUserId: 'u1' },

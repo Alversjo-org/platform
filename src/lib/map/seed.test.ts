@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Db } from '@/db';
-import { getArea } from '@/lib/areas/service';
-import { setAreaGeometry } from './area-geometry';
+import { getArea, setAreaGeometry } from '@/lib/areas/service';
 import { parseAreaGeometry } from './geometry';
 import { SEED_AREAS } from './seed-data';
 import { seedMapAreas } from './seed';

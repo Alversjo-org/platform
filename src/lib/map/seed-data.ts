@@ -3,7 +3,7 @@
  *
  * Originally hand-estimated by eye on the old map image (design doc §6), then converted to real
  * coordinates on 2026-11-02 with the image georeference in legacy-image.ts. Rough drafts, not
- * survey-accurate — meant to be redrawn in the /areas/[id]/shape editor.
+ * survey-accurate — meant to be redrawn in the map editor (/map/features).
  */
 export const SEED_AREAS: Array<{ id: string; name: string; ring: Array<[number, number]> }> = [
   { id: 'section-a', name: 'A', ring: [[14.919207, 57.626726], [14.919885, 57.626187], [14.919409, 57.624548], [14.918628, 57.622883], [14.916695, 57.622731], [14.917171, 57.625062], [14.918054, 57.626291]] },

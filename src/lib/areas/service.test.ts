@@ -1,31 +1,29 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createDb, type Db } from '@/db';
-import { AreaNotFoundError, createArea, getArea, listAreas, updateArea } from './service';
+import { createDb, schema, type Db } from '@/db';
+import { getArea, insertAreas, listAreas } from './service';
+
+const geometry = { type: 'Polygon' as const, coordinates: [[[14.925, 57.621], [14.926, 57.621], [14.926, 57.622], [14.925, 57.621]]] };
 
 describe('area service', () => {
   let db: Db;
   beforeEach(async () => { db = await createDb('pglite://memory'); });
 
-  it('lists areas ordered by name', async () => {
-    await createArea(db, { name: 'Kitchen', description: '', capacity: 20, bookable: true });
-    await createArea(db, { name: 'Big top', description: 'Main tent', capacity: null, bookable: true });
+  it('lists areas (map feature joined with booking fields) ordered by name, and only areas', async () => {
+    await insertAreas(db, [
+      { name: 'Kitchen', capacity: 20 },
+      { name: 'Big top', description: 'Main tent', bookable: false, geometry },
+    ]);
     const areas = await listAreas(db);
     expect(areas.map((a) => a.name)).toEqual(['Big top', 'Kitchen']);
+    expect(areas[0]).toMatchObject({ description: 'Main tent', capacity: null, bookable: false, geometry });
+    expect(areas[1]).toMatchObject({ capacity: 20, bookable: true, geometry: null });
   });
 
-  it('updates an existing area', async () => {
-    const created = await createArea(db, { name: 'Kitchen', description: '', capacity: 20, bookable: true });
-    const updated = await updateArea(db, { id: created.id, name: 'Kitchen', description: 'Renovated', capacity: 25, bookable: true });
-    expect(updated).toMatchObject({ description: 'Renovated', capacity: 25 });
-  });
-
-  it('throws for an unknown id', async () => {
-    await expect(updateArea(db, { id: 'nope', name: 'X', description: '', capacity: null, bookable: true })).rejects.toBeInstanceOf(AreaNotFoundError);
-  });
-
-  it('getArea returns the matching row, or null if unknown', async () => {
-    const created = await createArea(db, { name: 'Kitchen', description: '', capacity: null, bookable: true });
-    expect((await getArea(db, created.id))?.id).toBe(created.id);
+  it('getArea returns the matching row, or null if unknown or not an area', async () => {
+    const [id] = await insertAreas(db, [{ name: 'Kitchen' }]);
+    expect((await getArea(db, id))?.name).toBe('Kitchen');
     expect(await getArea(db, 'nope')).toBeNull();
+    const [lake] = await db.select().from(schema.mapFeature).limit(1);
+    expect(await getArea(db, lake.id)).toBeNull();
   });
 });

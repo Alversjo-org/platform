@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
 import { createEvent } from '@/lib/projects/service';
+import { insertAreas } from '@/lib/areas/service';
 
 let db: Db;
 vi.mock('@/db', async (orig) => ({ ...(await orig<typeof import('@/db')>()), getDb: async () => db }));
@@ -29,7 +30,7 @@ describe('GET /events/<slug>/calendar.ics', () => {
       { id: 'organiser', email: 'organiser@example.org', isActiveMember: true, membershipExpiresAt: future, icalToken: 'organiser-token' },
       { id: 'lapsed', email: 'lapsed@example.org', isActiveMember: false, icalToken: 'lapsed-token' },
     ]);
-    await db.insert(schema.area).values([{ id: 'a1', name: 'Downtown' }, { id: 'a2', name: 'Bison South' }]);
+    await insertAreas(db, [{ id: 'a1', name: 'Downtown' }, { id: 'a2', name: 'Bison South' }]);
     const event = await createEvent(db, { title: 'Alversjö work day', summary: 'Bring gloves', ownerUserId: 'organiser' });
     const startsAt = new Date('2026-12-10T18:00:00Z');
     const endsAt = new Date('2026-12-10T19:30:00Z');

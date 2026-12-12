@@ -8,6 +8,7 @@ import type { EventFormValues } from './event-form';
 import { UpcomingEditNotAllowedError } from '@/lib/projects/authorization';
 import { createEventSeries, InvalidTransitionError, NotInSeriesError } from '@/lib/projects/service';
 import { InvalidEventSpanError, saveAndPublishEvent, saveEvent, submitEventForm } from './save-event';
+import { insertAreas } from '@/lib/areas/service';
 
 const oldFrom = combineStockholmDateAndTime('2026-12-07', '19:00');
 const oldTo = combineStockholmDateAndTime('2026-12-07', '20:30');
@@ -39,7 +40,7 @@ describe('saveEvent and syncEventAreas', () => {
   beforeEach(async () => {
     db = await createDb('pglite://memory');
     await db.insert(schema.user).values({ id: 'u1', email: 'u1@example.org' });
-    await db.insert(schema.area).values([
+    await insertAreas(db, [
       { id: 'kitchen', name: 'Kitchen' }, { id: 'hall', name: 'Hall' }, { id: 'yard', name: 'Yard' },
     ]);
     await db.insert(schema.projectGroup).values({ id: 'g1', name: 'Kitchen group' });
@@ -203,7 +204,7 @@ describe('saveEvent with applyToUpcoming (series dates)', () => {
   beforeEach(async () => {
     db = await createDb('pglite://memory');
     await db.insert(schema.user).values([{ id: 'u1', email: 'u1@example.org' }, { id: 'u2', email: 'u2@example.org' }]);
-    await db.insert(schema.area).values([{ id: 'kitchen', name: 'Kitchen' }, { id: 'hall', name: 'Hall' }]);
+    await insertAreas(db, [{ id: 'kitchen', name: 'Kitchen' }, { id: 'hall', name: 'Hall' }]);
     const created = await createEventSeries(db, {
       ownerUserId: 'u1', rule: weekly4,
       values: values({ title: 'Knitting', areaIds: ['kitchen'], repeat: weekly4 }, { signupOpensAt: combineStockholmDateAndTime('2026-12-08', '09:00') }),

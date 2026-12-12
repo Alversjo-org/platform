@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
 import type { Area } from '@/db/schema';
-import { AreaNotFoundError } from '@/lib/areas/service';
-import { listMappedAreas, setAreaGeometry } from './area-geometry';
+import { AreaNotFoundError, insertAreas, listMappedAreas, setAreaGeometry } from '@/lib/areas/service';
 import { areasToFeatureCollection } from './geojson';
 
 const geometry = { type: 'Polygon' as const, coordinates: [[[14.925, 57.621], [14.926, 57.621], [14.926, 57.622], [14.925, 57.621]]] };
@@ -28,7 +27,7 @@ describe('area geometry storage', () => {
   let db: Db;
   beforeEach(async () => {
     db = await createDb('pglite://memory');
-    await db.insert(schema.area).values([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]);
+    await insertAreas(db, [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]);
   });
 
   it('stores and lists outlines; areas without one are not mapped', async () => {
@@ -44,7 +43,9 @@ describe('area geometry storage', () => {
     expect(await listMappedAreas(db)).toEqual([]);
   });
 
-  it('throws for an unknown area', async () => {
+  it('throws for an unknown area, and for a map feature that is not an area', async () => {
     await expect(setAreaGeometry(db, 'nope', geometry)).rejects.toThrow(AreaNotFoundError);
+    await db.insert(schema.mapFeature).values({ id: 'lake', kind: 'lake', geometry });
+    await expect(setAreaGeometry(db, 'lake', null)).rejects.toThrow(AreaNotFoundError);
   });
 });

@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import { AppShell } from '@/components/app-shell';
 import { FeatureEditor } from '@/components/map/feature-editor';
 import { getDb } from '@/db';
-import { listMapFeatures, toMapFeatureData } from '@/lib/map/features';
+import { listEditorFeatures } from '@/lib/map/features';
 import { requireMapper } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export default async function EditMapFeaturePage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireMapper();
   const { id } = await params;
-  const all = toMapFeatureData(await listMapFeatures(await getDb()));
+  const all = await listEditorFeatures(await getDb());
   const feature = all.find((f) => f.id === id);
   if (!feature) notFound();
   return (

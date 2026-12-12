@@ -5,6 +5,7 @@ import type { EventFormValues } from '@/lib/events/event-form';
 import { InvalidSeriesError, type SeriesRule } from '@/lib/events/series-dates';
 import { submitEventForm } from '@/lib/events/save-event';
 import type { SessionUser } from '@/lib/session';
+import { insertAreas } from '@/lib/areas/service';
 import {
   assertCanPublishSeries, assertSeriesPublishable, cancelRestChoice, listVisibleSeriesDates, NotAuthorizedError, seriesPublishChoice, upcomingEditChoice,
 } from './authorization';
@@ -36,7 +37,7 @@ describe('createEventSeries', () => {
     await db.insert(schema.user).values([
       { id: 'u1', email: 'u1@example.org' }, { id: 'blocked', email: 'blocked@example.org', canCreateEvents: false },
     ]);
-    await db.insert(schema.area).values({ id: 'a1', name: 'Kitchen' });
+    await insertAreas(db, [{ id: 'a1', name: 'Kitchen' }]);
   });
 
   async function counts() {
@@ -142,7 +143,7 @@ describe('publishing and listing a series', () => {
       { id: 'u1', email: 'u1@example.org' }, { id: 'u2', email: 'u2@example.org' },
       { id: 'stranger', email: 'stranger@example.org' }, { id: 'admin', email: 'admin@example.org' },
     ]);
-    await db.insert(schema.area).values({ id: 'a1', name: 'Kitchen' });
+    await insertAreas(db, [{ id: 'a1', name: 'Kitchen' }]);
   });
 
   async function series(count: number) {

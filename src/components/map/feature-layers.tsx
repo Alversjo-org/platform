@@ -15,6 +15,7 @@ function style(kind: FeatureKind, color?: string): PathOptions {
   if (FEATURE_KINDS[kind].shape === 'point') return {};
   const c = color ?? FEATURE_KINDS[kind].color;
   switch (kind) {
+    case 'area': return { color: c, weight: 1.5, fillColor: c, fillOpacity: 0.15 };
     case 'property': return { color: c, weight: 2, fill: false };
     case 'nature-reserve': return { color: c, weight: 2, dashArray: '6 4', fillOpacity: 0.05 };
     case 'water-protection': return { color: c, weight: 1, dashArray: '4 4', fillOpacity: 0.08 };

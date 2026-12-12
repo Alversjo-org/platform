@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, customType, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex } from 'drizzle-orm/pg-core';
+import { boolean, check, customType, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex } from 'drizzle-orm/pg-core';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { SeriesRule } from '@/lib/events/series-dates';
 import type { FeatureKind } from '@/lib/map/feature-kinds';
@@ -210,30 +210,31 @@ export const eventDetails = pgTable('event_details', {
   onlineUrl: text('online_url'),
 });
 
-export const area = pgTable('area', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  description: text('description').notNull().default(''),
-  capacity: integer('capacity'), // advisory only
-  bookable: boolean('bookable').notNull().default(true),
-  // Outline on the map: GeoJSON Polygon/MultiPolygon in WGS84 ([lon, lat]). Null = not on the map.
-  geometry: jsonb('geometry').$type<AreaGeometry>(),
-});
-
-// Things on the map that aren't bookable areas: places (water, toilets, barns), borders, paths,
-// sound zones, … Kinds, their layer and shape family are defined in src/lib/map/feature-kinds.ts.
+// Everything drawn on the map: areas, places (water, toilets, barns), borders, paths, sound zones, …
+// Kinds, their layer and shape family are defined in src/lib/map/feature-kinds.ts.
 export const mapFeature = pgTable('map_feature', {
   id: text('id').primaryKey(),
   kind: text('kind').$type<FeatureKind>().notNull(),
   name: text('name').notNull().default(''),
   description: text('description').notNull().default(''),
-  // GeoJSON geometry in WGS84 ([lon, lat]).
-  geometry: jsonb('geometry').$type<FeatureGeometry>().notNull(),
+  // GeoJSON geometry in WGS84 ([lon, lat]). Only an area may have none (bookable, not on the map yet).
+  geometry: jsonb('geometry').$type<FeatureGeometry>(),
   // Kind-specific extras, e.g. a sound zone's class and colour.
   properties: jsonb('properties').$type<Record<string, string | number | boolean>>().notNull().default({}),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
   updatedByUserId: text('updated_by_user_id').references(() => user.id, { onDelete: 'set null' }),
-}, (t) => [index('map_feature_kind_idx').on(t.kind)]);
+}, (t) => [
+  index('map_feature_kind_idx').on(t.kind),
+  check('map_feature_geometry_required', sql`${t.geometry} is not null or ${t.kind} = 'area'`),
+]);
+
+// The booking side of a map feature of kind 'area' (same id). Name, description and outline live
+// on the map feature; see src/lib/areas/service.ts for the joined view.
+export const area = pgTable('area', {
+  id: text('id').primaryKey().references(() => mapFeature.id, { onDelete: 'cascade' }),
+  capacity: integer('capacity'), // advisory only
+  bookable: boolean('bookable').notNull().default(true),
+});
 
 export const eventArea = pgTable('event_area', {
   id: text('id').primaryKey(),
@@ -724,7 +725,15 @@ export type Project = typeof project.$inferSelect;
 export type EventSeries = typeof eventSeries.$inferSelect;
 export type ProjectMember = typeof projectMember.$inferSelect;
 export type EventDetails = typeof eventDetails.$inferSelect;
-export type Area = typeof area.$inferSelect;
+/** An area as the app sees it: its map feature joined with its booking fields. */
+export type Area = {
+  id: string;
+  name: string;
+  description: string;
+  capacity: number | null;
+  bookable: boolean;
+  geometry: AreaGeometry | null;
+};
 export type MapFeature = typeof mapFeature.$inferSelect;
 export type EventArea = typeof eventArea.$inferSelect;
 export type EventSignup = typeof eventSignup.$inferSelect;

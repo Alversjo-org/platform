@@ -8,7 +8,7 @@ import BaseMap from './base-map';
 import { ShapeEditorTools, type GeometryReader, type ShapeToolsApi } from './shape-editor-tools';
 
 /** What mappers work by (screen 17); the edited feature's own layer is added to these. */
-const WORK_LAYERS: MapLayerId[] = ['borders', 'buildings', 'places'];
+const WORK_LAYERS: MapLayerId[] = ['areas', 'borders', 'buildings', 'places'];
 
 /**
  * The map features map (screen 17). Browsing, every feature is shown and clickable (popups with

@@ -232,6 +232,13 @@
       "when": 1796908605692,
       "tag": "0032_wiki_import_source",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797083215627,
+      "tag": "0033_unify_map_areas",
+      "breakpoints": true
     }
   ]
 }

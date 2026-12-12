@@ -46,7 +46,7 @@ export function desktopNavItems(user: SessionUser, paid: boolean, feedbackCount 
     staff: [
       ...(platform ? [{ href: '/boxes', label: 'Boxes' }, { href: '/feedback', label: 'Feedback board', count: feedbackCount }] : []),
       ...(isMemberAdmin(user) ? [{ href: '/members', label: 'Members' }] : []),
-      ...(hasAnyRole(user, ['admin', 'mapper']) ? [{ href: '/areas', label: 'Areas' }] : []),
+      ...(hasAnyRole(user, ['admin', 'mapper']) ? [{ href: '/map/features', label: 'Edit map' }] : []),
       ...(hasAnyRole(user, ['admin', 'role-admin']) ? [{ href: '/roles', label: 'Roles' }] : []),
     ],
   };

@@ -1,14 +1,14 @@
 import { getDb } from '@/db';
 import { FEATURE_KINDS } from '@/lib/map/feature-kinds';
-import { listMapFeatures, toMapFeatureData } from '@/lib/map/features';
+import { listMapFeatures, toMapFeatureData, withoutAreas } from '@/lib/map/features';
 import { getSessionUser, isPaidMember } from '@/lib/session';
 
-/** Every map feature (places, borders, paths, zones) as a GeoJSON FeatureCollection. Members only. */
+/** Every map feature but areas (places, borders, paths, zones) as GeoJSON; areas are in /map/areas.geojson. Members only. */
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return new Response('Log in to download map data.', { status: 401 });
   if (!(await isPaidMember(user))) return new Response('Map data is for paying members.', { status: 403 });
-  const features = toMapFeatureData(await listMapFeatures(await getDb()));
+  const features = withoutAreas(toMapFeatureData(await listMapFeatures(await getDb())));
   const fc = {
     type: 'FeatureCollection',
     features: features.map((f) => ({
