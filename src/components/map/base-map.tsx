@@ -42,7 +42,7 @@ export default function BaseMap({ children, className, editable = false, feature
   /** Map features (places, borders, …) shown as overlays. */
   features?: MapFeatureData[];
   featureOptions?: { editable?: boolean; interactive?: boolean };
-  /** Lets leaflet-geoman (in opt-in mode, see area-shape-editor-leaflet) attach its tools to this map. */
+  /** Lets leaflet-geoman (in opt-in mode, see shape-editor-tools) attach its tools to this map. */
   editable?: boolean;
   layers?: MapLayersState;
   mapRef?: Ref<LeafletMap>;

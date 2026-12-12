@@ -2,8 +2,8 @@ import { AppShell } from '@/components/app-shell';
 import { MapView } from '@/components/map/map-view';
 import { getDb } from '@/db';
 import { listUpcomingAreaBookings } from '@/lib/areas/booking-service';
-import { listMappedAreas } from '@/lib/map/area-geometry';
-import { listMapFeatures, toMapFeatureData } from '@/lib/map/features';
+import { listMappedAreas } from '@/lib/areas/service';
+import { listMapFeatures, toMapFeatureData, withoutAreas } from '@/lib/map/features';
 import { buildMapAreaData } from '@/lib/map/view-model';
 import { parseMapLayers, parseMapView } from '@/lib/map/view-params';
 import { listPinnedTasks, toTaskPins } from '@/lib/tasks/map-pins';
@@ -24,7 +24,8 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
     listPinnedTasks(db),
   ]);
   const areas = buildMapAreaData(mapped, bookings);
-  const featureData = toMapFeatureData(features);
+  // Areas are drawn from `areas` (with their bookings), not as plain features.
+  const featureData = withoutAreas(toMapFeatureData(features));
   return (
     <AppShell user={user} theme="dark">
       <h1 className="sr-only">Map</h1>

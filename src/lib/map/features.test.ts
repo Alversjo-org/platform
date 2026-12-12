@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
 import { FEATURE_KINDS, isFeatureKind } from './feature-kinds';
-import { createMapFeature, deleteMapFeature, getMapFeature, listMapFeatures, MapFeatureNotFoundError, updateMapFeature } from './features';
+import { getArea } from '@/lib/areas/service';
+import { AreaHasBookingsError, createMapFeature, deleteMapFeature, getMapFeature, listEditorFeatures, listMapFeatures, MapFeatureNotFoundError, toMapFeatureData, updateMapFeature, withoutAreas } from './features';
 import { InvalidGeometryError } from './geometry';
 
 const point = (lon: number, lat: number) => ({ type: 'Point' as const, coordinates: [lon, lat] });
@@ -17,7 +18,7 @@ describe('initial map features (migration 0013)', () => {
       expect(isFeatureKind(r.kind)).toBe(true);
       const shape = FEATURE_KINDS[r.kind].shape;
       const types = { point: ['Point'], line: ['LineString', 'MultiLineString'], polygon: ['Polygon', 'MultiPolygon'] }[shape];
-      expect(types).toContain(r.geometry.type);
+      expect(types).toContain(r.geometry?.type);
     }
   });
 
@@ -62,5 +63,65 @@ describe('map feature editing', () => {
   it('throws for unknown ids', async () => {
     await expect(updateMapFeature(db, 'nope', { kind: 'toilet', name: '', description: '', geometry: point(14.92, 57.62) }, 'u1')).rejects.toThrow(MapFeatureNotFoundError);
     await expect(deleteMapFeature(db, 'nope')).rejects.toThrow(MapFeatureNotFoundError);
+  });
+});
+
+describe('areas in the map editor', () => {
+  let db: Db;
+  const square = { type: 'Polygon' as const, coordinates: [[[14.925, 57.621], [14.926, 57.621], [14.926, 57.622], [14.925, 57.621]]] };
+  beforeEach(async () => {
+    db = await createDb('pglite://memory');
+    await db.insert(schema.user).values({ id: 'u1', email: 'mapper@example.org' });
+  });
+
+  it('creates an area with its booking fields, and updates both', async () => {
+    const created = await createMapFeature(db, { kind: 'area', name: 'Meadow', description: 'Flat', geometry: square, area: { capacity: 40, bookable: true } }, 'u1');
+    expect(await getArea(db, created.id)).toMatchObject({ name: 'Meadow', description: 'Flat', capacity: 40, bookable: true, geometry: square });
+    await updateMapFeature(db, created.id, { kind: 'area', name: 'Big meadow', description: '', geometry: square, area: { capacity: null, bookable: false } }, 'u1');
+    expect(await getArea(db, created.id)).toMatchObject({ name: 'Big meadow', capacity: null, bookable: false });
+  });
+
+  it('lets only an area go without a shape; it stays bookable but is not drawn', async () => {
+    const area = await createMapFeature(db, { kind: 'area', name: 'Kitchen', description: '', geometry: null }, 'u1');
+    expect(await getArea(db, area.id)).toMatchObject({ geometry: null, bookable: true });
+    await expect(createMapFeature(db, { kind: 'lake', name: '', description: '', geometry: null }, 'u1')).rejects.toThrow(InvalidGeometryError);
+    // The database refuses it too.
+    await expect(db.insert(schema.mapFeature).values({ id: 'x', kind: 'lake', geometry: null })).rejects.toThrow();
+
+    const rows = await listMapFeatures(db);
+    expect(toMapFeatureData(rows).map((f) => f.id)).not.toContain(area.id);
+    expect((await listEditorFeatures(db)).find((f) => f.id === area.id)).toMatchObject({ geometry: null, area: { capacity: null, bookable: true } });
+  });
+
+  it('needs a name, a whole-number capacity and a polygon for an area', async () => {
+    await expect(createMapFeature(db, { kind: 'area', name: ' ', description: '', geometry: square }, 'u1')).rejects.toThrow(InvalidGeometryError);
+    await expect(createMapFeature(db, { kind: 'area', name: 'A', description: '', geometry: square, area: { capacity: 2.5, bookable: true } }, 'u1')).rejects.toThrow(InvalidGeometryError);
+    await expect(createMapFeature(db, { kind: 'area', name: 'A', description: '', geometry: point(14.92, 57.62) }, 'u1')).rejects.toThrow(InvalidGeometryError);
+  });
+
+  it('never turns an area into another kind or another kind into an area', async () => {
+    const area = await createMapFeature(db, { kind: 'area', name: 'Meadow', description: '', geometry: square }, 'u1');
+    await expect(updateMapFeature(db, area.id, { kind: 'building', name: 'Meadow', description: '', geometry: square }, 'u1')).rejects.toThrow(InvalidGeometryError);
+    const building = await createMapFeature(db, { kind: 'building', name: 'Shed', description: '', geometry: square }, 'u1');
+    await expect(updateMapFeature(db, building.id, { kind: 'area', name: 'Shed', description: '', geometry: square }, 'u1')).rejects.toThrow(InvalidGeometryError);
+  });
+
+  it('deletes an unbooked area with its booking fields, but refuses a booked one', async () => {
+    const free = await createMapFeature(db, { kind: 'area', name: 'Free', description: '', geometry: square }, 'u1');
+    await deleteMapFeature(db, free.id);
+    expect(await db.select().from(schema.area)).toEqual([]);
+
+    const booked = await createMapFeature(db, { kind: 'area', name: 'Booked', description: '', geometry: square }, 'u1');
+    await db.insert(schema.project).values({ id: 'p1', slug: 'p1', title: 'Party', kind: 'event', ownerUserId: 'u1' });
+    await db.insert(schema.eventArea).values({ id: 'b1', eventProjectId: 'p1', areaId: booked.id, from: new Date('2026-06-01T10:00Z'), to: new Date('2026-06-01T12:00Z') });
+    await expect(deleteMapFeature(db, booked.id)).rejects.toThrow(AreaHasBookingsError);
+    expect(await getArea(db, booked.id)).not.toBeNull();
+  });
+
+  it('withoutAreas leaves the member map its plain features', async () => {
+    await createMapFeature(db, { kind: 'area', name: 'Meadow', description: '', geometry: square }, 'u1');
+    const data = toMapFeatureData(await listMapFeatures(db));
+    expect(data.some((f) => f.kind === 'area')).toBe(true);
+    expect(withoutAreas(data).some((f) => f.kind === 'area')).toBe(false);
   });
 });

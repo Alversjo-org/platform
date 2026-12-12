@@ -1,5 +1,5 @@
 import { getDb } from '@/db';
-import { listMappedAreas } from '@/lib/map/area-geometry';
+import { listMappedAreas } from '@/lib/areas/service';
 import { areasToFeatureCollection } from '@/lib/map/geojson';
 import { getSessionUser, isPaidMember } from '@/lib/session';
 

@@ -1,10 +1,13 @@
 /**
- * What can be put on the map besides areas. Each kind belongs to one layer in the map's layer
+ * What can be put on the map, areas included. Each kind belongs to one layer in the map's layer
  * switcher and has one shape family. Safe to import from client code.
  */
 export type ShapeFamily = 'point' | 'line' | 'polygon';
 
 export const MAP_LAYERS = [
+  // The member map draws areas itself (booking colours, labels) behind its own Areas toggle;
+  // this entry is for the editor's list and map.
+  { id: 'areas', label: 'Areas', defaultOn: false },
   { id: 'borders', label: 'Property border', defaultOn: false },
   { id: 'places', label: 'Places (barns, water, toilets)', defaultOn: false },
   { id: 'buildings', label: 'Buildings', defaultOn: false },
@@ -19,9 +22,14 @@ export const MAP_LAYERS = [
 ] as const;
 export type MapLayerId = (typeof MAP_LAYERS)[number]['id'];
 
+/** The member map's Layers panel and `?layers=`: areas there are their own toggle, not a feature layer. */
+export const MEMBER_MAP_LAYERS = MAP_LAYERS.filter((l) => l.id !== 'areas');
+
 type KindInfo = { label: string; layer: MapLayerId; shape: ShapeFamily; color: string };
 
 export const FEATURE_KINDS = {
+  // Bookable for events; capacity and bookable live in the `area` table (same id).
+  area: { label: 'Area', layer: 'areas', shape: 'polygon', color: '#f2a37a' },
   venue: { label: 'Building / venue', layer: 'places', shape: 'point', color: '#f97316' },
   water: { label: 'Drinking water', layer: 'places', shape: 'point', color: '#0ea5e9' },
   toilet: { label: 'Toilet', layer: 'places', shape: 'point', color: '#a855f7' },
@@ -43,7 +51,13 @@ export function isFeatureKind(k: unknown): k is FeatureKind {
   return typeof k === 'string' && Object.hasOwn(FEATURE_KINDS, k);
 }
 
-/** Kinds a feature can be switched to without redrawing it (same shape family). */
-export function kindsForShape(shape: ShapeFamily): FeatureKind[] {
-  return (Object.keys(FEATURE_KINDS) as FeatureKind[]).filter((k) => FEATURE_KINDS[k].shape === shape);
+/**
+ * Kinds a feature can be given in the editor: the same shape family, so it needn't be redrawn.
+ * An area has bookings, so it can't become something else, nor something else become an area;
+ * only a new shape can be either.
+ */
+export function kindsForShape(shape: ShapeFamily, current?: FeatureKind): FeatureKind[] {
+  if (current === 'area') return ['area'];
+  return (Object.keys(FEATURE_KINDS) as FeatureKind[])
+    .filter((k) => FEATURE_KINDS[k].shape === shape && (current === undefined || k !== 'area'));
 }

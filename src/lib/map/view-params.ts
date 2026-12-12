@@ -1,4 +1,4 @@
-import { MAP_LAYERS, type MapLayerId } from './feature-kinds';
+import { MEMBER_MAP_LAYERS, type MapLayerId } from './feature-kinds';
 import { isInsideSite } from './geometry';
 
 export type MapViewParams = { lat: number; lon: number; zoom: number };
@@ -21,7 +21,7 @@ export function parseMapView(sp: { lat?: string | string[]; lon?: string | strin
   return { lat, lon, zoom: Math.min(22, Math.max(1, z ?? DEFAULT_ZOOM)) };
 }
 
-const LAYER_IDS = new Set<string>(MAP_LAYERS.map((l) => l.id));
+const LAYER_IDS = new Set<string>(MEMBER_MAP_LAYERS.map((l) => l.id));
 
 /** `/map?layers=tasks,paths`: the known layer ids, in order and once each; unknown ids are ignored. */
 export function parseMapLayers(v: string | string[] | undefined): MapLayerId[] {

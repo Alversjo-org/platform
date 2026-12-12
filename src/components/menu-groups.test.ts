@@ -41,6 +41,6 @@ describe('menuGroups', () => {
 
   it('keeps Run the land to the roles that use it', () => {
     expect(group(menuGroups(as(), true, 0), 'Run the land')).toBeUndefined();
-    expect(group(menuGroups(as('admin'), true, 0), 'Run the land')?.rows.map((r) => r.label)).toEqual(['Members', 'Areas', 'Roles']);
+    expect(group(menuGroups(as('admin'), true, 0), 'Run the land')?.rows.map((r) => r.label)).toEqual(['Members', 'Edit map', 'Roles']);
   });
 });

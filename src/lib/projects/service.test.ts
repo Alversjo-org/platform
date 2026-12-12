@@ -3,6 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
 import { createProjectGroup } from '@/lib/project-groups/service';
 import type { EventFormValues } from '@/lib/events/event-form';
+import { insertAreas } from '@/lib/areas/service';
 import {
   createEvent, createEventWithDetails, duplicateEvent, EventCreationBlockedError, getProjectBySlug, IncompleteEventError, InvalidTransitionError,
   listDraftEventsForUser, listHiddenEventsForManager, setProjectGroup, transitionStatus,
@@ -11,7 +12,7 @@ import {
 async function draftEventWithDetailsAndArea(db: Db) {
   const p = await createEvent(db, { title: 'Ready event', summary: '', ownerUserId: 'u1' });
   await db.insert(schema.eventDetails).values({ projectId: p.id, startsAt: new Date(), endsAt: new Date(), hasCapacityLimit: false });
-  await db.insert(schema.area).values({ id: 'a1', name: 'Kitchen' });
+  await insertAreas(db, [{ id: 'a1', name: 'Kitchen' }]);
   await db.insert(schema.eventArea).values({ id: 'ea1', eventProjectId: p.id, areaId: 'a1', from: new Date(), to: new Date() });
   return p;
 }
@@ -64,7 +65,7 @@ describe('createEventWithDetails', () => {
     await db.insert(schema.user).values([
       { id: 'u1', email: 'u1@example.org' }, { id: 'blocked', email: 'blocked@example.org', canCreateEvents: false },
     ]);
-    await db.insert(schema.area).values({ id: 'a1', name: 'Kitchen' });
+    await insertAreas(db, [{ id: 'a1', name: 'Kitchen' }]);
   });
 
   function values(overrides: Partial<EventFormValues> = {}): EventFormValues {

@@ -19,7 +19,7 @@ describe('desktopNavItems', () => {
   it('puts everyday pages at the left and role tools at the right', () => {
     const { main, staff } = desktopNavItems(as('admin'), true, 4);
     expect(main.map((i) => i.label)).toEqual(['Events', 'Map', 'Tasks', 'Wishlist', 'Manual', 'Outlays', 'Budget']);
-    expect(staff.map((i) => i.label)).toEqual(['Boxes', 'Feedback board', 'Members', 'Areas', 'Roles']);
+    expect(staff.map((i) => i.label)).toEqual(['Boxes', 'Feedback board', 'Members', 'Edit map', 'Roles']);
   });
 
   it('gives a paid member without roles no tools, and an unpaid one only the Manual', () => {

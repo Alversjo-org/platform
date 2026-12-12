@@ -34,9 +34,9 @@ export async function calendarUserForToken(db: Db, token: string | null): Promis
 export async function areaNamesByEvent(db: Db, eventIds: string[]): Promise<Map<string, string>> {
   if (eventIds.length === 0) return new Map();
   // Booking order, like the event page shows them.
-  const rows = await db.select({ eventId: schema.eventArea.eventProjectId, name: schema.area.name })
+  const rows = await db.select({ eventId: schema.eventArea.eventProjectId, name: schema.mapFeature.name })
     .from(schema.eventArea)
-    .innerJoin(schema.area, eq(schema.area.id, schema.eventArea.areaId))
+    .innerJoin(schema.mapFeature, eq(schema.mapFeature.id, schema.eventArea.areaId))
     .where(inArray(schema.eventArea.eventProjectId, eventIds))
     .orderBy(asc(schema.eventArea.from));
   const names = new Map<string, string[]>();

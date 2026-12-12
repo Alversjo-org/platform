@@ -25,7 +25,7 @@ export function menuGroups(user: SessionUser, paid: boolean, feedbackCount: numb
     ] },
     { title: 'Run the land', rows: [
       ...(isMemberAdmin(user) ? [{ href: '/members', label: 'Members', hint: 'Who is a member' }] : []),
-      ...(hasAnyRole(user, ['admin', 'mapper']) ? [{ href: '/areas', label: 'Areas', hint: 'Draw them on the map' }] : []),
+      ...(hasAnyRole(user, ['admin', 'mapper']) ? [{ href: '/map/features', label: 'Edit map', hint: 'Areas, places, borders, paths' }] : []),
       ...(hasAnyRole(user, ['admin', 'role-admin']) ? [{ href: '/roles', label: 'Roles', hint: 'Who can do what' }] : []),
     ] },
     { title: 'Money', rows: treasurer ? [

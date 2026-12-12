@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { cn } from 'cn';
 import { DRONE_2026, SITE_ZOOM } from '@/lib/map/constants';
-import { FEATURE_KINDS, MAP_LAYERS, type MapLayerId } from '@/lib/map/feature-kinds';
+import { FEATURE_KINDS, MAP_LAYERS, MEMBER_MAP_LAYERS, type MapLayerId } from '@/lib/map/feature-kinds';
 import type { MapFeatureData } from '@/lib/map/features';
 import type { MapViewParams } from '@/lib/map/view-params';
 import type { MapAreaData } from '@/lib/map/view-model';
@@ -59,7 +59,7 @@ export function MapView({ areas, features, canEditFeatures, canEditOutlines, ini
   const [background, setBackground] = useState<'drone' | 'street'>('drone');
   const [oldMap, setOldMap] = useState(false);
   const [areasOn, setAreasOn] = useState(true);
-  const [on, setOn] = useState<MapLayerId[]>(() => MAP_LAYERS.filter((l) => l.defaultOn || initialLayers.includes(l.id)).map((l) => l.id));
+  const [on, setOn] = useState<MapLayerId[]>(() => MEMBER_MAP_LAYERS.filter((l) => l.defaultOn || initialLayers.includes(l.id)).map((l) => l.id));
   const [zoom, setZoom] = useState(SITE_ZOOM);
   const [map, setMap] = useState<LeafletMap | null>(null);
 
@@ -167,7 +167,7 @@ export function MapView({ areas, features, canEditFeatures, canEditOutlines, ini
           )}
           {canEditOutlines && (
             <div className="flex items-center pt-1">
-              <Link href={`/areas/${selected.id}/shape`} className="text-[15px] font-semibold underline underline-offset-4">Edit outline</Link>
+              <Link href={`/map/features/${encodeURIComponent(selected.id)}`} className="text-[15px] font-semibold underline underline-offset-4">Edit area</Link>
               <div className="flex-1" />
               <span className="text-xs text-white/60">Mappers</span>
             </div>
@@ -209,7 +209,7 @@ export function MapView({ areas, features, canEditFeatures, canEditOutlines, ini
                   <ul className="mt-1 flex flex-col">
                     <LayerRow label="Old property map" color="#c9b48a" checked={oldMap} onChange={setOldMap} divider />
                     <LayerRow label="Areas" color="#f2a37a" count={areas.length} checked={areasOn} onChange={setAreasOn} />
-                    {MAP_LAYERS.map((l) => (
+                    {MEMBER_MAP_LAYERS.map((l) => (
                       <LayerRow key={l.id} label={LAYER_LABEL[l.id] ?? l.label} color={LAYER_COLOR[l.id]} count={counts[l.id]} dashed={l.id === 'borders'}
                         checked={on.includes(l.id)} onChange={(v) => toggle(l.id, v)} />
                     ))}
@@ -232,7 +232,7 @@ export function MapView({ areas, features, canEditFeatures, canEditOutlines, ini
             <div className="flex items-center gap-3 border-t border-white/15 pt-3 text-sm">
               <span className="text-white/75">GeoJSON: <a href="/map/areas.geojson" className="underline">areas</a> · <a href="/map/features.geojson" className="underline">features</a></span>
               <div className="flex-1" />
-              {canEditFeatures && <Link href="/map/features" className="font-semibold text-sun">Edit map features →</Link>}
+              {canEditFeatures && <Link href="/map/features" className="font-semibold text-sun">Edit map →</Link>}
             </div>
           </aside>
         </>

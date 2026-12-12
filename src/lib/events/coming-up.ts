@@ -22,9 +22,9 @@ export async function summarizeEvents(db: Db, events: EventCore[]): Promise<Even
   if (events.length === 0) return [];
   const ids = events.map((e) => e.id);
   const areaRows = await db
-    .select({ eventId: schema.eventArea.eventProjectId, name: schema.area.name })
+    .select({ eventId: schema.eventArea.eventProjectId, name: schema.mapFeature.name })
     .from(schema.eventArea)
-    .innerJoin(schema.area, eq(schema.area.id, schema.eventArea.areaId))
+    .innerJoin(schema.mapFeature, eq(schema.mapFeature.id, schema.eventArea.areaId))
     .where(inArray(schema.eventArea.eventProjectId, ids))
     .orderBy(asc(schema.eventArea.from));
   const signupRows = await db
