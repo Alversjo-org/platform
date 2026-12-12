@@ -1,3 +1,4 @@
+import { Panel } from '@/components/panel';
 import { AppShell } from '@/components/app-shell';
 import { PageTreeNav } from '@/components/wiki/page-tree-nav';
 import { getDb } from '@/db';
@@ -14,8 +15,8 @@ export default async function WikiLayout({ children }: { children: React.ReactNo
   return (
     <AppShell user={user}>
       <div className="grid gap-6 md:grid-cols-[14rem_1fr]">
-        <aside><PageTreeNav tree={tree} canEdit={canEdit} /></aside>
-        <div className="min-w-0">{children}</div>
+        <aside><Panel className="p-4 md:p-4"><PageTreeNav tree={tree} canEdit={canEdit} /></Panel></aside>
+        <Panel className="min-w-0">{children}</Panel>
       </div>
     </AppShell>
   );

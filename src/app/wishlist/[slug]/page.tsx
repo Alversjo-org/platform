@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { Panel } from '@/components/panel';
 import { AppShell } from '@/components/app-shell';
 import { getDb } from '@/db';
 import { getProjectBySlug } from '@/lib/projects/service';
@@ -15,10 +16,13 @@ export default async function WishlistItemPage({ params }: { params: Promise<{ s
   return (
     <AppShell user={user}>
       <Link href="/wishlist" className="text-sm text-muted-foreground hover:text-foreground">← Wishlist</Link>
-      <h1 className="mt-2 text-xl font-semibold">{project.title}</h1>
+      <h1 className="mt-2 font-serif text-[36px] leading-tight font-bold md:text-[52px]">{project.title}</h1>
+      <Panel className="mt-4">
       {project.status === 'closed' && <p className="text-sm text-muted-foreground">Fulfilled</p>}
       {project.summary && <p className="mt-2">{project.summary}</p>}
       {project.body && <p className="mt-4 whitespace-pre-wrap">{project.body}</p>}
+      {!project.summary && !project.body && project.status !== 'closed' && <p className="text-sm text-muted-foreground">No details yet.</p>}
+      </Panel>
     </AppShell>
   );
 }

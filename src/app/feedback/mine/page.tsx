@@ -1,3 +1,4 @@
+import { Panel } from '@/components/panel';
 import { AppShell } from '@/components/app-shell';
 import { ConfirmSubmit } from '@/components/events/confirm-submit';
 import { UnplacedFeedback } from '@/components/feedback/unplaced-feedback';
@@ -34,7 +35,8 @@ export default async function MyFeedbackPage({ searchParams }: { searchParams: P
   const items = await listMyFeedback(await getDb(), user.id);
   return (
     <AppShell user={user}>
-      <h1 className="mb-4 text-xl font-semibold">My feedback</h1>
+      <h1 className="mb-4 font-serif text-[36px] leading-tight font-bold md:text-[52px]">My feedback</h1>
+      <Panel>
       {typeof error === 'string' && error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
       {items.length === 0 && (
         <p className="text-sm text-muted-foreground">Nothing yet. Use Feedback in the menu to tell us what’s wrong or what you’d like.</p>
@@ -43,6 +45,7 @@ export default async function MyFeedbackPage({ searchParams }: { searchParams: P
       <ul className="space-y-3">
         {items.map((item) => <MyFeedbackCard key={item.id} item={item} />)}
       </ul>
+      </Panel>
     </AppShell>
   );
 }
