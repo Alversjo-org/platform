@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Panel } from '@/components/panel';
 import { AppShell } from '@/components/app-shell';
 import { ConfirmSubmit } from '@/components/events/confirm-submit';
 import { Button } from '@/components/ui/button';
@@ -18,9 +19,10 @@ export default async function WishlistPage() {
   return (
     <AppShell user={user}>
       <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Wishlist</h1>
+        <h1 className="font-serif text-[36px] leading-tight font-bold md:text-[52px]">Wishlist</h1>
         <Button nativeButton={false} render={<Link href="/wishlist/new" />}>Add item</Button>
       </div>
+      <Panel>
       <p className="mb-4 text-sm text-muted-foreground">Things to get for the land. For problems or ideas about this app, use Feedback in the menu.</p>
       {items.length === 0 && <p className="text-sm text-muted-foreground">Nothing on the wishlist.</p>}
       <ul className="space-y-3">
@@ -59,6 +61,7 @@ export default async function WishlistPage() {
           </ul>
         </details>
       )}
+      </Panel>
     </AppShell>
   );
 }

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { getDb } from '@/db';
+import { Panel } from '@/components/panel';
 import { AppShell } from '@/components/app-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -36,8 +37,9 @@ export default async function BoxesPage() {
         {hasAnyRole(user, ['admin']) && <Button nativeButton={false} render={<Link href="/boxes/new" />}>New box</Button>}
       </div>
       {boxes.length === 0 ? (
-        <p className="text-muted-foreground">No boxes shared with you yet.</p>
+        <Panel><p className="text-muted-foreground">No boxes shared with you yet.</p></Panel>
       ) : (
+        <Panel>
         <Table>
           <TableHeader>
             <TableRow><TableHead>Name</TableHead><TableHead>Profile</TableHead><TableHead>Status</TableHead><TableHead /></TableRow>
@@ -56,6 +58,7 @@ export default async function BoxesPage() {
             })}
           </TableBody>
         </Table>
+        </Panel>
       )}
     </AppShell>
   );

@@ -1,5 +1,6 @@
 import { inArray } from 'drizzle-orm';
 import Link from 'next/link';
+import { Panel } from '@/components/panel';
 import { AppShell } from '@/components/app-shell';
 import { FeedbackCardBody } from '@/components/feedback/board/feedback-card-body';
 import { FeedbackCardPanel, type MergedReport } from '@/components/feedback/board/feedback-card-panel';
@@ -66,8 +67,9 @@ export default async function FeedbackBoardPage({ searchParams }: { searchParams
   return (
     <AppShell user={user}>
       <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Feedback</h1>
+        <h1 className="font-serif text-[36px] leading-tight font-bold md:text-[52px]">Feedback</h1>
       </div>
+      <Panel>
       {!canWrite && (
         <p className="-mt-2 mb-4 text-sm text-muted-foreground">You&apos;ll be asked to show your name the first time you change something here.</p>
       )}
@@ -100,6 +102,7 @@ export default async function FeedbackBoardPage({ searchParams }: { searchParams
           ))}
         </ul>
       </details>
+      </Panel>
 
       {cardId && (
         <FeedbackCardPanel

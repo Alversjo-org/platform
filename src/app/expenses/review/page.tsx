@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Panel } from '@/components/panel';
 import { AppShell } from '@/components/app-shell';
 import { ExpenseStatusBadge } from '@/components/expenses/status-badge';
 import { Button } from '@/components/ui/button';
@@ -45,10 +46,12 @@ export default async function ReviewExpensesPage() {
           <Button nativeButton={false} render={<Link href="/expenses/payments" />}>Payments</Button>
         </div>
       </div>
+      <Panel>
       <h2 className="mb-2 font-medium">Waiting for approval ({submitted.length})</h2>
       <List items={submitted} empty="Nothing to approve." />
       <h2 className="mt-6 mb-2 font-medium">Approved but not (fully) booked in Fortnox ({needsBooking.length})</h2>
       <List items={needsBooking} empty="Everything approved is booked." />
+      </Panel>
     </AppShell>
   );
 }

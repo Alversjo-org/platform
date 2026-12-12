@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Panel } from '@/components/panel';
 import { AppShell } from '@/components/app-shell';
 import { ExpenseStatusBadge } from '@/components/expenses/status-badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -19,7 +20,7 @@ export default async function ExpensesPage() {
     return (
       <AppShell user={user} className="md:px-20">
         <h1 className="mb-4 font-serif text-[36px] leading-tight font-bold md:text-[52px]">Outlays</h1>
-        <p className="text-muted-foreground">This functionality is work in progress.</p>
+        <Panel><p className="text-muted-foreground">This functionality is work in progress.</p></Panel>
       </AppShell>
     );
   }
@@ -35,6 +36,7 @@ export default async function ExpensesPage() {
           <Button nativeButton={false} render={<Link href="/expenses/new" />}>New outlay</Button>
         </div>
       </div>
+      <Panel>
       <p className="mb-4 text-sm text-muted-foreground">
         Paid for something for Alversjö yourself (utlägg)? Send in the receipt here; once the treasurer approves it, it’s paid back to your bank account.
       </p>
@@ -60,6 +62,7 @@ export default async function ExpensesPage() {
           </TableBody>
         </Table>
       )}
+      </Panel>
     </AppShell>
   );
 }

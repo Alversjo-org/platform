@@ -35,8 +35,11 @@ function confirmLabels(node: unknown): string[] {
   if (!node || typeof node !== 'object' || !('props' in node)) return [];
   const el = node as { type: unknown; props: { children?: ReactNode; label?: string } };
   if (el.type === ConfirmSubmit) return [el.props.label ?? ''];
-  const own = typeof el.type === 'function' ? confirmLabels((el.type as (p: unknown) => unknown)(el.props)) : [];
-  return [...own, ...confirmLabels(el.props.children)];
+  // A component that renders something already contains its children; one mocked to render
+  // nothing (AppShell) is looked through.
+  const rendered = typeof el.type === 'function' ? (el.type as (p: unknown) => unknown)(el.props) : undefined;
+  if (rendered) return confirmLabels(rendered);
+  return confirmLabels(el.props.children);
 }
 
 const item = (over: Record<string, unknown>) => ({

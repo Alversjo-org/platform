@@ -1,4 +1,5 @@
 import { CardPanel } from '@/components/tasks/card-panel';
+import { Panel } from '@/components/panel';
 import { AppShell } from '@/components/app-shell';
 import { FilterBar } from '@/components/tasks/filter-bar';
 import { KanbanView } from '@/components/tasks/kanban-view';
@@ -72,9 +73,10 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   return (
     <AppShell user={user}>
       <div className="mb-4 flex flex-wrap items-center justify-between">
-        <h1 className="text-xl font-semibold">Tasks</h1>
+        <h1 className="font-serif text-[36px] leading-tight font-bold md:text-[52px]">Tasks</h1>
         <NewTaskButton back={closeHref} />
       </div>
+      <Panel>
       {!canWrite && filters.view !== 'kanban' && (
         <p className="-mt-2 mb-4 text-sm text-muted-foreground">You&apos;ll be asked to show your name the first time you change something here.</p>
       )}
@@ -130,6 +132,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           )}
         </section>
       )}
+      </Panel>
       {cardId && <CardPanel pointFeatures={pointFeatures} backHref={`${boardHref(filters, cardId)}${sort ? `&sort=${sort}` : ''}`} closeHref={closeHref} detail={detail} viewer={user} nameOf={nameOf} error={error} confirmLabelId={confirmLabel} />}
     </AppShell>
   );
