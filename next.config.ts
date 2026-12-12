@@ -1,6 +1,13 @@
 import type { NextConfig } from "next";
 
+// The git SHA of this build (CI passes it as APP_VERSION). With a deployment ID, a page that is
+// still open from before a deploy notices the new version and reloads, instead of its buttons
+// failing with "Failed to find Server Action". Unset in dev and local builds.
+const deploymentId = process.env.APP_VERSION && process.env.APP_VERSION !== 'dev' ? process.env.APP_VERSION : undefined;
+
 const nextConfig: NextConfig = {
+  deploymentId,
+
   // Keep the pg/PGlite drivers as plain Node requires instead of letting the
   // Server Components bundler rewrite them: bundling triggers a Turbopack
   // dev-time instrumentation of process.cwd()/path.resolve() (for filesystem
