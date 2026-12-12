@@ -7,6 +7,7 @@ import { getDb, schema } from '@/db';
 import { FeedbackDialogProvider } from '@/components/feedback/feedback-dialog';
 import { FeedbackTrigger } from '@/components/feedback/feedback-trigger';
 import { PagePins } from '@/components/feedback/page-pins';
+import { PageBackdrop } from '@/components/page-backdrop';
 import { PinMenuItems } from '@/components/feedback/pin-menu-items';
 import { DesktopNavLinks, TabBar, type NavItem } from '@/components/nav-links';
 import { countFeedbackAttention } from '@/lib/feedback/board';
@@ -71,7 +72,7 @@ export function phoneTabs(paid: boolean): NavItem[] {
 }
 
 /**
- * The page frame: a backdrop (photo and wash, or plain snow), the floating glass nav on
+ * The page frame: a backdrop (the page's own, or its section's photo), the floating glass nav on
  * desktop and the tab bar on phones. `theme="dark"` turns the page's tokens to the night
  * palette, whatever the system setting.
  */
@@ -96,10 +97,8 @@ export async function AppShell({ user, children, theme = 'light', backdrop, clas
     // The running build's git SHA goes with every feedback item ('dev' locally).
     <FeedbackDialogProvider appVersion={process.env.APP_VERSION || 'dev'}>
       <div className={cn('relative flex min-h-svh flex-col text-foreground', theme === 'dark' && 'dark')}>
-        {backdrop ?? (
-          // Pages without a photo: snow with a soft sun wash at the top.
-          <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-snow bg-[radial-gradient(ellipse_at_top,rgb(242_193_78/0.16),transparent_60%)]" />
-        )}
+        {/* Pages without a backdrop of their own get their section's photo. */}
+        {backdrop ?? <PageBackdrop theme={theme} />}
         <header className="sticky top-7 z-40 mx-auto mt-7 hidden w-full max-w-[1440px] px-10 md:block">
           <div className="glass flex h-[68px] items-center gap-1 rounded-full p-3">
             <Link href="/" className="flex shrink-0 items-center gap-2.5 pr-[18px]">

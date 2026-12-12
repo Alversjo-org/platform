@@ -8,16 +8,22 @@ export const PHOTOS = {
   night: { src: '/photos/Bayt_al_Noor_by_night.jpg', caption: 'Bayt al-Noor by night' },
   square: { src: '/photos/The-Square.jpg', caption: 'The Square' },
   bonfire: { src: '/photos/287062.jpg', caption: 'Bonfire' },
+  bison: { src: '/photos/Bison.webp', caption: 'The bison' },
+  foggyBison: { src: '/photos/Foggy-Bison.webp', caption: 'The bison in the morning fog' },
+  secretGarden: { src: '/photos/Sunrise-Secret-Garden.webp', caption: 'Sunrise over the Secret Garden' },
+  containers: { src: '/photos/Sunrise-Containers.webp', caption: 'Sunrise by the containers' },
+  bridge: { src: '/photos/Secret-Garden-Bridge.webp', caption: 'The Secret Garden bridge' },
+  frostyGate: { src: '/photos/Frosty-Sunny-Gate.webp', caption: 'Frosty morning by the gate' },
 } as const;
 
 export type Photo = keyof typeof PHOTOS;
 
 /**
  * A fixed, full-viewport photo with a wash over it for readability. `wash` is any CSS
- * background (usually a gradient); `blur` blurs the photo itself, not the glass on top.
+ * background (usually a gradient). Photos are shown sharp; the wash does the toning.
  */
-export function Backdrop({ photo, wash, blur = 0, caption = false, className }: {
-  photo: Photo; wash: string; blur?: number; caption?: boolean; className?: string;
+export function Backdrop({ photo, wash, caption = false, className }: {
+  photo: Photo; wash: string; caption?: boolean; className?: string;
 }) {
   const p = PHOTOS[photo];
   return (
@@ -29,8 +35,6 @@ export function Backdrop({ photo, wash, blur = 0, caption = false, className }: 
         priority
         sizes="100vw"
         className="object-cover"
-        // Blur bleeds transparent edges in; scaling up a little hides them.
-        style={blur ? { filter: `blur(${blur}px)`, transform: 'scale(1.06)' } : undefined}
       />
       <div className="absolute inset-0" style={{ background: wash }} />
       {caption && (

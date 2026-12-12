@@ -39,7 +39,7 @@ export default async function MorePage() {
   const roles = user.roles.map((r) => ROLE_LABELS[r]).join(' · ');
 
   return (
-    <AppShell user={user} backdrop={<div aria-hidden className="fixed inset-0 -z-10 bg-[#f3efe6]" />}>
+    <AppShell user={user}>
       <div className="mx-auto flex max-w-xl flex-col gap-6">
         <div className="flex items-center gap-4">
           <Avatar image={image} name={name} email={user.email} className="size-14 text-base" />

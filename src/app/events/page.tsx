@@ -21,7 +21,7 @@ import { publishAction, restoreEventAction } from './[slug]/actions';
 
 export const dynamic = 'force-dynamic';
 
-const NIGHT = <Backdrop photo="night" blur={9} wash="linear-gradient(180deg, rgb(10 6 26 / 0.2) 0%, rgb(10 6 26 / 0.8) 100%)" />;
+const NIGHT = <Backdrop photo="night" wash="linear-gradient(180deg, rgb(10 6 26 / 0.2) 0%, rgb(10 6 26 / 0.8) 100%)" />;
 
 function meta(e: EventSummary): string {
   return [weekdayTime(e.startsAt), e.areas.join(', '), `${e.going} going`].filter(Boolean).join(' · ');

@@ -1,7 +1,6 @@
 import { inArray } from 'drizzle-orm';
 import Link from 'next/link';
 import { AppShell } from '@/components/app-shell';
-import { Backdrop } from '@/components/backdrop';
 import { ConfirmForm } from '@/components/confirm-form';
 import { FinanceTabs } from '@/components/finance-tabs';
 import { Pill } from '@/components/pill';
@@ -126,7 +125,7 @@ export default async function BudgetPage({ searchParams }: {
         : `Version ${current.version}, an earlier version (read-only).`;
 
   return (
-    <AppShell user={treasurer} backdrop={<Backdrop photo="square" blur={12} wash="rgb(246 244 238 / 0.5)" />}>
+    <AppShell user={treasurer}>
       <div className="flex flex-wrap items-start gap-4 md:px-10">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">
