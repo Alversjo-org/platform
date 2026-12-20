@@ -42,7 +42,7 @@ export function desktopNavItems(user: SessionUser, paid: boolean, feedbackCount 
       { href: '/wiki', label: 'Manual' },
       ...(paid ? [{ href: '/expenses', label: 'Outlays' }] : []),
       // Everyone paying sees Budget; non-treasurers get an under-construction page there.
-      ...(paid || isTreasurer(user) ? [{ href: '/budget', label: 'Budget', also: ['/project-groups', '/fortnox'] }] : []),
+      ...(paid || isTreasurer(user) ? [{ href: '/budget', label: 'Budget', also: ['/project-groups', '/fortnox', '/ledger'] }] : []),
     ],
     staff: [
       ...(platform ? [{ href: '/boxes', label: 'Boxes' }, { href: '/feedback', label: 'Feedback board', count: feedbackCount }] : []),

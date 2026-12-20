@@ -1,4 +1,4 @@
-import { unusedWrites } from '@/lib/fortnox/testing';
+import { unusedFileReads, unusedWrites } from '@/lib/fortnox/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
 import type { FortnoxClient } from './client';
@@ -16,6 +16,7 @@ function fakeClient(overrides: Partial<FortnoxClient> = {}): FortnoxClient {
     getFinancialYears: async () => [], getAccounts: async () => [], getCostCentres: async () => [], getFxProjects: async () => [],
     listVoucherKeys: async () => [], getVoucher: async () => { throw new Error('not used'); },
     ...unusedWrites,
+    ...unusedFileReads,
     ...overrides,
   };
 }

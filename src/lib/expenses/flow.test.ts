@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
 import type { FortnoxClient, FxNewVoucher, FxVoucherKey } from '@/lib/fortnox/client';
+import { unusedFileReads } from '@/lib/fortnox/testing';
 import { setBankAccount } from './bank-account-service';
 import { parseBankDetails } from './bank-details';
 import { bookExpense, bookPayout, outlayRows } from './booking';
@@ -21,6 +22,7 @@ function fakeFortnox() {
   const series = new Set<string>();
   let failNextConnect = false;
   const client: FortnoxClient = {
+    ...unusedFileReads,
     getAuthorizationUrl: () => '', exchangeCode: async () => { throw new Error(); }, refreshTokens: async () => { throw new Error(); },
     getFinancialYears: async () => [
       { fortnoxId: 6, fromDate: '2025-01-01', toDate: '2025-12-31', lockedUntilDate: null },

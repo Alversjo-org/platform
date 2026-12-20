@@ -13,6 +13,7 @@ export const STAFF_ONLY_PREFIXES: readonly string[] = [
   '/budget',
   '/fortnox',
   '/project-groups',
+  '/ledger',
   '/areas',
   '/map/features',
   '/feedback',
