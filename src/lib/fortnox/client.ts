@@ -36,6 +36,8 @@ export type FxNewVoucher = {
 };
 export type FxVoucherKey = { year: number; series: string; number: number };
 export type FxUploadFile = { fileName: string; contentType: string; data: Buffer };
+/** A file attached to something in Fortnox (a voucher, a supplier invoice). */
+export type FxFileRef = { fileId: string; name: string };
 
 export interface FortnoxClient {
   getAuthorizationUrl(state: string): string;
@@ -53,6 +55,19 @@ export interface FortnoxClient {
   findVoucherByComment(accessToken: string, financialYearId: number, series: string, comments: string): Promise<FxVoucherKey | null>;
   uploadInboxFile(accessToken: string, file: FxUploadFile): Promise<{ fileId: string }>;
   connectFileToVoucher(accessToken: string, fileId: string, voucher: FxVoucherKey): Promise<void>;
+  // File reads (ledger receipts).
+  listVoucherFiles(accessToken: string, voucher: FxVoucherKey): Promise<FxFileRef[]>;
+  listSupplierInvoiceFiles(accessToken: string, givenNumber: string): Promise<FxFileRef[]>;
+  getSupplierPaymentInvoiceNumber(accessToken: string, paymentNumber: string): Promise<string | null>;
+  downloadFile(accessToken: string, fileId: string): Promise<{ data: Buffer; contentType: string }>;
+}
+
+/** Fortnox sometimes answers files as application/octet-stream; recognise the common receipt formats. */
+export function sniffContentType(data: Buffer): string {
+  if (data.subarray(0, 5).toString('latin1') === '%PDF-') return 'application/pdf';
+  if (data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return 'image/jpeg';
+  if (data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47) return 'image/png';
+  return 'application/octet-stream';
 }
 
 /** The voucher inbox folder ("Verifikationer"), where receipts for vouchers belong. */
@@ -104,6 +119,14 @@ export function createFortnoxClient(fetchImpl: typeof fetch = fetch, limiter: Ra
     if (!res.ok) throw new FortnoxApiError(res.status, path, await res.text());
     const text = await res.text(); // DELETE answers 204 with no body
     return text ? JSON.parse(text) : null;
+  }
+
+  /** A GET whose answer is a file, not JSON. */
+  async function fetchRaw(path: string, accessToken: string): Promise<Response> {
+    await limiter.acquire();
+    const res = await fetchWithRetry(`${API_BASE}${path}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+    if (!res.ok) throw new FortnoxApiError(res.status, path, await res.text());
+    return res;
   }
 
   /** Pages through a list endpoint until `MetaInformation['@TotalPages']` is reached. */
@@ -312,6 +335,42 @@ export function createFortnoxClient(fetchImpl: typeof fetch = fetch, limiter: Ra
         await fetchJson(`/voucherfileconnections/${encodeURIComponent(fileId)}`, accessToken, { method: 'DELETE' }).catch(() => undefined);
         throw new Error(`Fortnox attached the receipt to ${c.VoucherSeries}${c.VoucherNumber} in year ${c.VoucherYear}, not ${voucher.series}${voucher.number} in year ${voucher.year}; the link was removed again`);
       }
+    },
+
+    // The filters are passed along, but the answer is also filtered here in case Fortnox ignores them.
+    async listVoucherFiles(accessToken, voucher) {
+      type Item = { FileId: string; Name?: string; VoucherSeries?: string; VoucherNumber?: string | number; VoucherYear?: number | null };
+      const q = new URLSearchParams({ financialyear: String(voucher.year), voucherseries: voucher.series, vouchernumber: String(voucher.number) });
+      const items = await fetchAllPages(`/voucherfileconnections?${q}`, accessToken, (data) => (data as { VoucherFileConnections?: Item[] }).VoucherFileConnections ?? []);
+      return items
+        .filter((i) => i.VoucherSeries === voucher.series && Number(i.VoucherNumber) === voucher.number && (i.VoucherYear == null || Number(i.VoucherYear) === voucher.year))
+        .map((i) => ({ fileId: i.FileId, name: i.Name || i.FileId }));
+    },
+
+    async listSupplierInvoiceFiles(accessToken, givenNumber) {
+      type Item = { FileId: string; Name?: string; SupplierInvoiceNumber?: string | number };
+      const data = (await fetchJson(`/supplierinvoicefileconnections?supplierinvoicenumber=${encodeURIComponent(givenNumber)}`, accessToken)) as { SupplierInvoiceFileConnections?: Item[] };
+      return (data?.SupplierInvoiceFileConnections ?? [])
+        .filter((i) => String(i.SupplierInvoiceNumber) === givenNumber)
+        .map((i) => ({ fileId: i.FileId, name: i.Name || i.FileId }));
+    },
+
+    async getSupplierPaymentInvoiceNumber(accessToken, paymentNumber) {
+      try {
+        const data = (await fetchJson(`/supplierinvoicepayments/${encodeURIComponent(paymentNumber)}`, accessToken)) as { SupplierInvoicePayment?: { InvoiceNumber?: string | number } };
+        const n = data?.SupplierInvoicePayment?.InvoiceNumber;
+        return n === undefined || n === null || n === '' ? null : String(n);
+      } catch (e) {
+        if (e instanceof FortnoxApiError && e.status === 404) return null;
+        throw e;
+      }
+    },
+
+    async downloadFile(accessToken, fileId) {
+      const res = await fetchRaw(`/archive/${encodeURIComponent(fileId)}`, accessToken);
+      const data = Buffer.from(await res.arrayBuffer());
+      const header = res.headers.get('Content-Type')?.split(';')[0].trim();
+      return { data, contentType: header && header !== 'application/octet-stream' ? header : sniffContentType(data) };
     },
   };
 }

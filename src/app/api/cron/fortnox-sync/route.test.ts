@@ -1,4 +1,4 @@
-import { unusedWrites } from '@/lib/fortnox/testing';
+import { unusedFileReads, unusedWrites } from '@/lib/fortnox/testing';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
@@ -32,6 +32,7 @@ function baseClient(overrides: Partial<FortnoxClient> = {}): FortnoxClient {
       rows: [{ rowIndex: 1, account: 5460, debitSek: 100, creditSek: 0, costCentreCode: 'KOK', fxProjectCode: null, transactionInfo: null, removed: false }],
     }),
     ...unusedWrites,
+    ...unusedFileReads,
     ...overrides,
   };
 }

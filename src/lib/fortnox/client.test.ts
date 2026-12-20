@@ -247,3 +247,53 @@ describe('Fortnox writes', () => {
     expect(calls[0].body).toBeInstanceOf(FormData);
   });
 });
+
+describe('voucher file reads', () => {
+  const noWait = { acquire: async () => {} };
+
+  it('lists the files of one voucher, dropping other vouchers’ connections', async () => {
+    const urls: string[] = [];
+    const fakeFetch = (async (url: string) => {
+      urls.push(url);
+      return new Response(JSON.stringify({
+        MetaInformation: { '@TotalPages': 1 },
+        VoucherFileConnections: [
+          { FileId: 'f1', Name: 'kvitto.pdf', VoucherSeries: 'A', VoucherNumber: '2', VoucherYear: 1 },
+          { FileId: 'f2', Name: 'other.pdf', VoucherSeries: 'A', VoucherNumber: '3', VoucherYear: 1 },
+          { FileId: 'f3', Name: 'old.pdf', VoucherSeries: 'A', VoucherNumber: '2', VoucherYear: 2 },
+        ],
+      }), { status: 200 });
+    }) as typeof fetch;
+    const files = await createFortnoxClient(fakeFetch, noWait).listVoucherFiles('t', { year: 1, series: 'A', number: 2 });
+    expect(files).toEqual([{ fileId: 'f1', name: 'kvitto.pdf' }]);
+    expect(urls[0]).toBe('https://api.fortnox.se/3/voucherfileconnections?financialyear=1&voucherseries=A&vouchernumber=2&page=1');
+  });
+
+  it('lists a supplier invoice’s files', async () => {
+    const fakeFetch = (async () => new Response(JSON.stringify({ SupplierInvoiceFileConnections: [{ FileId: 'f9', Name: 'faktura.pdf', SupplierInvoiceNumber: '17' }, { FileId: 'f8', Name: 'x', SupplierInvoiceNumber: '18' }] }), { status: 200 })) as unknown as typeof fetch;
+    expect(await createFortnoxClient(fakeFetch, noWait).listSupplierInvoiceFiles('t', '17')).toEqual([{ fileId: 'f9', name: 'faktura.pdf' }]);
+  });
+
+  it('finds the invoice a supplier payment paid, or null when Fortnox has no such payment', async () => {
+    let status = 200;
+    const fakeFetch = (async () => status === 200
+      ? new Response(JSON.stringify({ SupplierInvoicePayment: { Number: 5, InvoiceNumber: 17 } }), { status })
+      : new Response('{}', { status })) as unknown as typeof fetch;
+    const client = createFortnoxClient(fakeFetch, noWait);
+    expect(await client.getSupplierPaymentInvoiceNumber('t', '5')).toBe('17');
+    status = 404;
+    expect(await client.getSupplierPaymentInvoiceNumber('t', '5')).toBeNull();
+  });
+
+  it('downloads a file with its content type, sniffing a PDF when Fortnox says octet-stream', async () => {
+    let type = 'image/jpeg';
+    const body = Buffer.from('%PDF-1.4 hello');
+    const urls: string[] = [];
+    const fakeFetch = (async (url: string) => { urls.push(url); return new Response(new Uint8Array(body), { status: 200, headers: { 'Content-Type': type } }); }) as typeof fetch;
+    const client = createFortnoxClient(fakeFetch, noWait);
+    expect(await client.downloadFile('t', 'f1')).toEqual({ data: body, contentType: 'image/jpeg' });
+    type = 'application/octet-stream';
+    expect((await client.downloadFile('t', 'f1')).contentType).toBe('application/pdf');
+    expect(urls[0]).toBe('https://api.fortnox.se/3/archive/f1');
+  });
+});
