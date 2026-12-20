@@ -13,6 +13,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const result = await executeSyncRun(db, createFortnoxClient(), runId);
   if (result.status === 'succeeded') return Response.json({ synced: result.years });
-  if (result.status === 'needs_reauth') return Response.json({ error: 'needs_reauth' });
+  // An error status, so the nightly job goes red instead of passing while nothing is imported.
+  if (result.status === 'needs_reauth') return Response.json({ error: 'needs_reauth' }, { status: 503 });
   return Response.json({ error: result.error }, { status: 500 });
 }
