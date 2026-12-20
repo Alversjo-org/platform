@@ -1,4 +1,4 @@
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { schema, type Db } from '@/db';
 import { logDecision } from '@/lib/decision-log';
 import { isPnlRow } from './amounts';
@@ -13,16 +13,23 @@ type Change = { voucherRowId: string; from: string | null; to: string | null };
 
 /** Writes the changes (skipping rows already in their target) and logs each. Returns how many changed. */
 export async function applyChanges(tx: Tx | Db, changes: Change[], actorUserId: string): Promise<number> {
+  // Each write only happens if the row still holds `from`, so a stale read (a double submit, or a
+  // row someone mapped meanwhile) changes and logs nothing.
+  const a = schema.ledgerAssignment;
   let changed = 0;
   for (const c of changes) {
     if (c.from === c.to) continue;
+    let written: unknown[];
     if (c.to === null) {
-      await tx.delete(schema.ledgerAssignment).where(eq(schema.ledgerAssignment.voucherRowId, c.voucherRowId));
+      written = await tx.delete(a).where(and(eq(a.voucherRowId, c.voucherRowId), eq(a.categoryId, c.from!))).returning({ id: a.voucherRowId });
     } else {
       const values = { categoryId: c.to, source: 'manual' as const, assignedByUserId: actorUserId, assignedAt: new Date() };
-      await tx.insert(schema.ledgerAssignment).values({ voucherRowId: c.voucherRowId, ...values })
-        .onConflictDoUpdate({ target: schema.ledgerAssignment.voucherRowId, set: values });
+      const insert = tx.insert(a).values({ voucherRowId: c.voucherRowId, ...values });
+      written = c.from === null
+        ? await insert.onConflictDoNothing().returning({ id: a.voucherRowId })
+        : await insert.onConflictDoUpdate({ target: a.voucherRowId, set: values, setWhere: eq(a.categoryId, c.from) }).returning({ id: a.voucherRowId });
     }
+    if (written.length === 0) continue;
     await logDecision(tx as Db, { entity: 'ledger_assignment', entityId: c.voucherRowId, actorUserId, action: c.to === null ? 'clear' : 'assign', diff: { from: c.from, to: c.to } });
     changed++;
   }

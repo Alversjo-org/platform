@@ -269,6 +269,15 @@ describe('voucher file reads', () => {
     expect(urls[0]).toBe('https://api.fortnox.se/3/voucherfileconnections?financialyear=1&voucherseries=A&vouchernumber=2&page=1');
   });
 
+  it('drops connections without a year when Fortnox clearly ignored the filters', async () => {
+    const answer = (items: object[]) => (async () => new Response(JSON.stringify({ VoucherFileConnections: items }), { status: 200 })) as unknown as typeof fetch;
+    const key = { year: 1, series: 'A', number: 2 };
+    const ignored = [{ FileId: 'f1', Name: 'a', VoucherSeries: 'A', VoucherNumber: '2' }, { FileId: 'f2', Name: 'b', VoucherSeries: 'A', VoucherNumber: '3' }];
+    expect(await createFortnoxClient(answer(ignored), noWait).listVoucherFiles('t', key)).toEqual([]);
+    const honoured = [{ FileId: 'f1', Name: 'a', VoucherSeries: 'A', VoucherNumber: '2' }];
+    expect(await createFortnoxClient(answer(honoured), noWait).listVoucherFiles('t', key)).toEqual([{ fileId: 'f1', name: 'a' }]);
+  });
+
   it('lists a supplier invoice’s files', async () => {
     const fakeFetch = (async () => new Response(JSON.stringify({ SupplierInvoiceFileConnections: [{ FileId: 'f9', Name: 'faktura.pdf', SupplierInvoiceNumber: '17' }, { FileId: 'f8', Name: 'x', SupplierInvoiceNumber: '18' }] }), { status: 200 })) as unknown as typeof fetch;
     expect(await createFortnoxClient(fakeFetch, noWait).listSupplierInvoiceFiles('t', '17')).toEqual([{ fileId: 'f9', name: 'faktura.pdf' }]);

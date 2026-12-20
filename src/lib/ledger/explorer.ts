@@ -109,21 +109,28 @@ const assigned = exists(sql`select 1 from ${a} where ${a.voucherRowId} = ${R_ID}
 const pnlRowsOfVoucher = (extra: SQL) => sql`select 1 from ${r} where ${r.voucherId} = ${V_ID} and ${pnlRow} and ${extra}`;
 
 async function conditions(db: Db, f: ExplorerFilters): Promise<{ voucher: SQL; rows: SQL | null }> {
+  // Account and cost centre also find balance rows (e.g. 1930: what touched the bank); category
+  // filters only make sense for P&L rows. Totals always count P&L rows only.
   const rowParts: SQL[] = [];
-  if (f.account) rowParts.push(eq(r.account, f.account));
-  if (f.costCentre) rowParts.push(eq(r.costCentreCode, f.costCentre));
+  const anyRowParts: SQL[] = [];
+  if (f.account) anyRowParts.push(eq(r.account, f.account));
+  if (f.costCentre) anyRowParts.push(eq(r.costCentreCode, f.costCentre));
   if (f.category === 'unmapped') rowParts.push(not(assigned));
   else if (f.category && f.category !== 'partly') {
     const ids = await categoryIds(db, f.category);
     rowParts.push(exists(sql`select 1 from ${a} where ${a.voucherRowId} = ${R_ID} and ${inArray(a.categoryId, ids)}`));
   }
-  const rows = rowParts.length ? and(...rowParts)! : null;
+  const all = [...anyRowParts, ...rowParts];
+  const rows = all.length ? and(...all)! : null;
+  const anyRow = anyRowParts.length && !rowParts.length
+    ? exists(sql`select 1 from ${r} where ${r.voucherId} = ${V_ID} and not ${r.removed} and ${and(...anyRowParts)}`)
+    : undefined;
   const voucherParts: (SQL | undefined)[] = [
     eq(v.year, f.year),
     f.month ? sql`substr(${v.date}, 6, 2) = ${String(f.month).padStart(2, '0')}` : undefined,
     f.series ? eq(v.series, f.series) : undefined,
     textMatch(f.q),
-    rows ? exists(pnlRowsOfVoucher(rows)) : undefined,
+    anyRow ?? (rows ? exists(pnlRowsOfVoucher(rows)) : undefined),
     f.unmappedOnly || f.category === 'partly' ? exists(pnlRowsOfVoucher(not(assigned))) : undefined,
     f.category === 'partly' ? exists(pnlRowsOfVoucher(assigned)) : undefined,
   ];

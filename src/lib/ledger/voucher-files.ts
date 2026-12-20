@@ -5,6 +5,7 @@ import type { FxVoucherFile } from '@/db/schema';
 import { createFortnoxClient, type FortnoxClient, type FxFileRef } from '@/lib/fortnox/client';
 import { getValidAccessToken } from '@/lib/fortnox/connection-service';
 import { getImageStorage, type ImageStorage } from '@/lib/images/storage';
+import { safeContentType } from './receipt-types';
 
 /**
  * A voucher's receipts (spec §7.2): asked from Fortnox the first time the voucher is opened, then
@@ -55,7 +56,9 @@ export async function ensureVoucherFiles(db: Db, deps: VoucherFilesDeps, voucher
     for (const { ref, origin } of refs) {
       if (have.has(ref.fileId)) continue;
       have.add(ref.fileId);
-      const { data, contentType } = await deps.client.downloadFile(token, ref.fileId);
+      const downloaded = await deps.client.downloadFile(token, ref.fileId);
+      const data = downloaded.data;
+      const contentType = safeContentType(downloaded.contentType);
       const storageKey = `fortnox-files/${voucherId}/${safeFileName(ref.fileId)}`;
       await deps.storage.put(storageKey, data, contentType);
       await db.insert(schema.fxVoucherFile).values({

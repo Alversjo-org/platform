@@ -32,6 +32,15 @@ describe('GET /ledger/files/[id]', () => {
     expect(Buffer.from(await res.arrayBuffer()).toString()).toBe('%PDF');
   });
 
+  it('sandboxes every file and forces a download for anything but a receipt type', async () => {
+    getSessionUser.mockResolvedValue({ id: 'u', email: 'e', roles: ['treasurer'] });
+    getVoucherFile.mockResolvedValue({ id: 'x2', fileName: 'x.svg', contentType: 'image/svg+xml', storageKey: 'k' });
+    const res = await call('x2');
+    expect(res.headers.get('Content-Type')).toBe('application/octet-stream');
+    expect(res.headers.get('Content-Disposition')).toBe('attachment; filename="x.svg"');
+    expect(res.headers.get('Content-Security-Policy')).toBe("sandbox; default-src 'none'");
+  });
+
   it('hides files from members without the role', async () => {
     getSessionUser.mockResolvedValue({ id: 'u', email: 'e', roles: [] });
     expect((await call('x1')).status).toBe(404);

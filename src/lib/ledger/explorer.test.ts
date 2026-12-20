@@ -31,6 +31,12 @@ describe('explorer', () => {
     expect(res.rows.find((r) => r.id === 'A2')!.totalOre).toBe(23000);
   });
 
+  it('finds vouchers by a balance account, with no P&L totals for it', async () => {
+    const res = await listVouchers(db, f({ account: 1930 }));
+    expect(ids(res)).toEqual(['A1', 'A2', 'A3', 'B1']);
+    expect(res).toMatchObject({ incomeOre: 0, costOre: 0 });
+  });
+
   it('filters by cost centre, month and series', async () => {
     expect(ids(await listVouchers(db, f({ costCentre: 'KOK' })))).toEqual(['A2']);
     expect((await listVouchers(db, f({ costCentre: 'KOK' }))).costOre).toBe(18400);

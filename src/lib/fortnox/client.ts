@@ -342,8 +342,12 @@ export function createFortnoxClient(fetchImpl: typeof fetch = fetch, limiter: Ra
       type Item = { FileId: string; Name?: string; VoucherSeries?: string; VoucherNumber?: string | number; VoucherYear?: number | null };
       const q = new URLSearchParams({ financialyear: String(voucher.year), voucherseries: voucher.series, vouchernumber: String(voucher.number) });
       const items = await fetchAllPages(`/voucherfileconnections?${q}`, accessToken, (data) => (data as { VoucherFileConnections?: Item[] }).VoucherFileConnections ?? []);
+      const sameVoucher = (i: Item) => i.VoucherSeries === voucher.series && Number(i.VoucherNumber) === voucher.number;
+      // Voucher numbers restart every year. An item without a year is trusted only when the whole
+      // answer is for this voucher, i.e. Fortnox applied the filters (which include the year).
+      const filtered = items.every(sameVoucher);
       return items
-        .filter((i) => i.VoucherSeries === voucher.series && Number(i.VoucherNumber) === voucher.number && (i.VoucherYear == null || Number(i.VoucherYear) === voucher.year))
+        .filter((i) => sameVoucher(i) && (i.VoucherYear == null ? filtered : Number(i.VoucherYear) === voucher.year))
         .map((i) => ({ fileId: i.FileId, name: i.Name || i.FileId }));
     },
 

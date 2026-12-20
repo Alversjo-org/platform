@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
-import { assignRow, assignVoucher, bulkAssign, NotPnlRowError } from './assignments';
+import { applyChanges, assignRow, assignVoucher, bulkAssign, NotPnlRowError } from './assignments';
 import { addCategory, seedLedger, USER_ID } from './test-fixtures';
 
 describe('ledger assignments', () => {
@@ -47,6 +47,16 @@ describe('ledger assignments', () => {
     expect(await assignVoucher(db, { voucherId: 'B1', categoryId: 'cA', actorUserId: USER_ID, onlyUnmapped: false })).toBe(0);
     expect(await assignRow(db, { voucherRowId: 'B1-0', categoryId: 'cA', actorUserId: USER_ID })).toBe(false);
     expect(await assignRow(db, { voucherRowId: 'A2-0', categoryId: null, actorUserId: USER_ID })).toBe(false);
+    expect(await logs()).toHaveLength(2);
+  });
+
+  it('does not overwrite a row mapped since it was read, nor log twice', async () => {
+    await assignRow(db, { voucherRowId: 'A2-0', categoryId: 'cB', actorUserId: USER_ID });
+    expect(await applyChanges(db, [{ voucherRowId: 'A2-0', from: null, to: 'cA' }], USER_ID)).toBe(0);
+    await assignRow(db, { voucherRowId: 'B1-0', categoryId: 'cA', actorUserId: USER_ID });
+    expect(await applyChanges(db, [{ voucherRowId: 'B1-0', from: 'cB', to: 'cA' }], USER_ID)).toBe(0);
+    expect(await applyChanges(db, [{ voucherRowId: 'B1-1', from: 'cA', to: null }], USER_ID)).toBe(0);
+    expect(await assignments()).toEqual({ 'A2-0': 'cB', 'B1-0': 'cA' });
     expect(await logs()).toHaveLength(2);
   });
 

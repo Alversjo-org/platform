@@ -87,6 +87,13 @@ describe('voucher files', () => {
     expect(res.error).toBe('Fortnox isn’t connected, so receipts can’t be fetched.');
   });
 
+  it('stores a file of an unsafe type as a plain download', async () => {
+    const html = { ...client, downloadFile: async () => ({ data: Buffer.from('<script>alert(1)</script>'), contentType: 'text/html' }) } as unknown as FortnoxClient;
+    voucherFiles = [{ fileId: 'f1', name: 'x.html' }];
+    const { files } = await ensureVoucherFiles(db, { ...deps(), client: html }, 'A2');
+    expect(files[0].contentType).toBe('application/octet-stream');
+  });
+
   it('finds a stored file by id', async () => {
     const { files } = await ensureVoucherFiles(db, deps(), 'A2');
     expect((await getVoucherFile(db, files[0].id))?.fortnoxFileId).toBe('f1');
