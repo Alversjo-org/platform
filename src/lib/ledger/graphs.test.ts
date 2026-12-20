@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDb, schema, type Db } from '@/db';
 import { listVouchers, parseExplorerFilters } from './explorer';
@@ -45,14 +46,20 @@ describe('ledger graphs', () => {
   it('totals by category with an Unmapped line, and rolls children up', async () => {
     const rows = await totalsByCategory(db, 1);
     expect(rows).toEqual(expect.arrayContaining([
-      { categoryId: 'cC', name: 'Electricity', parentId: 'cP', costOre: 18400, incomeOre: 0 },
-      { categoryId: 'cP', name: 'Energy', parentId: null, costOre: 6000, incomeOre: 0 },
-      { categoryId: null, name: 'Unmapped', parentId: null, costOre: 1000, incomeOre: 50000 },
+      { categoryId: 'cC', name: 'Electricity', parentId: 'cP', parentName: 'Energy', costOre: 18400, incomeOre: 0 },
+      { categoryId: 'cP', name: 'Energy', parentId: null, parentName: null, costOre: 6000, incomeOre: 0 },
+      { categoryId: null, name: 'Unmapped', parentId: null, parentName: null, costOre: 1000, incomeOre: 50000 },
     ]));
     expect(rollUpToTopLevel(rows)).toEqual([
-      { categoryId: 'cP', name: 'Energy', parentId: null, costOre: 24400, incomeOre: 0 },
-      { categoryId: null, name: 'Unmapped', parentId: null, costOre: 1000, incomeOre: 50000 },
+      { categoryId: 'cP', name: 'Energy', parentId: null, parentName: null, costOre: 24400, incomeOre: 0 },
+      { categoryId: null, name: 'Unmapped', parentId: null, parentName: null, costOre: 1000, incomeOre: 50000 },
     ]);
+  });
+
+  it('rolls children up into a parent that has no rows of its own', async () => {
+    await db.delete(schema.ledgerAssignment).where(eq(schema.ledgerAssignment.voucherRowId, 'B1-0'));
+    const top = rollUpToTopLevel(await totalsByCategory(db, 1));
+    expect(top[0]).toMatchObject({ categoryId: 'cP', name: 'Energy', costOre: 18400 });
   });
 
   it('stacks monthly costs by top-level category', async () => {

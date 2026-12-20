@@ -64,15 +64,15 @@ export default async function VoucherPage({ params, searchParams }: { params: Pr
 
           <section className="glass flex flex-col rounded-[32px] p-2 md:p-4">
             <div className={cn(rowCols, 'hidden px-3 pb-2 text-xs font-semibold tracking-[0.08em] text-ink-soft uppercase')}>
-              <span>#</span><span>Account</span><span className="text-right">Debit</span><span className="text-right">Credit</span><span>Cost centre / project</span><span>Text</span><span>Category</span>
+              <span>#</span><span>Account</span><span className="text-right">Debit</span><span className="text-right">Credit</span><span>Cost centre</span><span>Text</span><span>Category</span>
             </div>
             <ul className="flex flex-col">
               {rows.map((r) => (
                 <li key={r.id} className={cn(rowCols, 'flex flex-col gap-1 rounded-[20px] px-3 py-3', r.removed && 'line-through opacity-60')}>
                   <span className="text-[14px] text-ink-soft tabular">{r.rowIndex + 1}</span>
                   <span className="min-w-0 text-[15px]"><strong className="tabular">{r.account}</strong> {r.accountName}</span>
-                  <span className="text-[15px] tabular md:text-right">{r.debitSek ? kr(r.debitSek) : ''}</span>
-                  <span className="text-[15px] tabular md:text-right">{r.creditSek ? kr(r.creditSek) : ''}</span>
+                  <span className="text-[15px] tabular md:text-right">{r.debitSek ? <><span className="text-ink-soft md:hidden">Debit </span>{kr(r.debitSek)}</> : ''}</span>
+                  <span className="text-[15px] tabular md:text-right">{r.creditSek ? <><span className="text-ink-soft md:hidden">Credit </span>{kr(r.creditSek)}</> : ''}</span>
                   <span className="min-w-0 text-[14px] text-ink-soft">
                     {[r.costCentreCode && `${r.costCentreCode} ${r.costCentreName ?? ''}`, r.fxProjectCode && `Project ${r.fxProjectCode} ${r.fxProjectName ?? ''}`].filter(Boolean).join(' · ')}
                   </span>

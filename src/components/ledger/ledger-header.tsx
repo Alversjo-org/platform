@@ -8,7 +8,7 @@ export function LedgerHeader({ title, subtitle, active, error, children }: {
   return (
     <>
       <div className="flex flex-wrap items-start gap-4 md:px-10">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[16rem] flex-1">
           <h1 className="font-serif text-[36px] leading-none font-bold md:text-[64px]">{title}</h1>
           <p className="mt-3 text-[17px] text-ink-soft">{subtitle}</p>
         </div>

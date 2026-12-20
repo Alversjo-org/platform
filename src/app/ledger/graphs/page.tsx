@@ -15,9 +15,9 @@ import { cn } from 'cn';
 export const dynamic = 'force-dynamic';
 
 const toKr = (rows: Ranked[]) => rows.map((r) => ({ key: r.key, label: r.label, amount: oreToSek(r.amountOre) }));
-const catKr = (rows: CategoryTotal[], names: Map<string, string>) => rows
+const catKr = (rows: CategoryTotal[]) => rows
   .filter((r) => r.costOre !== 0 || r.incomeOre !== 0)
-  .map((r) => ({ name: r.parentId ? `${names.get(r.parentId) ?? ''} › ${r.name}` : r.name, cost: oreToSek(r.costOre), income: oreToSek(r.incomeOre) }));
+  .map((r) => ({ name: r.parentName ? `${r.parentName} › ${r.name}` : r.name, cost: oreToSek(r.costOre), income: oreToSek(r.incomeOre) }));
 
 function Panel({ title, note, children, className }: { title: string; note?: string; children: React.ReactNode; className?: string }) {
   return (
@@ -44,7 +44,6 @@ export default async function GraphsPage({ searchParams }: { searchParams: Promi
     monthlyTotals(db, year), topAccounts(db, year, 'cost'), topAccounts(db, year, 'income'), topSources(db, year, sourcesKind),
     totalsByCategory(db, year), monthlyCostByTopCategory(db, year), mappingProgress(db, year),
   ]);
-  const names = new Map(byCategory.filter((c) => c.categoryId).map((c) => [c.categoryId!, c.name]));
   const monthKr = months.map((m) => ({ month: m.month, income: oreToSek(m.incomeOre), cost: oreToSek(m.costOre), result: oreToSek(m.cumulativeResultOre) }));
   const stackKr = stack.points.map((p) => Object.fromEntries(Object.entries(p).map(([k, val]) => [k, typeof val === 'number' ? oreToSek(val) : val])) as { month: string } & Record<string, number | string>);
   const empty = progress.costOre === 0 && progress.incomeOre === 0;
@@ -78,7 +77,7 @@ export default async function GraphsPage({ searchParams }: { searchParams: Promi
             </nav>
             <RankedBars rows={toKr(sources)} kind={sourcesKind} />
           </Panel>
-          <Panel title="By category"><CategoryBars top={catKr(rollUpToTopLevel(byCategory), names)} all={catKr(byCategory, names)} /></Panel>
+          <Panel title="By category"><CategoryBars top={catKr(rollUpToTopLevel(byCategory))} all={catKr(byCategory)} /></Panel>
           <Panel title="Costs per month by category"><MonthlyCategoryStack points={stackKr} series={stack.series} /></Panel>
         </div>
       )}
