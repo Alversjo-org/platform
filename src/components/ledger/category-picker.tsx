@@ -9,11 +9,14 @@ const CLEAR = '__clear__';
 
 /**
  * Type to find a category; typing a new name offers "Create …". The chosen id goes in a hidden
- * input called `name` ('' when cleared). With submitOnChange the surrounding form is sent at once.
+ * input called `name` ('' when cleared). With submitOnChange the surrounding form is sent at once;
+ * onPick gets the id directly.
  */
-export function CategoryPicker({ categories, name, defaultValue = null, allowClear = false, onCreate, submitOnChange = false, placeholder = 'Category', label }: {
+export function CategoryPicker({ categories, name, defaultValue = null, allowClear = false, onCreate, submitOnChange = false, onPick, placeholder = 'Category', label }: {
   categories: CategoryOption[]; name: string; defaultValue?: string | null; allowClear?: boolean;
-  onCreate?: (name: string) => Promise<{ id: string; name: string }>; submitOnChange?: boolean; placeholder?: string; label: string;
+  onCreate?: (name: string) => Promise<{ id: string; name: string }>; submitOnChange?: boolean;
+  /** Called with the chosen id instead of (or as well as) submitting a form. */
+  onPick?: (id: string) => void; placeholder?: string; label: string;
 }) {
   const [options, setOptions] = useState(categories);
   const [value, setValue] = useState<CategoryOption | null>(categories.find((c) => c.id === defaultValue) ?? null);
@@ -30,6 +33,7 @@ export function CategoryPicker({ categories, name, defaultValue = null, allowCle
   ];
 
   const submit = (id: string) => {
+    onPick?.(id);
     if (!hidden.current) return;
     hidden.current.value = id;
     if (submitOnChange) hidden.current.form?.requestSubmit();

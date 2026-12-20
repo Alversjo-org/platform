@@ -5,22 +5,10 @@ import { redirect } from 'next/navigation';
 import { getDb } from '@/db';
 import { assignRow, assignVoucher } from '@/lib/ledger/assignments';
 import { CategoryNameTakenError, createCategory, listCategoryTree } from '@/lib/ledger/categories';
-import { safeBack, withParam } from '@/lib/ledger/format';
+import { safeBack } from '@/lib/ledger/format';
 import { defaultVoucherFilesDeps, ensureVoucherFiles } from '@/lib/ledger/voucher-files';
 import { requireTreasurer } from '@/lib/session';
-
-const str = (formData: FormData, key: string) => String(formData.get(key) ?? '').trim();
-
-async function run(formData: FormData, work: () => Promise<unknown>): Promise<never> {
-  const back = safeBack(formData.get('back'));
-  try {
-    await work();
-  } catch (e) {
-    redirect(withParam(back, 'error', e instanceof Error ? e.message : 'Something went wrong.'));
-  }
-  revalidatePath('/ledger', 'layout');
-  redirect(back);
-}
+import { runAndReturn as run, str } from '../run-action';
 
 export async function assignVoucherAction(formData: FormData): Promise<void> {
   const user = await requireTreasurer();
