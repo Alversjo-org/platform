@@ -32,6 +32,9 @@ export function menuGroups(user: SessionUser, paid: boolean, feedbackCount: numb
       { href: '/budget', label: 'Budget', hint: 'The year’s plan' },
       { href: '/project-groups', label: 'Project groups', hint: 'Cost centres' },
       { href: '/fortnox', label: 'Fortnox', hint: 'Bookkeeping link' },
+      { href: '/ledger/explorer', label: 'Explorer', hint: 'Browse the books' },
+      { href: '/ledger/mapper', label: 'Mapper', hint: 'Sort costs and income' },
+      { href: '/ledger/graphs', label: 'Graphs', hint: 'Where the money goes' },
     ] : [] },
     { title: 'The app', app: true, rows: [
       { href: '/feedback/mine', label: 'My feedback', hint: 'What you sent' },

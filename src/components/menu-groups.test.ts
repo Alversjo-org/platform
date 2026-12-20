@@ -29,7 +29,7 @@ describe('menuGroups', () => {
   it('shows a treasurer Budget once, under Money with the other finance pages', () => {
     const groups = menuGroups(as('treasurer'), true, 0);
     expect(group(groups, 'You')?.rows.map((r) => r.href)).not.toContain('/budget');
-    expect(group(groups, 'Money')?.rows.map((r) => r.label)).toEqual(['Budget', 'Project groups', 'Fortnox']);
+    expect(group(groups, 'Money')?.rows.map((r) => r.label)).toEqual(['Budget', 'Project groups', 'Fortnox', 'Explorer', 'Mapper', 'Graphs']);
   });
 
   it('gives contributors Boxes and the feedback board with its count', () => {

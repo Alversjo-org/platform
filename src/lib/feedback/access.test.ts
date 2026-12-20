@@ -13,7 +13,7 @@ import type { SessionUser } from '@/lib/session';
 
 describe('isStaffOnlyPath', () => {
   it('matches staff prefixes, ignoring query, hash and trailing slash', () => {
-    for (const p of ['/members/abc', '/expenses/review?x=1', '/budget/', '/feedback', '/boxes#top']) {
+    for (const p of ['/members/abc', '/expenses/review?x=1', '/budget/', '/feedback', '/boxes#top', '/ledger/explorer/x', '/ledger/files/f1']) {
       expect(isStaffOnlyPath(p), p).toBe(true);
     }
   });
