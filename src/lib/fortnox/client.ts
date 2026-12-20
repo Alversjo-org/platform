@@ -86,8 +86,11 @@ function tokensFromResponse(body: { access_token: string; refresh_token: string;
  */
 export const fortnoxRateLimiter: RateLimiter = createRateLimiter({ maxCalls: 20, windowMs: 5000 });
 
-/** Retries after a 429 before giving up. Waits grow 2s, 4s, 8s, 16s unless Fortnox says otherwise. */
-const MAX_RATE_LIMIT_RETRIES = 4;
+/** Retries before giving up. Waits grow 2s, 4s, 8s, 16s unless Fortnox says otherwise. */
+const MAX_RETRIES = 4;
+
+/** Answers that mean Fortnox had a passing problem, so the same read is worth another try. */
+const TEMPORARY_STATUSES = new Set([500, 502, 503, 504]);
 
 /** Fortnox client; `fetchImpl` and `limiter` are injectable so tests avoid real network calls and waits. */
 export function createFortnoxClient(fetchImpl: typeof fetch = fetch, limiter: RateLimiter = fortnoxRateLimiter): FortnoxClient {
@@ -122,15 +125,27 @@ export function createFortnoxClient(fetchImpl: typeof fetch = fetch, limiter: Ra
     return fetchJson(path, accessToken, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
   }
 
+  /**
+   * Retries a 429 for every call, since Fortnox turned the request away. Temporary server errors
+   * and dropped connections are retried for reads only: a write may have gone through before the
+   * failure, and repeating it could book the same voucher twice.
+   */
   async function fetchWithRetry(url: string, init: RequestInit): Promise<Response> {
+    const isRead = (init.method ?? 'GET') === 'GET';
     for (let attempt = 0; ; attempt++) {
-      const res = await fetchImpl(url, init);
-      if (res.status !== 429) return res;
-      if (attempt >= MAX_RATE_LIMIT_RETRIES) {
-        throw new Error(`Fortnox API rate limit exceeded after ${MAX_RATE_LIMIT_RETRIES} retries`);
+      const lastAttempt = attempt >= MAX_RETRIES;
+      let retryAfter: string | null = null;
+      try {
+        const res = await fetchImpl(url, init);
+        const retryable = res.status === 429 || (isRead && TEMPORARY_STATUSES.has(res.status));
+        if (!retryable || (lastAttempt && res.status !== 429)) return res;
+        retryAfter = res.headers.get('Retry-After');
+      } catch (error) {
+        if (!isRead || lastAttempt) throw error;
       }
-      const retryAfter = Number(res.headers.get('Retry-After'));
-      const waitMs = Number.isFinite(retryAfter) && res.headers.has('Retry-After') ? retryAfter * 1000 : 2000 * 2 ** attempt;
+      if (lastAttempt) throw new Error(`Fortnox API rate limit exceeded after ${MAX_RETRIES} retries`);
+      const seconds = Number(retryAfter);
+      const waitMs = retryAfter !== null && Number.isFinite(seconds) ? seconds * 1000 : 2000 * 2 ** attempt;
       await new Promise((resolve) => setTimeout(resolve, waitMs));
     }
   }

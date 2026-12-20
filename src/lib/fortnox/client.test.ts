@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFortnoxClient, FortnoxApiError, fortnoxRateLimiter } from './client';
 
 describe('createFortnoxClient', () => {
@@ -96,6 +96,71 @@ describe('createFortnoxClient', () => {
     } }), { status: 200 })) as typeof fetch;
     const voucher = await createFortnoxClient(fakeFetch).getVoucher('token', 1, 'A', 1);
     expect(voucher.rows.map((r) => [r.costCentreCode, r.fxProjectCode])).toEqual([[null, null], ['BAST', '7']]);
+  });
+});
+
+describe('temporary Fortnox failures', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const noLimit = { acquire: async () => {} };
+  const years = () => new Response(JSON.stringify({ FinancialYears: [] }), { status: 200 });
+  const voucher = { series: 'U', transactionDate: '2026-11-01', description: 'x', comments: 'expense:abc', rows: [] };
+
+  /** A client whose nth request gets the nth answer; the last answer repeats. */
+  function answering(...answers: (() => Response)[]) {
+    const fetchImpl = vi.fn(async () => answers[Math.min(fetchImpl.mock.calls.length, answers.length) - 1]());
+    return { fetchImpl, client: createFortnoxClient(fetchImpl as unknown as typeof fetch, noLimit) };
+  }
+
+  /** Runs the waits between retries and returns the value or the error. */
+  async function settle<T>(promise: Promise<T>): Promise<T | Error> {
+    const outcome = promise.catch((e: Error) => e);
+    await vi.runAllTimersAsync();
+    return outcome;
+  }
+
+  it.each([500, 502, 503, 504])('retries a read that got a %i', async (status) => {
+    const { fetchImpl, client } = answering(() => new Response('', { status }), years);
+    expect(await settle(client.getFinancialYears('t'))).toEqual([]);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a read when the connection drops', async () => {
+    const { fetchImpl, client } = answering(() => { throw new TypeError('fetch failed'); }, years);
+    expect(await settle(client.getFinancialYears('t'))).toEqual([]);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up on a read after 4 retries, keeping the status and path', async () => {
+    const { fetchImpl, client } = answering(() => new Response('', { status: 500 }));
+    expect(await settle(client.getFinancialYears('t'))).toMatchObject({ name: 'FortnoxApiError', status: 500, path: '/financialyears' });
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
+  });
+
+  it('does not retry a read that Fortnox refused', async () => {
+    const { fetchImpl, client } = answering(() => new Response('', { status: 404 }));
+    expect(await settle(client.getFinancialYears('t'))).toMatchObject({ status: 404 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('never repeats a write after a 500 or a dropped connection: it may have been booked', async () => {
+    const failed = answering(() => new Response('', { status: 500 }));
+    expect(await settle(failed.client.createVoucher('t', 7, voucher))).toMatchObject({ status: 500 });
+    expect(failed.fetchImpl).toHaveBeenCalledTimes(1);
+
+    const dropped = answering(() => { throw new TypeError('fetch failed'); });
+    expect(await settle(dropped.client.createVoucher('t', 7, voucher))).toBeInstanceOf(TypeError);
+    expect(dropped.fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('still retries a write after a 429, which Fortnox turned away', async () => {
+    const { fetchImpl, client } = answering(
+      () => new Response('', { status: 429 }),
+      () => new Response(JSON.stringify({ Voucher: { VoucherSeries: 'U', VoucherNumber: 12, Year: 7 } }), { status: 201 }),
+    );
+    expect(await settle(client.createVoucher('t', 7, voucher))).toEqual({ year: 7, series: 'U', number: 12 });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 });
 

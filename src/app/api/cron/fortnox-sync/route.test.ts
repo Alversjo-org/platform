@@ -69,11 +69,11 @@ describe('POST /api/cron/fortnox-sync', () => {
     expect(state?.lastFullSyncAt).not.toBeNull();
   });
 
-  it('marks the connection needs_reauth and returns 200 when Fortnox responds 401 mid-sync', async () => {
+  it('marks the connection needs_reauth and answers 503, so the nightly job fails, when Fortnox responds 401 mid-sync', async () => {
     fakeClientImpl = baseClient({ listVoucherKeys: async () => { throw new FortnoxApiError(401, '/vouchers', 'unauthorized'); } });
     await completeConnect(db, fakeClientImpl, { code: 'c', userId: 'u1' });
     const res = await POST(request());
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ error: 'needs_reauth' });
     const [conn] = await db.select().from(schema.fortnoxConnection);
     expect(conn.status).toBe('needs_reauth');
