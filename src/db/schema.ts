@@ -326,7 +326,8 @@ export const fxVoucher = pgTable('fx_voucher', {
   comments: text('comments'),
   hasAttachment: boolean('has_attachment').notNull().default(false),
   syncedAt: timestamp('synced_at').notNull().defaultNow(),
-}, (t) => [unique('fx_voucher_key').on(t.year, t.series, t.number)]);
+  filesCheckedAt: timestamp('files_checked_at'), // when the platform last asked Fortnox for this voucher's files; the sync never writes it
+}, (t) => [unique('fx_voucher_key').on(t.year, t.series, t.number), index('fx_voucher_year_date_idx').on(t.year, t.date)]);
 
 export const fxVoucherRow = pgTable('fx_voucher_row', {
   id: text('id').primaryKey(),
@@ -357,6 +358,43 @@ export const fxSyncRun = pgTable('fx_sync_run', {
   startedAt: timestamp('started_at').notNull().defaultNow(),
   finishedAt: timestamp('finished_at'),
 }, (t) => [uniqueIndex('fx_sync_run_one_running').on(t.status).where(sql`${t.status} = 'running'`)]);
+
+// Ledger: the treasurer's own categories for Fortnox rows (one list, for income and costs, one level of nesting).
+export const ledgerCategory = pgTable('ledger_category', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  parentId: text('parent_id').references((): AnyPgColumn => ledgerCategory.id, { onDelete: 'set null' }),
+  createdByUserId: text('created_by_user_id').references(() => user.id),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => [unique('ledger_category_parent_name_key').on(t.parentId, t.name)]);
+
+// One category per voucher row; a missing row means unmapped. Changes are logged in decision_log.
+export const ledgerAssignment = pgTable('ledger_assignment', {
+  voucherRowId: text('voucher_row_id').primaryKey().references(() => fxVoucherRow.id, { onDelete: 'cascade' }),
+  categoryId: text('category_id').notNull().references(() => ledgerCategory.id, { onDelete: 'restrict' }),
+  source: text('source', { enum: ['manual', 'rule'] }).notNull().default('manual'),
+  assignedByUserId: text('assigned_by_user_id').references(() => user.id),
+  assignedAt: timestamp('assigned_at').notNull().defaultNow(),
+}, (t) => [index('ledger_assignment_category_idx').on(t.categoryId)]);
+
+// Files attached in Fortnox to a voucher (or to its supplier invoice), copied to object storage on first view.
+export const fxVoucherFile = pgTable('fx_voucher_file', {
+  id: text('id').primaryKey(),
+  voucherId: text('voucher_id').notNull().references(() => fxVoucher.id, { onDelete: 'cascade' }),
+  fortnoxFileId: text('fortnox_file_id').notNull(),
+  origin: text('origin', { enum: ['voucher', 'supplier_invoice'] }).notNull(),
+  fileName: text('file_name').notNull(),
+  contentType: text('content_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  storageKey: text('storage_key').notNull(),
+  fetchedAt: timestamp('fetched_at').notNull().defaultNow(),
+}, (t) => [unique('fx_voucher_file_key').on(t.voucherId, t.fortnoxFileId)]);
+
+export type LedgerCategory = typeof ledgerCategory.$inferSelect;
+export type LedgerAssignment = typeof ledgerAssignment.$inferSelect;
+export type FxVoucher = typeof fxVoucher.$inferSelect;
+export type FxVoucherRow = typeof fxVoucherRow.$inferSelect;
+export type FxVoucherFile = typeof fxVoucherFile.$inferSelect;
 
 export const projectGroup = pgTable('project_group', {
   id: text('id').primaryKey(),
